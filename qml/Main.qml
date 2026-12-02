@@ -57,13 +57,42 @@ ApplicationWindow {
         try { Theme.hearth = JSON.parse(sheaf.env("SHEAF_HEARTH") || "{}") || {} } catch (e) {}
         sheaf.setIconTheme(Theme.dark)
         sheaf.start()
+        if (!testing) recoverPages()
         if (!settings.welcomed && !testing) welcome.open()
         if (testing) testTimer.start()
     }
     Connections { target: Theme; function onDarkChanged() { sheaf.setIconTheme(Theme.dark) } }
     Connections {
         target: Qt.application
-        function onAboutToQuit() { sheaf.clearSession() }
+        // Unsaved pages are kept for the next start, unless Don't Save threw them away.
+        function onAboutToQuit() {
+            if (win.dirty && pages.count > 0 && !win.reallyClose && !win.testing) sheaf.keepPages(win.pageListJson())
+            else sheaf.clearSession()
+        }
+    }
+
+    // ---- pages kept across restarts (quit, crash, reboot) ----
+    property bool recovering: true
+    function pageListJson() {
+        const list = []
+        for (let i = 0; i < pages.count; i++) list.push(pageInfo(i))
+        return JSON.stringify({ pages: list, current: current, dirty: dirty })
+    }
+    Timer { id: keepTimer; interval: 400; onTriggered: if (!win.recovering && !win.testing) sheaf.keepPages(win.pageListJson()) }
+    onPagesRevChanged: keepTimer.restart()
+    onDirtyChanged: keepTimer.restart()
+    function recoverPages() {
+        Async.call(sheaf, k => sheaf.recoveredPages(k), r => {
+            const kept = (r && r.pages) || []
+            if (kept.length && pages.count === 0) {
+                for (const p of kept) pages.append(pageRow(p, false))
+                current = Math.min(Math.max(r.current || 0, 0), pages.count - 1)
+                dirty = r.dirty !== false
+                pagesRev++
+                toast.show(kept.length === 1 ? "Your unsaved page from last time is back." : "Your " + kept.length + " unsaved pages from last time are back.")
+            }
+            recovering = false
+        })
     }
 
     function putSettings(s) { sheaf.saveSettings(JSON.stringify(s)) }

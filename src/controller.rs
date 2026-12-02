@@ -251,6 +251,27 @@ impl ffi::Sheaf {
     pub fn clear_session(&self) {
         store().clear();
     }
+
+    pub fn keep_pages(&self, json: &QString) {
+        // Off the UI thread: called after every change. Each writer writes the
+        // newest list, so they can run in any order.
+        static PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+        static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(json.to_string());
+        std::thread::spawn(|| {
+            let _g = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(json) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+                return;
+            };
+            if let Err(e) = store().keep(&json) {
+                eprintln!("sheaf: couldn't keep the page list: {e:#}");
+            }
+        });
+    }
+
+    pub fn recovered_pages(&self, key: &QString) {
+        self.answer(key, || serde_json::from_str(&store().recovered()).unwrap_or(Value::Null));
+    }
 }
 
 fn parse_page(v: &Value) -> Option<PageInfo> {

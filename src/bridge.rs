@@ -129,6 +129,12 @@ pub mod ffi {
         /// Remove this session's page files (at quit).
         #[qinvokable]
         fn clear_session(self: &Sheaf);
+        /// Keep the page list (JSON) for the next start.
+        #[qinvokable]
+        fn keep_pages(self: &Sheaf, json: &QString);
+        /// The page list kept by the last session ("{}" if none), as an async reply.
+        #[qinvokable]
+        fn recovered_pages(self: &Sheaf, key: &QString);
     }
 }
 

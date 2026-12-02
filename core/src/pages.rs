@@ -1,7 +1,9 @@
 //! The scanned pages of this session: picture files in
 //! ~/.cache/sheaf/session-<pid>/. Every change writes new files (a new
-//! revision) and leaves the old ones, so Undo can go back to them; the
-//! folder goes when the app quits (or at the next start, after a crash).
+//! revision) and leaves the old ones, so Undo can go back to them. The page
+//! list is kept in pages.json beside them, so pages not saved yet come back
+//! after a crash, a reboot or a quit with unsaved pages: the next start takes
+//! that folder over. The folder goes when the app quits with nothing unsaved.
 
 use crate::imgproc;
 use anyhow::{Context, Result};
@@ -28,6 +30,17 @@ pub struct Store {
     next: AtomicU64,
 }
 
+/// The page list kept beside the pages.
+const PAGE_LIST: &str = "pages.json";
+
+fn kept_page_count(list: &Path) -> usize {
+    std::fs::read_to_string(list)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v["pages"].as_array().map(|a| a.len()))
+        .unwrap_or(0)
+}
+
 /// Thumbnail size (pixels, longest side): sharp in the page list at 2×.
 const THUMB: u32 = 420;
 
@@ -35,16 +48,30 @@ impl Store {
     pub fn new() -> Result<Store> {
         let root = crate::settings::cache_home().join("sheaf");
         std::fs::create_dir_all(&root)?;
-        // Sessions of sheafs that are no longer running.
+        // Sessions of sheafs that are no longer running: the newest one with
+        // pages left is taken over, the rest go.
+        let mut dead: Vec<(std::time::SystemTime, PathBuf, bool)> = Vec::new();
         for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
             if let Some(pid) = n.strip_prefix("session-").and_then(|p| p.parse::<u32>().ok()) {
                 if pid != std::process::id() && !Path::new(&format!("/proc/{pid}")).exists() {
-                    let _ = std::fs::remove_dir_all(e.path());
+                    let list = e.path().join(PAGE_LIST);
+                    let has_pages = kept_page_count(&list) > 0;
+                    let when = std::fs::metadata(&list).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                    dead.push((when, e.path(), has_pages));
                 }
             }
         }
+        dead.sort_by(|a, b| b.0.cmp(&a.0));
         let dir = root.join(format!("session-{}", std::process::id()));
+        let mut adopted = false;
+        for (_, path, has_pages) in dead {
+            if has_pages && !adopted && std::fs::rename(&path, &dir).is_ok() {
+                adopted = true;
+            } else {
+                let _ = std::fs::remove_dir_all(path);
+            }
+        }
         std::fs::create_dir_all(&dir)?;
         Ok(Store { dir, next: AtomicU64::new(1) })
     }
@@ -56,6 +83,43 @@ impl Store {
     /// Remove this session's files (at quit).
     pub fn clear(&self) {
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+
+    /// Keep the page list (the app's JSON: pages, current, dirty) so it comes
+    /// back at the next start.
+    pub fn keep(&self, json: &str) -> Result<()> {
+        let tmp = self.dir.join(format!("{PAGE_LIST}.tmp"));
+        std::fs::write(&tmp, json)?;
+        std::fs::rename(&tmp, self.dir.join(PAGE_LIST))?;
+        Ok(())
+    }
+
+    /// The page list taken over from the last session ("{}" if none), with
+    /// its files' paths moved to this session's folder. New pages and
+    /// revisions are numbered after it.
+    pub fn recovered(&self) -> String {
+        let Ok(raw) = std::fs::read_to_string(self.dir.join(PAGE_LIST)) else {
+            return "{}".into();
+        };
+        let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return "{}".into();
+        };
+        let mut highest = 0;
+        if let Some(pages) = v["pages"].as_array_mut() {
+            pages.retain_mut(|p| {
+                for key in ["path", "thumb"] {
+                    let name = p[key].as_str().and_then(|s| Path::new(s).file_name()).map(|n| self.dir.join(n));
+                    match name {
+                        Some(f) if f.is_file() => p[key] = f.to_string_lossy().into_owned().into(),
+                        _ => return false,
+                    }
+                }
+                highest = highest.max(p["id"].as_u64().unwrap_or(0)).max(p["rev"].as_u64().unwrap_or(0));
+                true
+            });
+        }
+        self.next.fetch_max(highest + 1, Ordering::Relaxed);
+        v.to_string()
     }
 
     /// A new page from a scan.
