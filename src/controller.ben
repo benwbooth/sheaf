@@ -1,0 +1,425 @@
+## Direct 1-to-1 port of sheaf/src/controller.rs
+## Full Sheaf application controller: settings, scanner session, page store, menus, sheets, toast, undo, recovery.
+import ffi
+import fs
+import env
+import string
+import settings
+import pages
+import sane
+import imgproc
+from export import export_save, ocr_languages
+import scanner
+import desktop
+
+struct SheafController
+  settings: Settings
+  scanner: ScannerSession
+  store: PageStore
+  sidebar_shown: bool
+  view_tab: i64
+  open_menu: String
+  open_submenu: String
+  active_sheet: String
+  welcome_step: i64
+  help_tab: i64
+  help_search: String
+  sheet_scroll: i64
+  focused_field: String
+  toast_msg: String
+  toast_error: bool
+  toast_file: String
+  toast_until_ms: i64
+  should_quit: bool
+  really_close: bool
+  after_save_quit: bool
+  cropping: bool
+  crop_x0: f64
+  crop_y0: f64
+  crop_x1: f64
+  crop_y1: f64
+  hover_action: String
+  drag_mode: String
+  drag_anchor_x: f64
+  drag_anchor_y: f64
+  drag_start_x0: f64
+  drag_start_y0: f64
+  drag_start_x1: f64
+  drag_start_y1: f64
+  save_name: String
+  save_format: String
+  save_ocr: bool
+  save_quality: i64
+  save_folder: String
+  tooltip_text: String
+
+def _pad2 n:i64 -> String
+  if n < 10
+    return "0$n"
+  "$n"
+
+def format_suggested_name pattern:String -> String
+  mut date_s = "2026-12-12"
+  mut time_s = "12.00.00"
+  unsafe
+    libc = ffi.dlopen ""
+    fn_time = ffi.dlsym libc "time"
+    fn_local = ffi.dlsym libc "localtime_r"
+    if fn_time != 0 and fn_local != 0
+      tp = ffi.alloc 8
+      tm = ffi.alloc 64
+      ffi.memset tp 0 8
+      ffi.memset tm 0 64
+      _ = ffi.call1 fn_time tp
+      _ = ffi.call2 fn_local tp tm
+      sec = ffi.read_i32 tm 0
+      min = ffi.read_i32 tm 4
+      hr = ffi.read_i32 tm 8
+      mday = ffi.read_i32 tm 12
+      mon = (ffi.read_i32 tm 16) + 1
+      yr = (ffi.read_i32 tm 20) + 1900
+      if yr >= 2000 and mon >= 1 and mon <= 12 and mday >= 1 and mday <= 31
+        date_s = "${yr}-${_pad2 mon}-${_pad2 mday}"
+        time_s = "${_pad2 hr}.${_pad2 min}.${_pad2 sec}"
+      ffi.free tm
+      ffi.free tp
+  mut pat = pattern
+  if pat.is_empty
+    pat = "Scan {date} at {time}"
+  mut out = string.replace pat "{date}" date_s
+  out = string.replace out "{time}" time_s
+  out
+
+def _basename p:String -> String
+  if p.is_empty
+    return ""
+  parts = p.split "/"
+  if parts.is_empty
+    return p
+  parts[parts.length - 1]
+
+def _make_ctl cfg:Settings sc:ScannerSession st:PageStore -> SheafController
+  mut fmt = cfg.format
+  if fmt.is_empty
+    fmt = "pdf"
+  mut q = cfg.jpeg_quality
+  if q < 30 or q > 100
+    q = 85
+  mut fld = cfg.save_folder
+  if fld.is_empty
+    fld = settings.user_dir "DOCUMENTS"
+  SheafController
+    settings: cfg
+    scanner: sc
+    store: st
+    sidebar_shown: true
+    view_tab: 0
+    open_menu: ""
+    open_submenu: ""
+    active_sheet: ""
+    welcome_step: 0
+    help_tab: 0
+    help_search: ""
+    sheet_scroll: 0
+    focused_field: ""
+    toast_msg: ""
+    toast_error: false
+    toast_file: ""
+    toast_until_ms: 0
+    should_quit: false
+    really_close: false
+    after_save_quit: false
+    cropping: false
+    crop_x0: 0.1
+    crop_y0: 0.1
+    crop_x1: 0.9
+    crop_y1: 0.9
+    hover_action: ""
+    drag_mode: ""
+    drag_anchor_x: 0.0
+    drag_anchor_y: 0.0
+    drag_start_x0: 0.0
+    drag_start_y0: 0.0
+    drag_start_x1: 1.0
+    drag_start_y1: 1.0
+    save_name: format_suggested_name cfg.name_pattern
+    save_format: fmt
+    save_ocr: cfg.ocr
+    save_quality: q
+    save_folder: fld
+    tooltip_text: ""
+
+def new_fast -> SheafController
+  cfg = settings.settings_load
+  sc = scanner.new_empty
+  mut st = pages.page_store_new
+  _make_ctl cfg sc st
+
+def new -> SheafController
+  cfg = settings.settings_load
+  mut sc = scanner.new
+  if not cfg.last_device.is_empty and sc.device.is_empty
+    for d in sc.devices
+      if d.name == cfg.last_device
+        sc.open_device d.name
+        break
+  mut st = pages.page_store_new
+  _make_ctl cfg sc st
+
+impl SheafController
+  def show_toast inout self msg:String is_err:bool file_path:String -> ()
+    self.toast_msg = msg
+    self.toast_error = is_err
+    self.toast_file = file_path
+    now = os_monotonic_ms ()
+    mut dur: i64 = 4000
+    if not file_path.is_empty
+      dur = 12000
+    elif is_err
+      dur = 9000
+    self.toast_until_ms = now + dur
+
+  def clear_toast inout self -> ()
+    self.toast_msg = ""
+    self.toast_error = false
+    self.toast_file = ""
+    self.toast_until_ms = 0
+
+  def recover_session inout self -> ()
+    n = pages.page_store_recover self.store
+    if n > 0
+      if n == 1
+        self.show_toast "Your unsaved page from last time is back." false ""
+      else
+        self.show_toast "Your $n unsaved pages from last time are back." false ""
+    ()
+
+  def toggle_straighten inout self -> ()
+    self.settings.auto_straighten = not self.settings.auto_straighten
+    settings.settings_save self.settings
+
+  def toggle_crop inout self -> ()
+    self.settings.auto_crop = not self.settings.auto_crop
+    settings.settings_save self.settings
+
+  def toggle_advanced inout self -> ()
+    self.settings.show_advanced = not self.settings.show_advanced
+    settings.settings_save self.settings
+
+  def select_device inout self idx:i64 -> ()
+    if idx >= 0 and idx < self.scanner.devices.length
+      d = self.scanner.devices[idx]
+      self.scanner.open_device d.name
+      self.settings.last_device = d.name
+      settings.settings_save self.settings
+
+  def do_preview inout self -> ()
+    if self.scanner.device.is_empty or self.scanner.busy
+      return ()
+    self.scanner.busy = true
+    self.scanner.busy_kind = "preview"
+    self.scanner.status = "Making an overview…"
+    res = sane.scan_with_options self.scanner.device "Flatbed (glass)" self.scanner.mode_val 75 0.0 0.0 1.0 1.0 (self.scanner.glass_w_mm as f64) (self.scanner.glass_h_mm as f64) "/tmp" "sheaf_ben_preview" false self.scanner.options
+    self.scanner.busy = false
+    self.scanner.busy_kind = ""
+    if self.scanner.is_feeder
+      self.scanner.status = "Document feeder"
+    else
+      self.scanner.status = "Ready"
+    if res.starts_with "OK\t"
+      entries = res[3:].split "|"
+      if not entries.is_empty
+        cols = entries[0].split ","
+        if cols.length >= 3
+          out_p = cols[2]
+          img = imgproc.ppm_load out_p 75
+          disp_p = "/tmp/sheaf_ben_preview_disp.ppm"
+          if imgproc.ppm_save_opt img disp_p true
+            self.scanner.preview_path = disp_p
+          else
+            self.scanner.preview_path = out_p
+          cb = imgproc.content_bounds img
+          if cb.valid
+            self.scanner.preview_bounds_set = true
+            self.scanner.pb_x0 = cb.x0
+            self.scanner.pb_y0 = cb.y0
+            self.scanner.pb_x1 = cb.x1
+            self.scanner.pb_y1 = cb.y1
+          else
+            self.scanner.preview_bounds_set = false
+    else
+      self.show_toast "The overview failed: ${res}" true ""
+
+  def do_scan inout self -> ()
+    if self.scanner.device.is_empty or self.scanner.busy
+      return ()
+    self.scanner.busy = true
+    self.scanner.busy_kind = "scan"
+    self.scanner.progress = 50
+    self.scanner.status = "Scanning…"
+    _ = fs.mkdir_p self.store.dir
+    res = self.scanner.feeder_loop self.store.dir "scan_${self.store.next_id}"
+    self.scanner.busy = false
+    self.scanner.busy_kind = ""
+    self.scanner.progress = 0
+    if self.scanner.is_feeder
+      self.scanner.status = "Document feeder"
+    else
+      self.scanner.status = "Ready"
+    if res.starts_with "OK\t"
+      entries = res[3:].split "|"
+      mut p_paths: Array[String] = []
+      mut p_ws: Array[i64] = []
+      mut p_hs: Array[i64] = []
+      for ent in entries
+        cols = ent.split ","
+        if cols.length >= 3
+          mut w = cols[0].to_i64 ?? 800
+          mut h = cols[1].to_i64 ?? 1100
+          pp = cols[2]
+          if self.settings.auto_straighten or self.settings.auto_crop
+            mut img = imgproc.ppm_load pp self.scanner.dpi_val
+            if img.width > 0 and img.height > 0
+              mut changed = false
+              if self.settings.auto_straighten
+                dimg = imgproc.deskew img
+                if dimg.width > 0
+                  img = dimg
+                  changed = true
+              if self.settings.auto_crop
+                cimg = imgproc.autocrop img
+                if cimg.width != img.width or cimg.height != img.height
+                  img = cimg
+                  changed = true
+              if changed
+                _ = imgproc.ppm_save img pp
+                w = img.width
+                h = img.height
+          p_paths.push pp
+          p_ws.push w
+          p_hs.push h
+      added = pages.page_store_add_batch self.store p_paths p_ws p_hs self.scanner.dpi_val
+      if added > 1
+        self.show_toast "$added pages scanned." false ""
+    else
+      self.show_toast "Scan failed: ${res}" true ""
+
+  def edit_page_at inout self idx:i64 op:String -> ()
+    msg = pages.page_store_edit self.store idx op
+    if op == "straighten" or op == "autocrop"
+      if msg.contains "straight" or msg.contains "empty border"
+        self.show_toast msg false ""
+    elif msg.starts_with "Couldn't"
+      self.show_toast msg true ""
+    self.cropping = false
+
+  def edit_current_page inout self op:String -> ()
+    self.edit_page_at self.store.current op
+
+  def delete_current_page inout self -> ()
+    n = pages.page_store_delete_targets self.store
+    if n > 0 and self.store.pages.is_empty
+      self.view_tab = 0
+
+  def move_current_page inout self delta:i64 -> ()
+    _ = pages.page_store_move self.store delta
+
+  def undo inout self -> ()
+    msg = pages.page_store_undo self.store
+    if not msg.is_empty
+      if self.store.pages.is_empty
+        self.view_tab = 0
+
+  def select_all_pages inout self -> ()
+    mut i = 0
+    while i < self.store.pages.length
+      mut p = self.store.pages[i]
+      p.selected = true
+      self.store.pages[i] = p
+      i += 1
+
+  def save_pages inout self name:String -> ()
+    mut use_name = name.trim
+    if use_name.is_empty
+      use_name = self.save_name.trim
+    if use_name.is_empty
+      use_name = format_suggested_name self.settings.name_pattern
+    mut use_fmt = self.save_format
+    if use_fmt.is_empty
+      use_fmt = self.settings.format
+    mut use_dir = self.save_folder
+    if use_dir.is_empty
+      use_dir = self.settings.save_folder
+    mut list_to_save: Array[PageInfo] = []
+    for p in self.store.pages
+      if p.selected
+        list_to_save.push p
+    if list_to_save.is_empty
+      list_to_save = self.store.pages
+    opts = ExportOptions { format: use_fmt, jpeg_quality: self.save_quality, ocr: self.save_ocr, ocr_language: self.settings.ocr_language }
+    dest = export_save list_to_save use_dir use_name opts
+    if not dest.is_empty
+      self.store.dirty = false
+      pages.page_store_keep self.store
+      self.active_sheet = ""
+      self.focused_field = ""
+      fname = _basename dest
+      if use_fmt == "pdf" or list_to_save.length <= 1
+        self.show_toast "Saved “${fname}”." false dest
+      else
+        dir_base = _basename use_dir
+        self.show_toast "Saved ${list_to_save.length} files in ${dir_base}." false dest
+      is_test = not (env.get "SHEAF_TEST" ?? "").is_empty
+      is_shot = (not (env.get "BENUI_SCREENSHOT" ?? "").is_empty) or (not (env.get "SHEAF_SCREENSHOT" ?? "").is_empty)
+      if not is_test and not is_shot
+        if self.settings.after_save == "open"
+          desktop.open_file dest
+        elif self.settings.after_save == "grove"
+          desktop.show_in_file_manager dest
+      if self.after_save_quit
+        self.should_quit = true
+    else
+      self.show_toast "Couldn't save: failed to write in $use_dir" true ""
+
+  def open_sheet inout self sheet_name:String -> ()
+    self.open_menu = ""
+    self.open_submenu = ""
+    self.sheet_scroll = 0
+    self.focused_field = ""
+    if sheet_name == "save"
+      self.save_format = self.settings.format
+      self.save_quality = self.settings.jpeg_quality
+      self.save_ocr = self.settings.ocr and (not ocr_languages.is_empty)
+      self.save_folder = self.settings.save_folder
+      if self.save_folder.is_empty
+        self.save_folder = settings.user_dir "DOCUMENTS"
+      self.save_name = format_suggested_name self.settings.name_pattern
+      self.focused_field = "save_name"
+    elif sheet_name == "help"
+      self.help_tab = 0
+      self.help_search = ""
+      self.focused_field = "help_search"
+      self.active_sheet = "help"
+      return ()
+    elif sheet_name == "shortcuts"
+      self.help_tab = 1
+      self.help_search = ""
+      self.focused_field = "help_search"
+      self.active_sheet = "shortcuts"
+      return ()
+    elif sheet_name == "welcome"
+      self.welcome_step = 0
+    elif sheet_name == "settings"
+      self.focused_field = ""
+    self.active_sheet = sheet_name
+
+  def close_sheet inout self -> ()
+    self.open_menu = ""
+    self.open_submenu = ""
+    self.sheet_scroll = 0
+    self.focused_field = ""
+    self.after_save_quit = false
+    if self.active_sheet == "welcome" and not self.settings.welcomed
+      self.settings.welcomed = true
+      settings.settings_save self.settings
+    self.active_sheet = ""

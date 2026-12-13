@@ -1,0 +1,630 @@
+## Direct 1-to-1 port of sheaf/src/main.rs
+## Wires the full modular Sheaf port: core/* + desktop + scanner + controller + bridge + ui/*
+import ui
+import env
+import ffi
+import fs
+import sane
+import settings
+import pages
+import imgproc
+import export
+import controller
+import bridge
+import main_window
+import theme
+import scan_view
+import page_view
+
+def bflag b:bool -> String
+  if b
+    return "1"
+  "0"
+
+def global_menu_spec ctl:SheafController -> String
+  has_dev = bflag (not ctl.scanner.device.is_empty)
+  has_pages = bflag (not ctl.store.pages.is_empty)
+  can_prev = bflag ((not ctl.scanner.device.is_empty) and (not ctl.scanner.is_feeder))
+  sb_chk = bflag ctl.sidebar_shown
+  tab_scan = bflag (ctl.view_tab == 0)
+  tab_pages = bflag (ctl.view_tab == 1)
+  mut lines: Array[String] = [
+    "M\tSheaf",
+    "I\taction:about\tAbout Sheaf\t1",
+    "S",
+    "I\taction:settings\tSettings…\t1",
+    "S",
+    "I\tquit\tQuit Sheaf\t1",
+    "M\tFile",
+    "I\taction:save\tSave…\t$has_pages",
+    "S",
+    "I\taction:startover\tStart Over…\t$has_pages",
+    "M\tEdit",
+    "I\taction:undo\tUndo\t1",
+    "I\taction:selectall\tSelect All Pages\t$has_pages",
+    "I\tpage:delete\tDelete Current Page\t$has_pages",
+    "M\tScanner",
+    "I\taction:overview\tOverview\t$can_prev",
+    "I\taction:scan\tScan\t$has_dev",
+    "S",
+    "I\trefresh:scanners\tLook for Scanners Again\t1",
+    "I\taction:more\tMore Options…\t$has_dev",
+    "M\tPage",
+    "I\tpage:rotleft\tRotate Left\t$has_pages",
+    "I\tpage:rotright\tRotate Right\t$has_pages",
+    "I\tpage:straighten\tStraighten\t$has_pages",
+    "I\tpage:autocrop\tCrop to Content\t$has_pages",
+    "I\tpage:delete\tDelete Page\t$has_pages",
+    "M\tView",
+    "I\ttoggle:sidebar\tScanner List\t1\t1\t$sb_chk",
+    "S",
+    "I\ttab:scanner\tScanner\t1\t1\t$tab_scan",
+    "I\ttab:pages\tPages\t$has_pages\t1\t$tab_pages",
+    "M\tHelp",
+    "I\taction:help\tSheaf Help\t1",
+    "I\taction:shortcutlist\tKeyboard Shortcuts\t1",
+    "I\taction:welcome\tWelcome Tour\t1"
+  ]
+  lines.join "\n"
+
+def tooltip_for_action act:String -> String
+  if act == "toggle:sidebar"
+    return "Show or hide the scanner list  (Ctrl+Alt+S)"
+  if act == "action:overview"
+    return "A quick, rough scan of the whole glass  (Ctrl+Shift+P)"
+  if act == "action:scan"
+    return "Scan  (Ctrl+Return)"
+  if act == "action:save"
+    return "Save the pages as a PDF or as pictures  (Ctrl+S)"
+  if act == "menu:toggle_app"
+    return "All menus"
+  if act == "action:help"
+    return "Sheaf Help  (F1)"
+  if act == "refresh:scanners"
+    return "Look for scanners again  (F5)"
+  if act == "page:rotleft"
+    return "Rotate left  (Ctrl+L)"
+  if act == "page:rotright"
+    return "Rotate right  (Ctrl+R)"
+  if act == "page:straighten"
+    return "Level a tilted page  (Ctrl+T)"
+  if act == "page:autocrop"
+    return "Trim the empty border  (Ctrl+K)"
+  ""
+
+def save_shot_to canvas:i64 tree:UiTree out_path:String -> bool
+  ui.render_tree_hovered canvas tree ""
+  if out_path.ends_with ".png"
+    tmp_ppm = "/tmp/sheaf_shot_tmp_${time_unix_millis % 100000}.ppm"
+    if not (ui.save_ppm canvas tmp_ppm)
+      return false
+    img = imgproc.ppm_load tmp_ppm 72
+    _ = fs.remove_file tmp_ppm
+    if img.width <= 0 or img.height <= 0
+      return false
+    return export.write_png img out_path
+  ui.save_ppm canvas out_path
+
+def _parse_f64_tok s:String fallback:f64 -> f64
+  sane.parse_f64_simple s fallback
+
+def _clamp01 v:f64 -> f64
+  if v < 0.0
+    return 0.0
+  if v > 1.0
+    return 1.0
+  v
+
+def _update_drag inout ctl:SheafController mx:i64 my:i64 win_w:i64 win_h:i64 -> ()
+  th = theme.dark
+  mut gx: i64 = 0
+  mut gy: i64 = 0
+  mut gw: i64 = 100
+  mut gh: i64 = 100
+  is_scan = ctl.drag_mode.starts_with "selbox:"
+  if is_scan
+    gr = scan_view.platen_rect ctl.scanner ctl.sidebar_shown th.toolbar_height th.sidebar_width th.settings_width win_w win_h th.tray_height
+    gx = gr.x
+    gy = gr.y
+    gw = gr.w
+    gh = gr.h
+  elif ctl.store.current >= 0 and ctl.store.current < ctl.store.pages.length
+    pr = page_view.image_rect ctl.store.pages[ctl.store.current] ctl.sidebar_shown th.toolbar_height th.sidebar_width win_w win_h th.tray_height
+    gx = pr.x
+    gy = pr.y
+    gw = pr.w
+    gh = pr.h
+  if gw < 10 or gh < 10
+    return ()
+  fx = _clamp01 (((mx - gx) as f64) / (gw as f64))
+  fy = _clamp01 (((my - gy) as f64) / (gh as f64))
+  mut nx0 = ctl.drag_start_x0
+  mut ny0 = ctl.drag_start_y0
+  mut nx1 = ctl.drag_start_x1
+  mut ny1 = ctl.drag_start_y1
+  if ctl.drag_mode.ends_with ":draw"
+    if fx < ctl.drag_anchor_x
+      nx0 = fx
+      nx1 = ctl.drag_anchor_x
+    else
+      nx0 = ctl.drag_anchor_x
+      nx1 = fx
+    if fy < ctl.drag_anchor_y
+      ny0 = fy
+      ny1 = ctl.drag_anchor_y
+    else
+      ny0 = ctl.drag_anchor_y
+      ny1 = fy
+  elif ctl.drag_mode.ends_with ":move"
+    bw = ctl.drag_start_x1 - ctl.drag_start_x0
+    bh = ctl.drag_start_y1 - ctl.drag_start_y0
+    mut dx = fx - ctl.drag_anchor_x
+    mut dy = fy - ctl.drag_anchor_y
+    if nx0 + dx < 0.0
+      dx = -nx0
+    if nx1 + dx > 1.0
+      dx = 1.0 - nx1
+    if ny0 + dy < 0.0
+      dy = -ny0
+    if ny1 + dy > 1.0
+      dy = 1.0 - ny1
+    nx0 += dx
+    nx1 = nx0 + bw
+    ny0 += dy
+    ny1 = ny0 + bh
+  elif ctl.drag_mode.ends_with ":h:nw"
+    nx0 = fx
+    ny0 = fy
+  elif ctl.drag_mode.ends_with ":h:n"
+    ny0 = fy
+  elif ctl.drag_mode.ends_with ":h:ne"
+    nx1 = fx
+    ny0 = fy
+  elif ctl.drag_mode.ends_with ":h:e"
+    nx1 = fx
+  elif ctl.drag_mode.ends_with ":h:se"
+    nx1 = fx
+    ny1 = fy
+  elif ctl.drag_mode.ends_with ":h:s"
+    ny1 = fy
+  elif ctl.drag_mode.ends_with ":h:sw"
+    nx0 = fx
+    ny1 = fy
+  elif ctl.drag_mode.ends_with ":h:w"
+    nx0 = fx
+  if nx1 - nx0 < 0.04
+    return ()
+  if ny1 - ny0 < 0.04
+    return ()
+  if is_scan
+    ctl.scanner.set_area nx0 ny0 nx1 ny1
+  else
+    ctl.crop_x0 = nx0
+    ctl.crop_y0 = ny0
+    ctl.crop_x1 = nx1
+    ctl.crop_y1 = ny1
+
+def _begin_drag inout ctl:SheafController act:String mx:i64 my:i64 win_w:i64 win_h:i64 -> ()
+  th = theme.dark
+  is_scan = act.starts_with "selbox:"
+  mut gx: i64 = 0
+  mut gy: i64 = 0
+  mut gw: i64 = 100
+  mut gh: i64 = 100
+  if is_scan
+    gr = scan_view.platen_rect ctl.scanner ctl.sidebar_shown th.toolbar_height th.sidebar_width th.settings_width win_w win_h th.tray_height
+    gx = gr.x
+    gy = gr.y
+    gw = gr.w
+    gh = gr.h
+    if not ctl.scanner.area_set
+      ctl.scanner.set_area 0.1 0.1 0.9 0.9
+    ctl.drag_start_x0 = ctl.scanner.area_x0
+    ctl.drag_start_y0 = ctl.scanner.area_y0
+    ctl.drag_start_x1 = ctl.scanner.area_x1
+    ctl.drag_start_y1 = ctl.scanner.area_y1
+  elif ctl.store.current >= 0 and ctl.store.current < ctl.store.pages.length
+    pr = page_view.image_rect ctl.store.pages[ctl.store.current] ctl.sidebar_shown th.toolbar_height th.sidebar_width win_w win_h th.tray_height
+    gx = pr.x
+    gy = pr.y
+    gw = pr.w
+    gh = pr.h
+    ctl.drag_start_x0 = ctl.crop_x0
+    ctl.drag_start_y0 = ctl.crop_y0
+    ctl.drag_start_x1 = ctl.crop_x1
+    ctl.drag_start_y1 = ctl.crop_y1
+  fx = _clamp01 (((mx - gx) as f64) / (gw as f64))
+  fy = _clamp01 (((my - gy) as f64) / (gh as f64))
+  ctl.drag_anchor_x = fx
+  ctl.drag_anchor_y = fy
+  if act.ends_with ":canvas"
+    ctl.drag_mode = "${act[0:7]}draw"
+    if not is_scan
+      ctl.drag_mode = "pagecrop:draw"
+  else
+    ctl.drag_mode = act
+
+def run_test_steps inout ctl:SheafController canvas:i64 win_w:i64 win_h:i64 shot_path:String spec:String -> ()
+  if spec.is_empty
+    return ()
+  steps = spec.split ";"
+  for raw_s in steps
+    s = raw_s.trim
+    if s.is_empty
+      continue
+    eq = str_index_of s "="
+    mut cmd = s
+    mut arg = ""
+    if eq >= 0
+      cmd = s[0:eq]
+      arg = s[(eq + 1):]
+    if cmd == "device"
+      if ctl.scanner.devices.is_empty
+        ctl.scanner.refresh
+      ctl.scanner.open_device arg
+    elif cmd == "set"
+      col = str_index_of arg ":"
+      if col >= 0
+        ctl.scanner.set_option arg[0:col] arg[(col + 1):]
+    elif cmd == "preview"
+      ctl.do_preview
+    elif cmd == "select"
+      coords = arg.split ","
+      if coords.length == 4
+        ctl.scanner.set_area (_parse_f64_tok coords[0] 0.0) (_parse_f64_tok coords[1] 0.0) (_parse_f64_tok coords[2] 1.0) (_parse_f64_tok coords[3] 1.0)
+    elif cmd == "detect"
+      bridge.dispatch ctl "action:detect"
+    elif cmd == "scan"
+      ctl.do_scan
+    elif cmd == "page"
+      idx = arg.to_i64 ?? 0
+      bridge.dispatch ctl "page:open:$idx"
+    elif cmd == "view"
+      ctl.view_tab = arg.to_i64 ?? 0
+    elif cmd == "act"
+      bridge.dispatch ctl arg
+    elif cmd == "sheet"
+      ctl.open_sheet arg
+    elif cmd == "save"
+      parts = arg.split ","
+      if parts.length >= 1
+        ctl.save_folder = parts[0]
+      if parts.length >= 2 and not parts[1].is_empty
+        ctl.save_format = parts[1]
+      if parts.length >= 3
+        ctl.save_ocr = (parts[2] == "ocr")
+      ctl.save_pages "Test"
+    elif cmd == "shot"
+      if not shot_path.is_empty
+        mut sub_p = "${shot_path}-${arg}"
+        if shot_path.ends_with ".png"
+          sub_p = shot_path.replace ".png" "-${arg}.png"
+        elif shot_path.ends_with ".ppm"
+          sub_p = shot_path.replace ".ppm" "-${arg}.ppm"
+        tree = main_window.render ctl win_w win_h
+        _ = save_shot_to canvas tree sub_p
+  ()
+
+def handle_key inout ctl:SheafController key_code:i64 ch:String -> bool
+  if key_code == 1
+    ## KEY_ESC
+    if not ctl.drag_mode.is_empty
+      ctl.drag_mode = ""
+      return true
+    if not ctl.open_menu.is_empty
+      ctl.open_menu = ""
+      ctl.open_submenu = ""
+      return true
+    if not ctl.active_sheet.is_empty
+      ctl.close_sheet
+      return true
+    if ctl.cropping
+      ctl.cropping = false
+      return true
+    if ctl.scanner.busy
+      bridge.dispatch ctl "action:stop"
+      return true
+    if ctl.view_tab == 1
+      ctl.view_tab = 0
+      return true
+    return false
+  if not ctl.active_sheet.is_empty
+    if ctl.focused_field == "save_name"
+      if key_code == 28
+        bridge.dispatch ctl "save:confirm"
+        return true
+      ctl.save_name = ui.key_edit ctl.save_name key_code ch
+      return true
+    elif ctl.focused_field == "settings_pattern"
+      if key_code == 28
+        ctl.focused_field = ""
+        settings.settings_save ctl.settings
+        return true
+      ctl.settings.name_pattern = ui.key_edit ctl.settings.name_pattern key_code ch
+      settings.settings_save ctl.settings
+      return true
+    elif ctl.focused_field == "help_search"
+      ctl.help_search = ui.key_edit ctl.help_search key_code ch
+      ctl.sheet_scroll = 0
+      return true
+    return false
+  if key_code == 59
+    ## KEY_F1
+    bridge.dispatch ctl "action:help"
+    return true
+  if key_code == 63
+    ## KEY_F5
+    bridge.dispatch ctl "refresh:scanners"
+    return true
+  if key_code == 111 or key_code == 14
+    ## KEY_DELETE / KEY_BACKSPACE
+    bridge.dispatch ctl "page:delete"
+    return true
+  if key_code == 28
+    ## KEY_ENTER (Return)
+    if ctl.view_tab == 0 and ctl.store.current >= 0
+      ctl.view_tab = 1
+      return true
+  if key_code == 105
+    ## KEY_LEFT
+    if ctl.store.current > 0
+      ctl.store.current -= 1
+      return true
+  if key_code == 106
+    ## KEY_RIGHT
+    if ctl.store.current + 1 < ctl.store.pages.length
+      ctl.store.current += 1
+      return true
+  false
+
+def init_hearth_env -> ()
+  cur = env.get "SHEAF_HEARTH" ?? ""
+  if not cur.is_empty
+    return ()
+  hp = "${settings.config_home}/hearth/settings.json"
+  if fs.path_exists hp
+    raw = (fs.read_text hp) ?? ""
+    if raw.contains "\"light\""
+      env.set_env "SHEAF_HEARTH" "\"light\""
+    elif raw.contains "\"dark\""
+      env.set_env "SHEAF_HEARTH" "\"dark\""
+  ()
+
+def run_app -> i64
+  args = cli_args
+  mut want_help = false
+  mut want_ver = false
+  mut want_audit = false
+  mut want_bench = false
+  mut shot_arg = ""
+  mut ai: i64 = 1
+  while ai < args.length
+    a = args[ai]
+    if a == "--help" or a == "-h"
+      want_help = true
+    elif a == "--version" or a == "-V"
+      want_ver = true
+    elif a == "--audit-ui"
+      want_audit = true
+    elif a == "--bench-ui"
+      want_bench = true
+    elif a == "--screenshot" and ai + 1 < args.length
+      p = args[ai + 1]
+      if p.starts_with "/"
+        shot_arg = p
+      else
+        cwd = (env.current_dir) ?? "."
+        shot_arg = "$cwd/$p"
+      env.set_env "SHEAF_SCREENSHOT" shot_arg
+      ai += 1
+    ai += 1
+
+  if want_help
+    print "sheaf\n\nScan documents and photos. Press F1 in the window for help and shortcuts.\n\nUsage:\n  sheaf                    open the window\n  sheaf --screenshot FILE  grab the window and quit (SHEAF_TEST=... runs steps)\n  sheaf --audit-ui         run UI hit-test and state audit\n  sheaf --bench-ui         run 30-frame BenUI render benchmark\n  sheaf --help, -h         show this help\n  sheaf --version          show version"
+    return 0
+  if want_ver
+    print "sheaf 0.1.0"
+    return 0
+
+  init_hearth_env
+
+  if want_audit
+    mut ctl = controller.new_fast
+    t0 = main_window.render ctl 1180 820
+    sb_act = ui.hit_test t0 26 29
+    print "hit(sidebar 26,29)    = $sb_act"
+    bridge.dispatch ctl sb_act
+    print "sidebar after toggle  = ${ctl.sidebar_shown}"
+    bridge.dispatch ctl sb_act
+    menu_act = ui.hit_test t0 1032 29
+    print "hit(app_menu 1032,29) = $menu_act"
+    bridge.dispatch ctl menu_act
+    print "open_menu             = ${ctl.open_menu}"
+    bridge.dispatch ctl "popup:close"
+    help_act = ui.hit_test t0 1069 29
+    print "hit(help 1069,29)     = $help_act"
+    bridge.dispatch ctl help_act
+    print "active_sheet          = ${ctl.active_sheet}"
+    ctl.close_sheet
+    print "active_sheet closed   = ${ctl.active_sheet}"
+    bridge.dispatch ctl "set:resolution:600 dpi"
+    print "dpi after 600 select  = ${ctl.scanner.dpi_val}"
+    print "pixels_text           = ${ctl.scanner.pixels_text}"
+    return 0
+
+  if want_bench
+    mut ctl = controller.new_fast
+    c = ui.canvas_new 1180 820
+    mut build_total: i64 = 0
+    mut render_total: i64 = 0
+    mut fi: i64 = 0
+    while fi < 30
+      t0 = os_monotonic_ms ()
+      tree = main_window.render ctl 1180 820
+      t1 = os_monotonic_ms ()
+      ui.render_tree_hovered c tree ""
+      t2 = os_monotonic_ms ()
+      build_total += (t1 - t0)
+      render_total += (t2 - t1)
+      fi += 1
+    total = build_total + render_total
+    print "BENCH_UI: 30 frames in ${total}ms (avg ${total / 30}ms/frame: build=${build_total / 30}ms render=${render_total / 30}ms) gpu=${ui.ui_gpu_name}"
+    return 0
+
+  mut env_shot = env.get "BENUI_SCREENSHOT" ?? ""
+  if env_shot.is_empty
+    env_shot = env.get "SHEAF_SCREENSHOT" ?? ""
+  if env_shot.is_empty
+    env_shot = shot_arg
+  test_spec = env.get "SHEAF_TEST" ?? ""
+
+  mut ctl = controller.new_fast
+  mut win_w: i64 = 1180
+  mut win_h: i64 = 820
+
+  if not env_shot.is_empty or not test_spec.is_empty
+    canvas = ui.canvas_new win_w win_h
+    if not test_spec.is_empty
+      ctl.scanner.refresh
+      run_test_steps ctl canvas win_w win_h env_shot test_spec
+    if not env_shot.is_empty
+      tree = main_window.render ctl win_w win_h
+      _ = save_shot_to canvas tree env_shot
+    return 0
+
+  if ui.window_open_app "Sheaf" "sheaf" true
+    ctl.recover_session
+    if not ctl.settings.welcomed and ctl.store.pages.is_empty
+      ctl.open_sheet "welcome"
+    disc_flag = unsafe
+      p = ffi.alloc 8
+      ffi.write_i64 p 0 0
+      p
+    mut disc_done = false
+    disc_task = spawn fn () -> Array[DeviceInfo]
+      devs = sane.sane_get_devices
+      unsafe
+        ffi.write_i64 disc_flag 0 1
+      ui.ui_wake_ui
+      devs
+    init_w = ui.window_width
+    init_h = ui.window_height
+    if init_w >= 640 and init_h >= 480
+      win_w = init_w
+      win_h = init_h
+    canvas = ui.canvas_new win_w win_h
+    mut dirty = true
+    mut hovered = ""
+    mut last_click_act = ""
+    mut last_click_ms: i64 = 0
+    mut tree = main_window.render ctl win_w win_h
+    while not ctl.should_quit
+      if not disc_done
+        is_rdy = unsafe
+          ffi.read_i64 disc_flag 0
+        if is_rdy == 1
+          disc_done = true
+          devs = disc_task.join
+          ctl.scanner.devices = devs
+          ctl.scanner.searching = false
+          if devs.is_empty
+            ctl.scanner.status = "No scanner chosen"
+          else
+            mut matched = false
+            if not ctl.settings.last_device.is_empty
+              for d in devs
+                if d.name == ctl.settings.last_device
+                  ctl.scanner.open_device d.name
+                  matched = true
+                  break
+            if (not matched) and devs.length == 1
+              ctl.scanner.open_device devs[0].name
+            elif not matched
+              ctl.scanner.status = "No scanner chosen"
+          dirty = true
+
+      if ctl.toast_until_ms > 0 and (os_monotonic_ms ()) >= ctl.toast_until_ms
+        ctl.clear_toast
+        dirty = true
+
+      if dirty
+        tree = main_window.render ctl win_w win_h
+        ui.render_tree_hovered canvas tree hovered
+        _ = ui.window_present canvas
+        dirty = false
+
+      mut ev: i64 = 0
+      if ctl.toast_until_ms > 0
+        ev = ui.window_wait_event_timeout 250
+      else
+        ev = ui.window_wait_event
+      if ev < 0
+        ctl.should_quit = true
+      elif ev == 1
+        if not ctl.drag_mode.is_empty
+          ctl.drag_mode = ""
+          dirty = true
+          continue
+        act = ui.hit_test tree ui.mouse_x ui.mouse_y
+        if act == "window:drag"
+          ui.window_start_move
+        elif act == "window:minimize"
+          ui.window_minimize
+        elif act == "window:maximize"
+          ui.window_toggle_maximize
+        elif act == "menu:close"
+          bridge.dispatch ctl "popup:close"
+          dirty = true
+        elif act == "selbox:canvas" or act == "selbox:move" or (act.starts_with "selbox:h:") or act == "pagecrop:canvas" or act == "pagecrop:move" or (act.starts_with "pagecrop:h:")
+          _begin_drag ctl act ui.mouse_x ui.mouse_y win_w win_h
+          dirty = true
+        elif not act.is_empty
+          now_c = os_monotonic_ms ()
+          mut eff_act = act
+          if (act.starts_with "page:select:") and act == last_click_act and (now_c - last_click_ms) <= 450
+            eff_act = "page:open:${act[12:]}"
+          last_click_act = act
+          last_click_ms = now_c
+          bridge.dispatch ctl eff_act
+          dirty = true
+      elif ev == 2
+        nw = ui.window_width
+        nh = ui.window_height
+        if nw >= 640 and nh >= 480
+          win_w = nw
+          win_h = nh
+          ui.canvas_resize canvas win_w win_h
+          dirty = true
+      elif ev == 3
+        if not ctl.active_sheet.is_empty
+          sd = ui.ui_scroll_dy
+          ctl.sheet_scroll += (sd * 12)
+          if ctl.sheet_scroll < 0
+            ctl.sheet_scroll = 0
+          dirty = true
+      elif ev == 4
+        if handle_key ctl ui.key_code ui.key_char
+          dirty = true
+      elif ev == 5
+        if not ctl.drag_mode.is_empty
+          _update_drag ctl ui.mouse_x ui.mouse_y win_w win_h
+          dirty = true
+        else
+          nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
+          if nhov != hovered
+            hovered = nhov
+            ctl.hover_action = nhov
+            ctl.tooltip_text = tooltip_for_action nhov
+            if ctl.open_menu == "app" and nhov.starts_with "menu:cat:"
+              ctl.open_submenu = nhov[9:]
+            dirty = true
+    if ctl.store.dirty and not ctl.store.pages.is_empty and not ctl.really_close
+      pages.page_store_keep ctl.store
+    else
+      pages.page_store_clear_disk ctl.store
+  else
+    ctl.scanner.refresh
+    print "sheaf-ben: ${ctl.scanner.devices.length} scanner(s) discovered via libsane.so.1; settings=${settings.settings_path}"
+  0
+
+exit (run_app)

@@ -1,0 +1,81 @@
+## Direct 1-to-1 port of sheaf/qml/SaveSheet.qml
+## Interactive save dialog: editable Name TextField, Where folder picker + Browse, Format, OCR, Quality slider.
+import ui
+import settings
+import theme
+from export import ocr_languages
+
+def _slider_row th:SheafTheme pct:i64 dec_act:String inc_act:String -> El
+  ## Track width = 280px, mapped 30..100%
+  mut frac = ((pct - 30) * 280) / 70
+  if frac < 8
+    frac = 8
+  if frac > 272
+    frac = 272
+  ui.Row spacing=10 height=28 children=[
+    ui.Label "Quality" size=13 fg=th.fg width=54 height=20,
+    ui.Card pad=0 spacing=0 width=24 height=24 radius=12 bg=th.field border=(ui.rgba 0 0 0 0) action=dec_act children=[
+      ui.Label "−" size=14 align=1 fg=th.fg width=24 height=22
+    ],
+    ui.Card pad=0 spacing=0 width=250 height=22 radius=11 bg=(ui.rgba 0 0 0 0) border=(ui.rgba 0 0 0 0) children=[
+      ui.Spacer 1,
+      ui.Row spacing=0 width=250 height=4 has_bg=true bg=th.field radius=2 children=[
+        ui.Row spacing=0 width=((frac * 250) / 280) height=4 has_bg=true bg=th.accent radius=2 children=[],
+        ui.Spacer 1
+      ],
+      ui.Spacer 1
+    ],
+    ui.Card pad=0 spacing=0 width=24 height=24 radius=12 bg=th.field border=(ui.rgba 0 0 0 0) action=inc_act children=[
+      ui.Label "+" size=14 align=1 fg=th.fg width=24 height=22
+    ],
+    ui.Label "${pct}%" size=13 fg=th.fg width=42 height=20
+  ]
+
+def render th:SheafTheme cfg:Settings page_count:i64 save_name:String save_fmt:String save_ocr:bool save_qual:i64 save_dir:String focused_field:String -> El
+  docs_dir = settings.user_dir "DOCUMENTS"
+  pics_dir = settings.user_dir "PICTURES"
+  langs = ocr_languages
+  has_ocr = not langs.is_empty
+  mut card_h: i64 = 382
+  if save_fmt == "pdf"
+    card_h += 32
+  if save_fmt != "png"
+    card_h += 36
+
+  mut ch: Array[El] = [
+    ui.Label "Save Scans" size=17 bold=true fg=th.fg height=24,
+    ui.Label "Name" size=13 fg=th.fg height=18,
+    ui.TextField save_name placeholder="Scan name…" focused=(focused_field == "save_name") width=460 action="field:save_name",
+    ui.Label "Where" size=13 fg=th.fg height=18,
+    ui.Card pad=0 spacing=0 width=460 height=32 radius=16 bg=th.field border=(ui.rgba 0 0 0 0) action="save:browse" children=[
+      ui.Row pad=10 spacing=6 height=30 children=[
+        ui.Label save_dir size=13 fg=th.fg height=20 flex=1,
+        ui.Label "Browse…" size=12 align=2 fg=th.fg_secondary width=64 height=18
+      ]
+    ],
+    ui.Row spacing=8 height=26 children=[
+      ui.Button "Documents" width=104 height=26 pad=10 radius=13 primary=(save_dir == docs_dir) has_bg=(save_dir != docs_dir) bg=th.field has_fg=(save_dir != docs_dir) fg=th.fg action="save:folder:$docs_dir",
+      ui.Button "Pictures" width=94 height=26 pad=10 radius=13 primary=(save_dir == pics_dir) has_bg=(save_dir != pics_dir) bg=th.field has_fg=(save_dir != pics_dir) fg=th.fg action="save:folder:$pics_dir",
+      ui.Spacer 1
+    ],
+    ui.Label "Format" size=13 fg=th.fg height=18,
+    ui.Row spacing=8 height=30 children=[
+      ui.Button "PDF — one document" width=164 height=30 pad=10 radius=15 primary=(save_fmt == "pdf") has_bg=(save_fmt != "pdf") bg=th.field has_fg=(save_fmt != "pdf") fg=th.fg action="save:format:pdf",
+      ui.Button "PNG — full quality" width=142 height=30 pad=10 radius=15 primary=(save_fmt == "png") has_bg=(save_fmt != "png") bg=th.field has_fg=(save_fmt != "png") fg=th.fg action="save:format:png",
+      ui.Button "JPEG — smaller" width=134 height=30 pad=10 radius=15 primary=(save_fmt == "jpeg") has_bg=(save_fmt != "jpeg") bg=th.field has_fg=(save_fmt != "jpeg") fg=th.fg action="save:format:jpeg"
+    ]
+  ]
+  if save_fmt == "pdf"
+    mut ocr_lbl = "Searchable text (recognise the words on the pages)"
+    if not has_ocr
+      ocr_lbl = "Searchable text (text recognition isn't installed)"
+    ch.push (ui.Checkbox ocr_lbl checked=save_ocr width=460 action="save:ocr")
+  if save_fmt != "png"
+    ch.push (_slider_row th save_qual "save:quality:down" "save:quality:up")
+  ch.push (ui.Spacer 1)
+  ch.push (ui.Row spacing=10 height=30 children=[
+    ui.Spacer 1,
+    ui.Button "Cancel" width=86 height=28 pad=12 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="sheet:close",
+    ui.Button "Save" width=86 height=28 pad=12 radius=14 primary=true enabled=(page_count > 0) action="save:confirm"
+  ])
+  ui.Card pad=20 spacing=10 width=500 height=card_h radius=16 bg=th.glass_menu border=th.separator children=ch

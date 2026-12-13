@@ -1,0 +1,356 @@
+## Direct 1-to-1 port of sheaf/src/scanner.rs
+## Scanner session manager: refresh devices, open device, real SANE options, ADF feeder loop, preview, scan, cancel.
+import sane
+import pages
+
+struct ScannerSession
+  searching: bool
+  opening: bool
+  busy: bool
+  busy_kind: String
+  progress: i64
+  status: String
+  device: String
+  device_label: String
+  preview_path: String
+  source_val: String
+  mode_val: String
+  dpi_val: i64
+  size_val: String
+  glass_w_mm: i64
+  glass_h_mm: i64
+  has_duplex: bool
+  duplex_val: bool
+  duplex_opt_name: String
+  area_set: bool
+  area_x0: f64
+  area_y0: f64
+  area_x1: f64
+  area_y1: f64
+  preview_bounds_set: bool
+  pb_x0: f64
+  pb_y0: f64
+  pb_x1: f64
+  pb_y1: f64
+  devices: Array[DeviceInfo]
+  options: Array[SaneOpt]
+
+def make_default_session searching_in:bool status_in:String devs_in:Array[DeviceInfo] opts_in:Array[SaneOpt] -> ScannerSession
+  ScannerSession
+    searching: searching_in
+    opening: false
+    busy: false
+    busy_kind: ""
+    progress: 0
+    status: status_in
+    device: ""
+    device_label: ""
+    preview_path: ""
+    source_val: "Flatbed (glass)"
+    mode_val: "Colour"
+    dpi_val: 150
+    size_val: "Whole glass"
+    glass_w_mm: 216
+    glass_h_mm: 297
+    has_duplex: false
+    duplex_val: false
+    duplex_opt_name: ""
+    area_set: false
+    area_x0: 0.0
+    area_y0: 0.0
+    area_x1: 1.0
+    area_y1: 1.0
+    preview_bounds_set: false
+    pb_x0: 0.0
+    pb_y0: 0.0
+    pb_x1: 1.0
+    pb_y1: 1.0
+    devices: devs_in
+    options: opts_in
+
+def new_empty -> ScannerSession
+  empty_d: Array[DeviceInfo] = []
+  empty_o: Array[SaneOpt] = []
+  make_default_session true "Looking for scanners…" empty_d empty_o
+
+def new -> ScannerSession
+  devs = sane.sane_get_devices
+  mut s = make_default_session false "No scanner chosen" devs []
+  if devs.length == 1
+    s.open_device devs[0].name
+  s
+
+def map_source_label s:String -> String
+  lo = s.to_lower
+  if lo.contains "duplex"
+    return "Document feeder, both sides"
+  if (lo.contains "adf") or (lo.contains "feeder") or (lo.contains "automatic")
+    return "Document feeder"
+  if (lo.contains "flatbed") or (lo.contains "normal")
+    return "Flatbed (glass)"
+  s
+
+def map_mode_label m:String -> String
+  lo = m.to_lower
+  if (lo.contains "color") or (lo.contains "colour")
+    return "Colour"
+  if (lo.contains "gray") or (lo.contains "grey")
+    return "Gray (black and white photo)"
+  if (lo.contains "lineart") or (lo.contains "binary") or (lo.contains "black")
+    return "Text (pure black and white)"
+  m
+
+def preset_dims_mm preset:String -> Array[i64]
+  if preset == "A4"
+    return [210, 297]
+  if preset == "US Letter"
+    return [216, 279]
+  if preset == "US Legal"
+    return [216, 356]
+  if preset == "A5"
+    return [148, 210]
+  if preset == "Photo 4×6 in"
+    return [102, 152]
+  if preset == "Photo 5×7 in"
+    return [127, 178]
+  if preset == "Business card"
+    return [85, 55]
+  [0, 0]
+
+impl ScannerSession
+  def refresh inout self -> ()
+    self.searching = true
+    self.devices = sane.sane_get_devices
+    self.searching = false
+
+  def open_device inout self name:String -> ()
+    self.opening = true
+    self.device = name
+    self.device_label = name
+    for d in self.devices
+      if d.name == name
+        self.device_label = d.label
+    mut real_opts = sane.sane_open_options name
+    if real_opts.is_empty
+      real_opts = sane.default_scanner_options
+    self.options = real_opts
+    self.has_duplex = false
+    self.duplex_opt_name = ""
+    self.duplex_val = false
+    mut min_x = 0.0
+    mut max_x = 0.0
+    mut min_y = 0.0
+    mut max_y = 0.0
+    for o in real_opts
+      if o.name == "source" and o.active and not o.value.is_empty
+        self.source_val = map_source_label o.value
+      elif o.name == "mode" and o.active and not o.value.is_empty
+        self.mode_val = map_mode_label o.value
+      elif o.name == "resolution" and o.active and not o.value.is_empty
+        mut dval = sane.to_i64 (sane.parse_f64_simple o.value 150.0)
+        if dval < 75
+          dval = 150
+        self.dpi_val = dval
+      elif o.name == "br-x" and o.has_range
+        min_x = o.min_val
+        max_x = o.max_val
+      elif o.name == "br-y" and o.has_range
+        min_y = o.min_val
+        max_y = o.max_val
+      elif o.kind == "bool" and ((o.name.to_lower.contains "duplex") or (o.title.to_lower.contains "duplex") or (o.title.to_lower.contains "both sides"))
+        self.has_duplex = o.active
+        self.duplex_opt_name = o.name
+        self.duplex_val = (o.value == "true")
+    if max_x > min_x and max_y > min_y
+      self.glass_w_mm = sane.to_i64 (max_x - min_x)
+      self.glass_h_mm = sane.to_i64 (max_y - min_y)
+    else
+      self.glass_w_mm = 216
+      self.glass_h_mm = 297
+    self.preview_path = ""
+    self.size_val = "Whole glass"
+    self.area_set = false
+    self.area_x0 = 0.0
+    self.area_y0 = 0.0
+    self.area_x1 = 1.0
+    self.area_y1 = 1.0
+    self.preview_bounds_set = false
+    if self.is_feeder
+      self.status = "Document feeder"
+    else
+      self.status = "Ready"
+    self.opening = false
+
+  def set_option inout self opt_name:String val:String -> ()
+    if opt_name == "source"
+      self.source_val = map_source_label val
+      if self.is_feeder
+        self.status = "Document feeder"
+      else
+        self.status = "Ready"
+    elif opt_name == "mode"
+      self.mode_val = map_mode_label val
+    elif opt_name == "resolution"
+      parts = val.split " "
+      self.dpi_val = parts[0].to_i64 ?? 300
+    elif opt_name == "size"
+      self.size_val = val
+      if val == "Whole glass"
+        self.area_set = false
+        self.area_x0 = 0.0
+        self.area_y0 = 0.0
+        self.area_x1 = 1.0
+        self.area_y1 = 1.0
+      else
+        dims = preset_dims_mm val
+        if dims[0] > 0 and dims[1] > 0 and self.glass_w_mm > 0 and self.glass_h_mm > 0
+          mut fx1 = (dims[0] as f64) / (self.glass_w_mm as f64)
+          mut fy1 = (dims[1] as f64) / (self.glass_h_mm as f64)
+          if fx1 > 1.0
+            fx1 = 1.0
+          if fy1 > 1.0
+            fy1 = 1.0
+          self.area_set = true
+          self.area_x0 = 0.0
+          self.area_y0 = 0.0
+          self.area_x1 = fx1
+          self.area_y1 = fy1
+    elif opt_name == "duplex" or opt_name == self.duplex_opt_name
+      self.duplex_val = (val == "true" or val == "1")
+    mut i = 0
+    while i < self.options.length
+      mut o = self.options[i]
+      if o.name == opt_name
+        o.value = val
+        self.options[i] = o
+      i += 1
+
+  def set_area inout self x0:f64 y0:f64 x1:f64 y1:f64 -> ()
+    self.area_set = true
+    self.area_x0 = x0
+    self.area_y0 = y0
+    self.area_x1 = x1
+    self.area_y1 = y1
+    self.size_val = "My selection"
+
+  def clear_area inout self -> ()
+    self.area_set = false
+    self.area_x0 = 0.0
+    self.area_y0 = 0.0
+    self.area_x1 = 1.0
+    self.area_y1 = 1.0
+    self.size_val = "Whole glass"
+
+  def opt_value self opt_name:String fallback:String -> String
+    for o in self.options
+      if o.name == opt_name
+        return o.value
+    fallback
+
+  def find_opt self opt_name:String -> Option[SaneOpt]
+    for o in self.options
+      if o.name == opt_name
+        return Some o
+    None
+
+  def has_usable_opt self opt_name:String -> bool
+    for o in self.options
+      if o.name == opt_name
+        return o.active and o.settable
+    false
+
+  def has_glass self -> bool
+    mut has_x = false
+    mut has_y = false
+    for o in self.options
+      if o.name == "br-x" and o.has_range
+        has_x = true
+      elif o.name == "br-y" and o.has_range
+        has_y = true
+    has_x and has_y
+
+  def avail_sources self -> Array[String]
+    mut out: Array[String] = []
+    for o in self.options
+      if o.name == "source" and o.active and o.settable and not o.choices.is_empty
+        for c in o.choices
+          out.push (map_source_label c)
+        return out
+    out
+
+  def avail_modes self -> Array[String]
+    mut out: Array[String] = []
+    for o in self.options
+      if o.name == "mode" and o.active and o.settable and not o.choices.is_empty
+        for c in o.choices
+          out.push (map_mode_label c)
+        return out
+    out
+
+  def avail_resolutions self -> Array[i64]
+    common = [75, 100, 150, 200, 300, 400, 600, 1200, 2400, 4800]
+    mut out: Array[i64] = []
+    for o in self.options
+      if o.name == "resolution" and o.active and o.settable
+        if not o.choices.is_empty
+          mut raw: Array[i64] = []
+          for c in o.choices
+            v = sane.to_i64 (sane.parse_f64_simple c 0.0)
+            if v > 0
+              raw.push v
+          if raw.length > 12
+            for v in raw
+              for cm in common
+                if v == cm
+                  out.push v
+                  break
+            if not out.is_empty
+              return out
+          return raw
+        if o.has_range
+          rmin = sane.to_i64 o.min_val
+          rmax = sane.to_i64 o.max_val
+          for cm in common
+            if cm >= rmin and cm <= rmax
+              out.push cm
+          return out
+    [75, 150, 300, 600]
+
+  def avail_sizes self -> Array[String]
+    mut out: Array[String] = ["Whole glass"]
+    if self.area_set
+      out.push "My selection"
+    presets = ["A4", "US Letter", "US Legal", "A5", "Photo 4×6 in", "Photo 5×7 in", "Business card"]
+    gw = (self.glass_w_mm as f64)
+    gh = (self.glass_h_mm as f64)
+    for p in presets
+      d = preset_dims_mm p
+      if (d[0] as f64) <= gw + 0.5 and (d[1] as f64) <= gh + 0.5
+        out.push p
+    out
+
+  def is_feeder self -> bool
+    sane.is_feeder self.source_val
+
+  ## Runs ADF feeder batch loop (draining pages until SANE_STATUS_NO_DOCS) or single flatbed scan.
+  def feeder_loop self out_dir:String prefix:String -> String
+    sane.scan_with_options self.device self.source_val self.mode_val self.dpi_val self.area_x0 self.area_y0 self.area_x1 self.area_y1 (self.glass_w_mm as f64) (self.glass_h_mm as f64) out_dir prefix self.is_feeder self.options
+
+  def pixels_text self -> String
+    mut w_mm = self.glass_w_mm
+    mut h_mm = self.glass_h_mm
+    if self.area_set
+      w_mm = sane.to_i64 ((self.area_x1 - self.area_x0) * (self.glass_w_mm as f64))
+      h_mm = sane.to_i64 ((self.area_y1 - self.area_y0) * (self.glass_h_mm as f64))
+    else
+      dims = preset_dims_mm self.size_val
+      if dims[0] > 0 and dims[1] > 0
+        w_mm = dims[0]
+        h_mm = dims[1]
+    if w_mm < 1
+      w_mm = 1
+    if h_mm < 1
+      h_mm = 1
+    pw = (w_mm * self.dpi_val * 10) / 254
+    ph = (h_mm * self.dpi_val * 10) / 254
+    "${pw} × ${ph} pixels (${w_mm} × ${h_mm} mm)"

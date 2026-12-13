@@ -1,0 +1,23 @@
+## Direct 1-to-1 port of sheaf/qml/Toast.qml
+import ui
+import theme
+
+def render th:SheafTheme msg:String is_err:bool file_path:String -> El
+  mut border_c = th.separator
+  mut ic_name = "dialog-information|emblem-default"
+  mut ic_fg = th.accent
+  if is_err
+    border_c = ui.rgb 255 69 58
+    ic_name = "dialog-error|dialog-warning"
+    ic_fg = ui.rgb 255 69 58
+  mut row_ch: Array[El] = [
+    ui.Icon ic_name width=18 height=18 fg=ic_fg,
+    ui.Label msg size=13 fg=th.fg height=20 flex=1
+  ]
+  if not file_path.is_empty
+    row_ch.push (ui.Button "Open" width=64 height=26 pad=8 radius=13 has_bg=true bg=th.field has_fg=true fg=th.fg action="toast:open")
+    row_ch.push (ui.Button "Show in Grove" width=116 height=26 pad=8 radius=13 has_bg=true bg=th.field has_fg=true fg=th.fg action="toast:grove")
+  row_ch.push (ui.Button "✕" width=24 height=24 pad=0 radius=12 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg_secondary action="toast:dismiss")
+  ui.Card pad=10 spacing=0 radius=12 bg=th.glass_menu border=border_c children=[
+    ui.Row spacing=10 height=26 children=row_ch
+  ]

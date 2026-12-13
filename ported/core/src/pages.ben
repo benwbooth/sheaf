@@ -1,0 +1,170 @@
+## Auto-ported from pages.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The scanned pages of this session: picture files in
+## ~/.cache/sheaf/session-<pid>/. Every change writes new files (a new
+## revision) and leaves the old ones, so Undo can go back to them. The page
+## list is kept in pages.json beside them, so pages not saved yet come back
+## after a crash, a reboot or a quit with unsaved pages: the next start takes
+## that folder over. The folder goes when the app quits with nothing unsaved.
+# use crate::imgproc
+# use anyhow::{Context,Result}
+# use image::DynamicImage
+# use serde::Serialize
+# use std::path::{Path,PathBuf}
+# use std::sync::atomic::{AtomicU64,Ordering}
+# rs:pages.rs:16
+struct PageInfo
+  id: i64
+  rev: i64
+  path: String
+  thumb: String
+  width: i64
+  height: i64
+  dpi: f64
+
+def PageInfo_default -> PageInfo
+  PageInfo
+    id: 0
+    rev: 0
+    path: ""
+    thumb: ""
+    width: 0
+    height: 0
+    dpi: 0.0
+
+# rs:pages.rs:28
+struct Store
+  dir: Path
+  next: AtomicU64
+
+def Store_default -> Store
+  Store
+    dir: ""
+
+## The page list kept beside the pages.
+# rs:pages.rs:34
+def PAGE_LIST -> String
+  "pages.json"
+# rs:pages.rs:36
+def kept_page_count list:Path -> i64
+  (((read_to_string list).ok.and_then (fn (raw) = (serde_json_from_str raw).ok)).and_then (fn (v) = v["pages"].as_array |> map (fn (a) = a.length))) ?? 0
+
+## Thumbnail size (pixels, longest side): sharp in the page list at 2×.
+# rs:pages.rs:45
+def THUMB -> i64
+  420
+# --- impl Store (rs:pages.rs:47) ---
+# rs:pages.rs:48
+def Store_new -> Result[Store]
+  mut root = crate_settings_cache_home.join "sheaf"
+  create_dir_all root?
+  mut dead: Array[Tuple[SystemTime, Path, bool]] = []
+  for e in (read_dir root).flatten.flatten
+    mut n = e.file_name.to_string_lossy.into_owned
+    _if0 = (n.rs_compat.str_strip_prefix "session-").and_then (fn (p) = p.parse.ok)
+    if _if0.is_some
+      mut pid = _if0.unwrap
+      if (pid != id) and not (Path_new "/proc/$pid").exists
+        mut list = e.path.join PAGE_LIST
+        mut has_pages = kept_page_count list > 0
+        mut when = ((metadata list).and_then (fn (m) = m.modified)) ?? UNIX_EPOCH
+        dead.push [when, e.path, has_pages]
+  dead.sort_by (fn (a, b) = b[0].cmp a[0])
+  mut dir = root.join "session-$id"
+  mut adopted = false
+  for _for1 in dead
+    mut path = _for1[1]
+    mut has_pages = _for1[2]
+    if (has_pages and not adopted) and (rename path dir).is_some
+      adopted = true
+    else
+      remove_dir_all path
+  create_dir_all dir?
+  Ok (Store { dir: dir, next: (rs_compat.atomic_new 1) })
+
+# rs:pages.rs:79
+def Store_dir self:Store -> Path
+  self.dir
+
+# rs:pages.rs:84
+def Store_clear self:Store -> i64
+  remove_dir_all self.dir
+
+# rs:pages.rs:90
+def Store_keep self:Store json:String -> Result[i64]
+  mut tmp = self.dir.join "$PAGE_LIST.tmp"
+  write tmp json?
+  rename tmp (self.dir.join PAGE_LIST)?
+  Ok 
+
+# rs:pages.rs:100
+def Store_recovered self:Store -> String
+  _opt2 = read_to_string (self.dir.join PAGE_LIST)
+  if _opt2.is_none
+    return "{}"
+  mut raw = _opt2.unwrap
+  _opt3 = serde_json_from_str raw
+  if _opt3.is_none
+    return "{}"
+  mut v = _opt3.unwrap
+  mut highest = 0
+  _if4 = v["pages"].as_array_mut
+  if _if4.is_some
+    mut pages = _if4.unwrap
+    pages.retain_mut fn (p)
+      for key in ["path", "thumb"]
+        mut name = (p[key].and_then (fn (s) = (Path_new s).file_name)) |> map (fn (n) = self.dir.join n)
+        _m5 = name
+        match _m5
+          Some ->
+            mut f = _m5.unwrap
+            if f.is_file
+              p[key] = f.to_string_lossy.into_owned
+          _ -> return false
+      highest = (highest.rs_compat.max_i64 (p["id"].as_u64 ?? 0)).rs_compat.max_i64 (p["rev"].as_u64 ?? 0)
+      true
+  self.next.fetch_max (highest + 1) 0
+  v
+
+# rs:pages.rs:126
+def Store_add self:Store img:DynamicImage dpi:f64 -> Result[PageInfo]
+  mut id = self.next.fetch_add 1 0
+  self.write id 1 img dpi
+
+# rs:pages.rs:131
+def Store_write self:Store id:i64 rev:i64 img:DynamicImage dpi:f64 -> Result[PageInfo]
+  mut path = self.dir.join "page-$id-r$rev.png"
+  mut thumb = self.dir.join "page-$id-r$rev-thumb.jpg"
+  if true
+    mut f = (create path).context "Couldn't keep the scanned page (is the disk full?)"?
+    mut w = rs_compat.default_new f
+    mut enc = image_codecs_png_PngEncoder_new_with_quality w image_codecs_png_CompressionType_Fast image_codecs_png_FilterType_Sub
+    img.write_with_encoder enc?
+  mut small = imgproc_shrink img THUMB
+  mut small = match_expr small
+  small.save_with_format thumb image_ImageFormat_Jpeg?
+  Ok (PageInfo
+    id: id
+    rev: rev
+    path: path.to_string_lossy.into_owned
+    thumb: thumb.to_string_lossy.into_owned
+    width: img.width
+    height: img.height
+    dpi: dpi)
+
+# rs:pages.rs:163
+def Store_edit self:Store page:PageInfo op:String -> Result[Option[PageInfo]]
+  mut img = (image_open page.path).context "Couldn't read the page"?
+  mut out = rs_compat.if_else (op.rs_compat.str_strip_prefix "rotate:".is_some) (Some (imgproc_rotate img ((op.rs_compat.str_strip_prefix "rotate:".unwrap).parse ?? 90))) (rs_compat.if_else (op == "straighten") ((((imgproc_deskew img)[1]) != 0.0).then_some ((imgproc_deskew img)[0])) (rs_compat.if_else (op == "autocrop") (((imgproc_autocrop img)[1]).then_some ((imgproc_autocrop img)[0])) (rs_compat.if_else (op.rs_compat.str_strip_prefix "crop:".is_some) (((((op.rs_compat.str_strip_prefix "crop:".unwrap).split ",") |> filter_map (fn (x) = x.trim.parse.ok)).length == 4).then (fn () = imgproc_crop_fraction img [(((op.rs_compat.str_strip_prefix "crop:".unwrap).split ",") |> filter_map (fn (x) = x.trim.parse.ok))[0], (((op.rs_compat.str_strip_prefix "crop:".unwrap).split ",") |> filter_map (fn (x) = x.trim.parse.ok))[1], (((op.rs_compat.str_strip_prefix "crop:".unwrap).split ",") |> filter_map (fn (x) = x.trim.parse.ok))[2], (((op.rs_compat.str_strip_prefix "crop:".unwrap).split ",") |> filter_map (fn (x) = x.trim.parse.ok))[3]])) None)))
+  _m6 = out
+  match _m6
+    Some ->
+      mut i = _m6.unwrap
+      Ok (Some (self.write page.id (self.next.fetch_add 1 0) i page.dpi?))
+    None -> Ok None
+

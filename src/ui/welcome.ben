@@ -1,0 +1,49 @@
+## Direct 1-to-1 port of sheaf/qml/Welcome.qml
+## Four-step first-run tour: Welcome -> 1. Look, then choose -> 2. Scan -> 3. Fix and save.
+import ui
+import theme
+
+def render th:SheafTheme step:i64 -> El
+  mut icon_name = "scanner|printer"
+  mut title_s = "Welcome to Sheaf"
+  mut body_s = "Sheaf scans documents and photos from your scanner, USB or network, and saves them as PDFs or pictures."
+  if step == 1
+    icon_name = "zoom-fit-best|view-preview"
+    title_s = "1. Look, then choose"
+    body_s = "Pick your scanner on the left. Put a page on the glass and click Overview for a quick look, then drag a box around what you want."
+  elif step == 2
+    icon_name = "document-scan|scanner|printer"
+    title_s = "2. Scan"
+    body_s = "Choose the kind of picture and the resolution on the right and click Scan. Scan as many pages as you like; with a document feeder, Scan does them all."
+  elif step == 3
+    icon_name = "document-save"
+    title_s = "3. Fix and save"
+    body_s = "Drag pages in the tray to reorder them; hover for rotate and delete. Then Save… makes one PDF (searchable if you like) or a picture per page."
+
+  mut btn_ch: Array[El] = []
+  if step < 3
+    btn_ch.push (ui.Button "Skip" width=76 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="welcome:skip")
+  btn_ch.push (ui.Spacer 1)
+  if step > 0
+    btn_ch.push (ui.Button "Back" width=76 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="welcome:back")
+  mut next_lbl = "Next"
+  mut next_w: i64 = 78
+  if step >= 3
+    next_lbl = "Start Scanning"
+    next_w = 122
+  btn_ch.push (ui.Button next_lbl width=next_w height=28 pad=12 radius=14 primary=true action="welcome:next")
+
+  ui.Card pad=20 spacing=14 width=440 height=256 radius=16 bg=th.glass_menu border=th.separator children=[
+    ui.Label title_s size=17 bold=true fg=th.fg height=24,
+    ui.Row spacing=14 height=74 children=[
+      ui.Icon icon_name width=56 height=56 fg=th.accent,
+      ui.Column spacing=0 flex=1 children=[
+        ui.Spacer 1,
+        ui.WrapLabel body_s size=13 fg=th.fg,
+        ui.Spacer 1
+      ]
+    ],
+    ui.WrapLabel "Help is always in the Help menu (F1); hover over anything to see what it does." size=11 fg=th.fg_secondary,
+    ui.Spacer 1,
+    ui.Row spacing=10 height=30 children=btn_ch
+  ]

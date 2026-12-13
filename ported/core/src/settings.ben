@@ -1,0 +1,112 @@
+## Auto-ported from settings.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## sheaf's settings (~/.config/sheaf/settings.json). Everything has a
+## default; unknown or missing keys are fine.
+# use serde::{Deserialize,Serialize}
+# use std::path::PathBuf
+# rs:settings.rs:7
+def config_home -> Path
+  (((var_os "XDG_CONFIG_HOME") |> map Path) |> filter (fn (p) = p.is_absolute)).unwrap_or_else (fn () = home.join ".config")
+
+# rs:settings.rs:11
+def cache_home -> Path
+  (((var_os "XDG_CACHE_HOME") |> map Path) |> filter (fn (p) = p.is_absolute)).unwrap_or_else (fn () = home.join ".cache")
+
+# rs:settings.rs:15
+def home -> Path
+  ((var_os "HOME") |> map Path).unwrap_or_else (fn () = Path "/")
+
+## An XDG user folder (DOCUMENTS, PICTURES, DESKTOP, DOWNLOAD) from
+## user-dirs.dirs, else ~/Documents and the like.
+# rs:settings.rs:21
+def user_dir key:String -> Path
+  mut h = home
+  _if0 = read_to_string (config_home.join "user-dirs.dirs")
+  if _if0.is_some
+    mut t = _if0.unwrap
+    for line in t.lines
+      _if1 = line.rs_compat.str_strip_prefix "XDG_${key}_DIR="
+      if _if1.is_some
+        mut rest = _if1.unwrap
+        mut v = (rest.trim.trim_matches "\"").replace ["\$HOME", h.to_string_lossy]
+        if not v.is_empty
+          return Path v
+  h.join (match_expr key)
+
+# rs:settings.rs:43
+struct Settings
+  appearance: String
+  last_device: String
+  device_options: Map[String, Value]
+  format: String
+  jpeg_quality: i64
+  ocr: bool
+  ocr_language: String
+  save_folder: String
+  name_pattern: String
+  after_save: String
+  auto_straighten: bool
+  auto_crop: bool
+  show_advanced: bool
+  welcomed: bool
+
+def Settings_default -> Settings
+  Settings
+    appearance: ""
+    last_device: ""
+    format: ""
+    jpeg_quality: 0
+    ocr: false
+    ocr_language: ""
+    save_folder: ""
+    name_pattern: ""
+    after_save: ""
+    auto_straighten: false
+    auto_crop: false
+    show_advanced: false
+    welcomed: false
+
+# --- impl Settings (rs:settings.rs:70) ---
+# rs:settings.rs:71
+def Settings_default -> Settings
+  Settings
+    appearance: "auto"
+    last_device: ""
+    device_options: rs_compat.default_val
+    format: "pdf"
+    jpeg_quality: 85
+    ocr: false
+    ocr_language: "eng"
+    save_folder: (user_dir "DOCUMENTS").to_string_lossy.into_owned
+    name_pattern: "Scan {date} at {time}"
+    after_save: "grove"
+    auto_straighten: false
+    auto_crop: false
+    show_advanced: false
+    welcomed: false
+
+# --- impl Settings (rs:settings.rs:91) ---
+# rs:settings.rs:92
+def Settings_path -> Path
+  (config_home.join "sheaf").join "settings.json"
+
+# rs:settings.rs:96
+def Settings_load -> Settings
+  ((read_to_string Settings_path).ok.and_then (fn (t) = (serde_json_from_str t).ok)).unwrap_or_default
+
+# rs:settings.rs:100
+def Settings_save self:Settings -> Result[i64]
+  mut p = Settings_path
+  _if2 = p.parent
+  if _if2.is_some
+    mut d = _if2.unwrap
+    create_dir_all d?
+  mut tmp = p.with_extension "json.part"
+  write tmp (serde_json_to_string_pretty self).unwrap_or_default?
+  rename tmp p
+

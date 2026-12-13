@@ -1,0 +1,672 @@
+## Direct 1-to-1 port of sheaf/core/src/sane.rs
+## 100% pure BenLang libsane.so.1 C-ABI integration via `unsafe` `ffi.*` (ZERO .hpp shims, ZERO CLI deps!).
+
+struct DeviceInfo
+  name: String
+  vendor: String
+  model: String
+  connection: String
+  kind: String
+  label: String
+
+struct SaneOpt
+  index: i64
+  name: String
+  title: String
+  desc: String
+  kind: String
+  unit: String
+  value: String
+  active: bool
+  settable: bool
+  advanced: bool
+  min_val: f64
+  max_val: f64
+  step_val: f64
+  has_range: bool
+  choices: Array[String]
+
+struct ScanFrame
+  width: i64
+  height: i64
+  channels: i64
+  depth: i64
+  dpi: i64
+  pixels: Array[i64]
+
+def sane_status_text code:i64 -> String
+  match code
+    0 -> "OK"
+    1 -> "Operation not supported"
+    2 -> "Operation cancelled"
+    3 -> "Device is busy"
+    4 -> "Invalid argument"
+    5 -> "End of file"
+    6 -> "Document feeder jammed"
+    7 -> "Document feeder out of documents"
+    8 -> "Scanner cover is open"
+    9 -> "Error during device I/O"
+    _ -> "SANE error $code"
+
+def is_feeder source:String -> bool
+  lo = source.to_lower
+  (lo.contains "adf") or (lo.contains "feeder") or (lo.contains "duplex") or (lo.contains "automatic")
+
+def is_duplex source:String -> bool
+  lo = source.to_lower
+  (lo.contains "duplex") or (lo.contains "both")
+
+def conn_kind name:String -> String
+  if (name.contains "escl:") or (name.contains "airscan:") or (name.contains "net:") or (name.contains "bjnp:") or (name.contains "http://") or (name.contains "https://")
+    return "network"
+  if (name.contains "libusb") or (name.contains "usb") or (name.contains "pixma:") or (name.contains "v4l:")
+    return "usb"
+  "scanner"
+
+def sane_state_ptr -> i64
+  unsafe
+    mut p = ffi.global_get 10
+    if p == 0
+      p = ffi.alloc 24
+      ffi.memset p 0 24
+      ffi.global_set 10 p
+    p
+
+def reset_cancel -> ()
+  p = sane_state_ptr
+  unsafe
+    ffi.write_i64 p 0 0
+    ffi.write_i64 p 8 0
+    ffi.write_i64 p 16 0
+  ()
+
+def is_scan_cancelled -> bool
+  p = sane_state_ptr
+  v = unsafe
+    ffi.read_i64 p 0
+  v != 0
+
+def cancel_scan -> ()
+  p = sane_state_ptr
+  unsafe
+    ffi.write_i64 p 0 1
+    h = ffi.read_i64 p 8
+    fn_cancel = ffi.read_i64 p 16
+    if h != 0 and fn_cancel != 0
+      _ = ffi.call1 fn_cancel h
+  ()
+
+def sane_type_name t:i64 -> String
+  match t
+    0 -> "bool"
+    1 -> "int"
+    2 -> "fixed"
+    3 -> "string"
+    4 -> "button"
+    5 -> "group"
+    _ -> "unknown"
+
+def sane_unit_name u:i64 -> String
+  match u
+    1 -> "px"
+    2 -> "bit"
+    3 -> "mm"
+    4 -> "dpi"
+    5 -> "%"
+    6 -> "us"
+    _ -> ""
+
+def to_f64 x:i64 -> f64 = x as f64
+
+def to_i64 v:f64 -> i64
+  if v < 0.0
+    return 0 - (to_i64 (0.0 - v))
+  if v < 1.0
+    return 0
+  mut hi: i64 = 1
+  while (hi as f64) <= v and hi < 1073741824
+    hi = hi * 2
+  mut lo: i64 = hi / 2
+  mut ans: i64 = lo
+  while lo <= hi
+    mid = lo + (hi - lo) / 2
+    if (mid as f64) <= v
+      ans = mid
+      lo = mid + 1
+    else
+      hi = mid - 1
+  ans
+
+def fmt_f64_1 v:f64 -> String
+  scaled = to_i64 (v * 10.0)
+  whole = scaled / 10
+  mut frac = scaled % 10
+  if frac < 0
+    frac = 0 - frac
+  if frac == 0
+    return "$whole"
+  "${whole}.${frac}"
+
+def parse_f64_simple s:String fallback:f64 -> f64
+  t = s.trim
+  if t.is_empty
+    return fallback
+  parts = t.split "."
+  whole = parts[0].to_i64 ?? 0
+  if parts.length == 1
+    return to_f64 whole
+  mut frac_s = parts[1]
+  if frac_s.length > 3
+    frac_s = frac_s[0:3]
+  mut denom = 1.0
+  mut i = 0
+  while i < frac_s.length
+    denom = denom * 10.0
+    i += 1
+  frac = frac_s.to_i64 ?? 0
+  if whole < 0 or t.starts_with "-"
+    return (to_f64 whole) - ((to_f64 frac) / denom)
+  (to_f64 whole) + ((to_f64 frac) / denom)
+
+## Discovers every SANE scanner directly from `libsane.so.1` in pure BenLang!
+def sane_get_devices -> Array[DeviceInfo]
+  mut devs: Array[DeviceInfo] = []
+  unsafe
+    so = ffi.dlopen "libsane.so.1"
+    if so != 0
+      fn_init = ffi.dlsym so "sane_init"
+      fn_get = ffi.dlsym so "sane_get_devices"
+      fn_exit = ffi.dlsym so "sane_exit"
+      if fn_init != 0 and fn_get != 0 and fn_exit != 0
+        ver_ptr = ffi.alloc 8
+        list_ptr = ffi.alloc 8
+        if ((ffi.call2 fn_init ver_ptr 0) & 4294967295) == 0
+          if ((ffi.call2 fn_get list_ptr 0) & 4294967295) == 0
+            arr_ptr = ffi.read_ptr list_ptr 0
+            if arr_ptr != 0
+              mut idx: i64 = 0
+              while idx < 64
+                dev_ptr = ffi.read_ptr arr_ptr (idx * 8)
+                if dev_ptr == 0
+                  break
+                ## struct SANE_Device { const char *name, *vendor, *model, *type; }
+                nm = ffi.read_cstr (ffi.read_ptr dev_ptr 0)
+                if not (nm.starts_with "v4l:")
+                  vnd = ffi.read_cstr (ffi.read_ptr dev_ptr 8)
+                  mdl = ffi.read_cstr (ffi.read_ptr dev_ptr 16)
+                  typ = ffi.read_cstr (ffi.read_ptr dev_ptr 24)
+                  mut lbl = mdl
+                  if lbl.is_empty
+                    lbl = nm
+                  elif not vnd.is_empty and not (mdl.to_lower.starts_with vnd.to_lower) and vnd != "Noname"
+                    lbl = "$vnd $mdl"
+                  mut knd = typ
+                  if knd.is_empty
+                    knd = "flatbed scanner"
+                  d = DeviceInfo { name: nm, vendor: vnd, model: mdl, connection: conn_kind nm, kind: knd, label: lbl }
+                  devs.push d
+                idx += 1
+          _ = ffi.call0 fn_exit
+        ffi.free ver_ptr
+        ffi.free list_ptr
+  devs
+
+## Reads all real option descriptors and constraints from `libsane.so.1` for `dev`.
+def sane_open_options dev:String -> Array[SaneOpt]
+  mut out: Array[SaneOpt] = []
+  if dev.is_empty
+    return out
+  unsafe
+    so = ffi.dlopen "libsane.so.1"
+    if so != 0
+      fn_init = ffi.dlsym so "sane_init"
+      fn_open = ffi.dlsym so "sane_open"
+      fn_close = ffi.dlsym so "sane_close"
+      fn_desc = ffi.dlsym so "sane_get_option_descriptor"
+      fn_ctrl = ffi.dlsym so "sane_control_option"
+      fn_exit = ffi.dlsym so "sane_exit"
+      if fn_init != 0 and fn_open != 0 and fn_close != 0 and fn_desc != 0 and fn_ctrl != 0 and fn_exit != 0
+        ver_ptr = ffi.alloc 8
+        h_ptr = ffi.alloc 8
+        cnt_ptr = ffi.alloc 8
+        info_ptr = ffi.alloc 8
+        if ((ffi.call2 fn_init ver_ptr 0) & 4294967295) == 0
+          st = (ffi.call2 fn_open (ffi.cstr dev) h_ptr) & 4294967295
+          handle = ffi.read_ptr h_ptr 0
+          if st == 0 and handle != 0
+            ffi.write_i32 cnt_ptr 0 0
+            _ = ffi.call5 fn_ctrl handle 0 0 cnt_ptr info_ptr
+            mut count = ffi.read_i32 cnt_ptr 0
+            if count < 1
+              count = 1
+            if count > 256
+              count = 256
+            mut oi: i64 = 1
+            while oi < count
+              dp = ffi.call2 fn_desc handle oi
+              if dp != 0
+                nm = ffi.read_cstr (ffi.read_ptr dp 0)
+                ttl = ffi.read_cstr (ffi.read_ptr dp 8)
+                dsc = ffi.read_cstr (ffi.read_ptr dp 16)
+                vtype = ffi.read_i32 dp 24
+                vunit = ffi.read_i32 dp 28
+                mut vsize = ffi.read_i32 dp 32
+                vcap = ffi.read_i32 dp 36
+                ctype = ffi.read_i32 dp 40
+                cptr = ffi.read_ptr dp 48
+                active = (vcap & 32) == 0
+                settable = (vcap & 1) != 0
+                advanced = (vcap & 64) != 0
+                mut min_v = 0.0
+                mut max_v = 0.0
+                mut step_v = 0.0
+                mut has_rng = false
+                mut choices: Array[String] = []
+                if cptr != 0
+                  if ctype == 1
+                    has_rng = true
+                    rmin = ffi.read_i32 cptr 0
+                    rmax = ffi.read_i32 cptr 4
+                    rqnt = ffi.read_i32 cptr 8
+                    if vtype == 2
+                      min_v = (to_f64 rmin) / 65536.0
+                      max_v = (to_f64 rmax) / 65536.0
+                      step_v = (to_f64 rqnt) / 65536.0
+                    else
+                      min_v = to_f64 rmin
+                      max_v = to_f64 rmax
+                      step_v = to_f64 rqnt
+                  elif ctype == 2
+                    mut wcnt = ffi.read_i32 cptr 0
+                    if wcnt > 64
+                      wcnt = 64
+                    mut wi: i64 = 1
+                    while wi <= wcnt
+                      wv = ffi.read_i32 cptr (wi * 4)
+                      if vtype == 2
+                        choices.push (fmt_f64_1 ((to_f64 wv) / 65536.0))
+                      else
+                        choices.push "$wv"
+                      wi += 1
+                  elif ctype == 3
+                    mut si: i64 = 0
+                    while si < 64
+                      sp = ffi.read_ptr cptr (si * 8)
+                      if sp == 0
+                        break
+                      choices.push (ffi.read_cstr sp)
+                      si += 1
+                mut val_str = ""
+                if active and vtype != 4 and vtype != 5 and (vtype == 3 or vsize <= 4)
+                  mut bsz = vsize + 16
+                  if bsz < 32
+                    bsz = 32
+                  vbuf = ffi.alloc bsz
+                  ffi.memset vbuf 0 bsz
+                  gst = (ffi.call5 fn_ctrl handle oi 0 vbuf info_ptr) & 4294967295
+                  if gst == 0
+                    if vtype == 0
+                      if (ffi.read_i32 vbuf 0) != 0
+                        val_str = "true"
+                      else
+                        val_str = "false"
+                    elif vtype == 1
+                      val_str = "${ffi.read_i32 vbuf 0}"
+                    elif vtype == 2
+                      fv = (to_f64 (ffi.read_i32 vbuf 0)) / 65536.0
+                      val_str = fmt_f64_1 fv
+                    elif vtype == 3
+                      val_str = ffi.read_cstr vbuf
+                  ffi.free vbuf
+                out.push (SaneOpt { index: oi, name: nm, title: ttl, desc: dsc, kind: sane_type_name vtype, unit: sane_unit_name vunit, value: val_str, active: active, settable: settable, advanced: advanced, min_val: min_v, max_val: max_v, step_val: step_v, has_range: has_rng, choices: choices })
+              oi += 1
+            _ = ffi.call1 fn_close handle
+          _ = ffi.call0 fn_exit
+        ffi.free ver_ptr
+        ffi.free h_ptr
+        ffi.free cnt_ptr
+        ffi.free info_ptr
+  out
+
+def match_choice target:String choices:Array[String] -> String
+  if choices.is_empty
+    return target
+  lo = target.to_lower
+  for c in choices
+    if c.to_lower == lo
+      return c
+  if lo.contains "duplex" or lo.contains "both"
+    for c in choices
+      if c.to_lower.contains "duplex"
+        return c
+  if lo.contains "feeder" or lo.contains "adf" or lo.contains "automatic"
+    for c in choices
+      cl = c.to_lower
+      if (cl.contains "feeder") or (cl.contains "adf") or (cl.contains "automatic")
+        return c
+  if lo.contains "flatbed" or lo.contains "glass"
+    for c in choices
+      cl = c.to_lower
+      if (cl.contains "flatbed") or (cl.contains "normal")
+        return c
+  if lo.contains "colour" or lo.contains "color"
+    for c in choices
+      cl = c.to_lower
+      if (cl.contains "color") or (cl.contains "colour")
+        return c
+  if lo.contains "gray" or lo.contains "grey"
+    for c in choices
+      cl = c.to_lower
+      if (cl.contains "gray") or (cl.contains "grey")
+        return c
+  if lo.contains "text" or lo.contains "lineart" or lo.contains "black"
+    for c in choices
+      cl = c.to_lower
+      if (cl.contains "lineart") or (cl.contains "binary") or (cl.contains "black")
+        return c
+  target
+
+def apply_option_on_handle fn_desc:i64 fn_ctrl:i64 handle:i64 count:i64 opt_name:String val_str:String -> ()
+  unsafe
+    info_ptr = ffi.alloc 8
+    mut oi: i64 = 1
+    while oi < count
+      dp = ffi.call2 fn_desc handle oi
+      if dp != 0
+        nm = ffi.read_cstr (ffi.read_ptr dp 0)
+        if nm == opt_name
+          vtype = ffi.read_i32 dp 24
+          mut vsize = ffi.read_i32 dp 32
+          vcap = ffi.read_i32 dp 36
+          ctype = ffi.read_i32 dp 40
+          cptr = ffi.read_ptr dp 48
+          active = (vcap & 32) == 0
+          settable = (vcap & 1) != 0
+          if active and settable
+            if vtype == 0
+              vbuf = ffi.alloc 8
+              mut bv: i64 = 0
+              if val_str == "true" or val_str == "1"
+                bv = 1
+              ffi.write_i32 vbuf 0 bv
+              _ = ffi.call5 fn_ctrl handle oi 1 vbuf info_ptr
+              ffi.free vbuf
+            elif vtype == 1
+              vbuf = ffi.alloc 8
+              iv = val_str.to_i64 ?? (to_i64 (parse_f64_simple val_str 0.0))
+              ffi.write_i32 vbuf 0 iv
+              _ = ffi.call5 fn_ctrl handle oi 1 vbuf info_ptr
+              ffi.free vbuf
+            elif vtype == 2
+              vbuf = ffi.alloc 8
+              fv = parse_f64_simple val_str 0.0
+              fixed = to_i64 (fv * 65536.0)
+              ffi.write_i32 vbuf 0 fixed
+              _ = ffi.call5 fn_ctrl handle oi 1 vbuf info_ptr
+              ffi.free vbuf
+            elif vtype == 3
+              mut choices: Array[String] = []
+              if ctype == 3 and cptr != 0
+                mut si: i64 = 0
+                while si < 64
+                  sp = ffi.read_ptr cptr (si * 8)
+                  if sp == 0
+                    break
+                  choices.push (ffi.read_cstr sp)
+                  si += 1
+              chosen = match_choice val_str choices
+              mut alloc_sz = vsize
+              if chosen.length + 1 > alloc_sz
+                alloc_sz = chosen.length + 1
+              if alloc_sz < 64
+                alloc_sz = 64
+              sbuf = ffi.alloc alloc_sz
+              ffi.memset sbuf 0 alloc_sz
+              ffi.memcpy sbuf (ffi.cstr chosen) chosen.length
+              _ = ffi.call5 fn_ctrl handle oi 1 sbuf info_ptr
+              ffi.free sbuf
+          break
+      oi += 1
+    ffi.free info_ptr
+  ()
+
+## Scans one or more pages (ADF batch loop) from `dev` into P6 PPM files in `out_dir`.
+## Returns `"OK\tw,h,path1|..."` or `"ERR\tmessage"`.
+def scan_with_options dev:String source:String mode:String dpi:i64 x0:f64 y0:f64 x1:f64 y1:f64 gw_mm:f64 gh_mm:f64 out_dir:String prefix:String feeder:bool extra_opts:Array[SaneOpt] -> String
+  if dev.is_empty or out_dir.is_empty
+    return "ERR\tinvalid arguments"
+  reset_cancel
+  mut result = "ERR\tlibsane.so.1 unavailable"
+  unsafe
+    so = ffi.dlopen "libsane.so.1"
+    if so != 0
+      fn_init = ffi.dlsym so "sane_init"
+      fn_open = ffi.dlsym so "sane_open"
+      fn_close = ffi.dlsym so "sane_close"
+      fn_desc = ffi.dlsym so "sane_get_option_descriptor"
+      fn_ctrl = ffi.dlsym so "sane_control_option"
+      fn_start = ffi.dlsym so "sane_start"
+      fn_params = ffi.dlsym so "sane_get_parameters"
+      fn_read = ffi.dlsym so "sane_read"
+      fn_cancel = ffi.dlsym so "sane_cancel"
+      fn_exit = ffi.dlsym so "sane_exit"
+      if fn_init == 0 or fn_open == 0 or fn_start == 0 or fn_params == 0 or fn_read == 0
+        result = "ERR\tmissing SANE symbols"
+      else
+        ver_ptr = ffi.alloc 8
+        h_ptr = ffi.alloc 8
+        cnt_ptr = ffi.alloc 8
+        info_ptr = ffi.alloc 8
+        p_ptr = ffi.alloc 32
+        got_ptr = ffi.alloc 8
+        if ((ffi.call2 fn_init ver_ptr 0) & 4294967295) == 0
+          st = (ffi.call2 fn_open (ffi.cstr dev) h_ptr) & 4294967295
+          handle = ffi.read_ptr h_ptr 0
+          if st == 0 and handle != 0
+            st_ptr = sane_state_ptr
+            ffi.write_i64 st_ptr 8 handle
+            ffi.write_i64 st_ptr 16 fn_cancel
+            if fn_desc != 0 and fn_ctrl != 0
+              ffi.write_i32 cnt_ptr 0 0
+              _ = ffi.call5 fn_ctrl handle 0 0 cnt_ptr info_ptr
+              mut count = ffi.read_i32 cnt_ptr 0
+              if count < 1
+                count = 1
+              if count > 256
+                count = 256
+              if not source.is_empty
+                apply_option_on_handle fn_desc fn_ctrl handle count "source" source
+              if not mode.is_empty
+                apply_option_on_handle fn_desc fn_ctrl handle count "mode" mode
+              if dpi > 0
+                apply_option_on_handle fn_desc fn_ctrl handle count "resolution" "$dpi"
+              for eo in extra_opts
+                if eo.settable and not eo.value.is_empty and eo.name != "source" and eo.name != "mode" and eo.name != "resolution" and eo.name != "tl-x" and eo.name != "tl-y" and eo.name != "br-x" and eo.name != "br-y"
+                  apply_option_on_handle fn_desc fn_ctrl handle count eo.name eo.value
+              if gw_mm > 0.0 and gh_mm > 0.0
+                apply_option_on_handle fn_desc fn_ctrl handle count "tl-x" (fmt_f64_1 (x0 * gw_mm))
+                apply_option_on_handle fn_desc fn_ctrl handle count "tl-y" (fmt_f64_1 (y0 * gh_mm))
+                apply_option_on_handle fn_desc fn_ctrl handle count "br-x" (fmt_f64_1 (x1 * gw_mm))
+                apply_option_on_handle fn_desc fn_ctrl handle count "br-y" (fmt_f64_1 (y1 * gh_mm))
+
+            mut page_entries: Array[String] = []
+            mut page_idx: i64 = 0
+            mut max_pages: i64 = 1
+            if feeder
+              max_pages = 32
+            mut err_msg = ""
+            while page_idx < max_pages
+              if is_scan_cancelled
+                _ = ffi.call1 fn_cancel handle
+                err_msg = "The scan was cancelled."
+                break
+              st2 = (ffi.call1 fn_start handle) & 4294967295
+              if st2 == 7
+                ## SANE_STATUS_NO_DOCS: ADF is empty
+                _ = ffi.call1 fn_cancel handle
+                break
+              if st2 != 0
+                err_msg = "sane_start failed (${sane_status_text st2})"
+                break
+              _ = ffi.call2 fn_params handle p_ptr
+              fmt = ffi.read_i32 p_ptr 0
+              bpl = ffi.read_i32 p_ptr 8
+              mut w = ffi.read_i32 p_ptr 12
+              mut h = ffi.read_i32 p_ptr 16
+              if w <= 0
+                w = 800
+              if h <= 0
+                h = 1100
+              mut cap = bpl * h
+              if cap < 65536
+                cap = 65536
+              if cap > 33554432
+                cap = 33554432
+              buf = ffi.alloc cap
+              mut total: i64 = 0
+              while total + 32768 <= cap
+                if is_scan_cancelled
+                  _ = ffi.call1 fn_cancel handle
+                  err_msg = "The scan was cancelled."
+                  break
+                r = (ffi.call4 fn_read handle (buf + total) 32768 got_ptr) & 4294967295
+                got = ffi.read_i32 got_ptr 0
+                if got > 0
+                  total += got
+                if r == 5 or r != 0
+                  break
+              if err_msg.is_empty
+                mut lines = h
+                if bpl > 0 and total > 0
+                  lines = total / bpl
+                if lines <= 0
+                  lines = 1
+                out_p = "$out_dir/${prefix}_${page_idx}.ppm"
+                if ffi.write_ppm out_p w lines buf total fmt bpl
+                  page_entries.push "${w},${lines},${out_p}"
+                else
+                  err_msg = "could not write $out_p"
+              ffi.free buf
+              if not err_msg.is_empty
+                break
+              page_idx += 1
+              if not feeder
+                _ = ffi.call1 fn_cancel handle
+                break
+            ffi.write_i64 st_ptr 8 0
+            ffi.write_i64 st_ptr 16 0
+            _ = ffi.call1 fn_close handle
+            if not page_entries.is_empty
+              result = "OK\t${page_entries.join "|"}"
+            elif not err_msg.is_empty
+              result = "ERR\t$err_msg"
+            else
+              result = "ERR\tThe document feeder is empty."
+          else
+            result = "ERR\tcould not open scanner (${sane_status_text st})"
+          _ = ffi.call0 fn_exit
+        ffi.free ver_ptr
+        ffi.free h_ptr
+        ffi.free cnt_ptr
+        ffi.free info_ptr
+        ffi.free p_ptr
+        ffi.free got_ptr
+  result
+
+## Performs a real `libsane.so.1` scan from `dev` into a binary P6 PPM at `out_path` in pure BenLang!
+def scan_ppm dev:String out_path:String -> String
+  if dev.is_empty or out_path.is_empty
+    return "ERR\tinvalid arguments"
+  reset_cancel
+  mut result = "ERR\tlibsane.so.1 unavailable"
+  unsafe
+    so = ffi.dlopen "libsane.so.1"
+    if so != 0
+      fn_init = ffi.dlsym so "sane_init"
+      fn_open = ffi.dlsym so "sane_open"
+      fn_close = ffi.dlsym so "sane_close"
+      fn_start = ffi.dlsym so "sane_start"
+      fn_params = ffi.dlsym so "sane_get_parameters"
+      fn_read = ffi.dlsym so "sane_read"
+      fn_cancel = ffi.dlsym so "sane_cancel"
+      fn_exit = ffi.dlsym so "sane_exit"
+      if fn_init == 0 or fn_open == 0 or fn_start == 0 or fn_params == 0 or fn_read == 0
+        result = "ERR\tmissing SANE symbols"
+      else
+        ver_ptr = ffi.alloc 8
+        h_ptr = ffi.alloc 8
+        p_ptr = ffi.alloc 32
+        got_ptr = ffi.alloc 8
+        if ((ffi.call2 fn_init ver_ptr 0) & 4294967295) == 0
+          st = (ffi.call2 fn_open (ffi.cstr dev) h_ptr) & 4294967295
+          handle = ffi.read_ptr h_ptr 0
+          if st == 0 and handle != 0
+            st_ptr = sane_state_ptr
+            ffi.write_i64 st_ptr 8 handle
+            ffi.write_i64 st_ptr 16 fn_cancel
+            st2 = (ffi.call1 fn_start handle) & 4294967295
+            if st2 == 0
+              _ = ffi.call2 fn_params handle p_ptr
+              fmt = ffi.read_i32 p_ptr 0
+              bpl = ffi.read_i32 p_ptr 8
+              mut w = ffi.read_i32 p_ptr 12
+              mut h = ffi.read_i32 p_ptr 16
+              if w <= 0
+                w = 800
+              if h <= 0
+                h = 1100
+              mut cap = bpl * h
+              if cap < 65536
+                cap = 65536
+              if cap > 33554432
+                cap = 33554432
+              buf = ffi.alloc cap
+              mut total: i64 = 0
+              while total + 32768 <= cap
+                if is_scan_cancelled
+                  break
+                r = (ffi.call4 fn_read handle (buf + total) 32768 got_ptr) & 4294967295
+                got = ffi.read_i32 got_ptr 0
+                if got > 0
+                  total += got
+                if r == 5 or r != 0
+                  break
+              _ = ffi.call1 fn_cancel handle
+              ffi.write_i64 st_ptr 8 0
+              ffi.write_i64 st_ptr 16 0
+              _ = ffi.call1 fn_close handle
+              if is_scan_cancelled
+                result = "ERR\tThe scan was cancelled."
+              else
+                mut lines = h
+                if bpl > 0 and total > 0
+                  lines = total / bpl
+                if lines <= 0
+                  lines = 1
+                if ffi.write_ppm out_path w lines buf total fmt bpl
+                  result = "OK\t${w}\t${lines}"
+                else
+                  result = "ERR\tcould not write $out_path"
+              ffi.free buf
+            else
+              ffi.write_i64 st_ptr 8 0
+              ffi.write_i64 st_ptr 16 0
+              _ = ffi.call1 fn_close handle
+              result = "ERR\tsane_start failed (${sane_status_text st2})"
+          else
+            result = "ERR\tcould not open scanner (${sane_status_text st})"
+          _ = ffi.call0 fn_exit
+        ffi.free ver_ptr
+        ffi.free h_ptr
+        ffi.free p_ptr
+        ffi.free got_ptr
+  result
+
+def default_scanner_options -> Array[SaneOpt]
+  mut opts: Array[SaneOpt] = []
+  opts.push (SaneOpt { index: 1, name: "source", title: "Source", desc: "Flatbed or Automatic Document Feeder", kind: "string", unit: "", value: "Flatbed (glass)", active: true, settable: true, advanced: false, min_val: 0.0, max_val: 0.0, step_val: 0.0, has_range: false, choices: ["Flatbed (glass)", "Document feeder", "Document feeder, both sides"] })
+  opts.push (SaneOpt { index: 2, name: "mode", title: "Kind", desc: "Colour, Gray, or Text", kind: "string", unit: "", value: "Colour", active: true, settable: true, advanced: false, min_val: 0.0, max_val: 0.0, step_val: 0.0, has_range: false, choices: ["Colour", "Gray (black and white photo)", "Text (pure black and white)"] })
+  opts.push (SaneOpt { index: 3, name: "resolution", title: "Resolution", desc: "Scan DPI", kind: "int", unit: "dpi", value: "300", active: true, settable: true, advanced: false, min_val: 75.0, max_val: 1200.0, step_val: 1.0, has_range: true, choices: ["75", "150", "300", "600"] })
+  opts.push (SaneOpt { index: 4, name: "br-x", title: "Bottom-right X", desc: "Scan glass width in mm", kind: "fixed", unit: "mm", value: "216", active: true, settable: true, advanced: false, min_val: 0.0, max_val: 216.0, step_val: 1.0, has_range: true, choices: [] })
+  opts.push (SaneOpt { index: 5, name: "br-y", title: "Bottom-right Y", desc: "Scan glass height in mm", kind: "fixed", unit: "mm", value: "297", active: true, settable: true, advanced: false, min_val: 0.0, max_val: 297.0, step_val: 1.0, has_range: true, choices: [] })
+  opts

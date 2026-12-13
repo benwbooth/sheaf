@@ -1,0 +1,60 @@
+## Direct 1-to-1 port of sheaf/qml/DeviceList.qml
+## Exact 248px sidebar (#333438), 45px 2-line scanner rows with 24px icon & connection/kind caption.
+import ui
+import sane
+import theme
+
+def render th:SheafTheme devices:Array[DeviceInfo] current_dev:String searching:bool -> El
+  mut ch: Array[El] = []
+  ch.push (ui.Row spacing=4 height=28 children=[
+    ui.Label "Scanners" size=12 bold=true fg=th.fg_secondary height=20 flex=1,
+    ui.Icon "refresh" width=20 height=20 fg=th.fg_secondary action="refresh:scanners"
+  ])
+  if devices.is_empty
+    if searching
+      ch.push (ui.Column pad=6 spacing=6 children=[
+        ui.Label "Looking for scanners…" size=13 bold=true fg=th.fg height=22
+      ])
+    else
+      ch.push (ui.Column pad=6 spacing=8 children=[
+        ui.Label "No scanners found." size=13 bold=true fg=th.fg height=22,
+        ui.WrapLabel "Check that the scanner is turned on and connected (USB cable, or the same network as this computer), then click ↻." size=12 fg=th.fg_secondary,
+        ui.Row spacing=0 height=34 children=[],
+        ui.WrapLabel "See Help › My scanner isn't in the list." size=12 fg=th.fg_secondary
+      ])
+  else
+    mut di = 0
+    for dev in devices
+      is_cur = dev.name == current_dev
+      mut row_bg = ui.rgba 0 0 0 0
+      mut row_border = ui.rgba 0 0 0 0
+      mut title_fg = th.fg
+      mut sub_fg = th.fg_secondary
+      if is_cur
+        row_bg = th.accent
+        row_border = th.accent
+        title_fg = ui.rgb 255 255 255
+        sub_fg = ui.rgba 255 255 255 210
+      mut conn_lbl = "Scanner"
+      if dev.connection == "network"
+        conn_lbl = "Network"
+      elif dev.connection == "usb"
+        conn_lbl = "USB"
+      mut sub_txt = conn_lbl
+      if not dev.kind.is_empty
+        sub_txt = "${conn_lbl} · ${dev.kind}"
+      mut icon_name = "scanner|printer"
+      if dev.connection == "network"
+        icon_name = "printer-network|scanner|printer"
+      ch.push (ui.Card pad=6 spacing=0 height=45 radius=7 bg=row_bg border=row_border action="device:$di" children=[
+        ui.Row spacing=8 height=33 children=[
+          ui.Icon icon_name width=24 height=24 fg=title_fg,
+          ui.Column spacing=1 flex=1 children=[
+            ui.Label dev.label size=13 bold=false fg=title_fg height=17,
+            ui.Label sub_txt size=11 fg=sub_fg height=14
+          ]
+        ]
+      ])
+      di += 1
+  ch.push (ui.Spacer 1)
+  ui.Column pad=10 spacing=4 width=th.sidebar_width has_bg=true bg=th.sidebar children=ch

@@ -1,0 +1,192 @@
+## Direct 1-to-1 port of sheaf/src/desktop.rs
+## Desktop integration: Hearth theme env, open_file, show_in_file_manager (grove/FileManager1/xdg-open),
+## and XDG Desktop Portal FileChooser via `libdbus-1.so.3`.
+import ffi
+import fs
+import string
+import process
+import settings
+
+def open_file path:String -> ()
+  if path.is_empty
+    return ()
+  _ = process.run_cmd "xdg-open" [path]
+  ()
+
+def show_in_file_manager path:String -> ()
+  if path.is_empty
+    return ()
+  r = process.run_cmd "grove" ["--select", path]
+  if r.is_ok
+    return ()
+  dir = fs.parent_dir path
+  if not dir.is_empty
+    _ = process.run_cmd "xdg-open" [dir]
+  ()
+
+def hearth_mode -> String
+  raw = env.SHEAF_HEARTH ?? ""
+  if raw.contains "light"
+    return "light"
+  if raw.contains "dark"
+    return "dark"
+  hp = "${settings.config_home}/hearth/settings.json"
+  if fs.path_exists hp
+    hraw = (fs.read_text hp) ?? ""
+    if hraw.contains "\"light\""
+      return "light"
+  "dark"
+
+def _find_dbus_lib -> i64
+  unsafe
+    h = ffi.dlopen "libdbus-1.so.3"
+    if h != 0
+      return h
+    if fs.path_exists "/nix/store"
+      for e in (fs.list_dir "/nix/store")
+        if e.contains "-dbus-" and e.contains "-lib"
+          cand = "/nix/store/$e/lib/libdbus-1.so.3"
+          if fs.path_exists cand
+            h2 = ffi.dlopen cand
+            if h2 != 0
+              return h2
+  0
+
+## Asks the desktop's `org.freedesktop.portal.FileChooser` (`OpenFile` with `directory=true`) for a folder.
+def choose_folder current:String -> String
+  h = _find_dbus_lib
+  if h == 0
+    return ""
+  mut chosen = ""
+  unsafe
+    fn_bus_get = ffi.dlsym h "dbus_bus_get"
+    fn_add_match = ffi.dlsym h "dbus_bus_add_match"
+    fn_uniq = ffi.dlsym h "dbus_bus_get_unique_name"
+    fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+    fn_unref = ffi.dlsym h "dbus_message_unref"
+    fn_send_rep = ffi.dlsym h "dbus_connection_send_with_reply_and_block"
+    fn_rw = ffi.dlsym h "dbus_connection_read_write"
+    fn_pop = ffi.dlsym h "dbus_connection_pop_message"
+    fn_msg_type = ffi.dlsym h "dbus_message_get_type"
+    fn_msg_member = ffi.dlsym h "dbus_message_get_member"
+    fn_it_init = ffi.dlsym h "dbus_message_iter_init"
+    fn_it_type = ffi.dlsym h "dbus_message_iter_get_arg_type"
+    fn_it_next = ffi.dlsym h "dbus_message_iter_next"
+    fn_it_rec = ffi.dlsym h "dbus_message_iter_recurse"
+    fn_it_basic = ffi.dlsym h "dbus_message_iter_get_basic"
+    fn_it_app = ffi.dlsym h "dbus_message_iter_init_append"
+    fn_it_ab = ffi.dlsym h "dbus_message_iter_append_basic"
+    fn_it_open = ffi.dlsym h "dbus_message_iter_open_container"
+    fn_it_close = ffi.dlsym h "dbus_message_iter_close_container"
+    if fn_bus_get == 0 or fn_new_call == 0 or fn_send_rep == 0
+      return ""
+    ebuf = ffi.alloc 64
+    ffi.memset ebuf 0 64
+    conn = ffi.call2 fn_bus_get 0 ebuf
+    if conn != 0 and fn_uniq != 0
+      uname_p = ffi.call1 fn_uniq conn
+      uname = ffi.read_cstr uname_p
+      u0 = string.replace uname ":" ""
+      clean_u = string.replace u0 "." "_"
+      tok = "sheaf_${time_unix_millis % 100000}"
+      req_path = "/org/freedesktop/portal/desktop/request/$clean_u/$tok"
+      if fn_add_match != 0
+        rule = "type='signal',interface='org.freedesktop.portal.Request',member='Response',path='$req_path'"
+        _ = ffi.call3 fn_add_match conn (ffi.cstr rule) ebuf
+      msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.portal.Desktop") (ffi.cstr "/org/freedesktop/portal/desktop") (ffi.cstr "org.freedesktop.portal.FileChooser") (ffi.cstr "OpenFile")
+      if msg != 0
+        it = ffi.alloc 128
+        dict_it = ffi.alloc 128
+        ent_it = ffi.alloc 128
+        var_it = ffi.alloc 128
+        _ = ffi.call2 fn_it_app msg it
+        pw = ffi.alloc 8
+        ffi.write_i64 pw 0 (ffi.cstr "")
+        _ = ffi.call3 fn_it_ab it 115 pw
+        ffi.write_i64 pw 0 (ffi.cstr "Choose Where to Save Scans")
+        _ = ffi.call3 fn_it_ab it 115 pw
+        ## a{sv}: handle_token, directory=true
+        _ = ffi.call4 fn_it_open it 97 (ffi.cstr "{sv}") dict_it
+        ## handle_token
+        _ = ffi.call4 fn_it_open dict_it 101 0 ent_it
+        ffi.write_i64 pw 0 (ffi.cstr "handle_token")
+        _ = ffi.call3 fn_it_ab ent_it 115 pw
+        _ = ffi.call4 fn_it_open ent_it 118 (ffi.cstr "s") var_it
+        ffi.write_i64 pw 0 (ffi.cstr tok)
+        _ = ffi.call3 fn_it_ab var_it 115 pw
+        _ = ffi.call2 fn_it_close ent_it var_it
+        _ = ffi.call2 fn_it_close dict_it ent_it
+        ## directory = true
+        _ = ffi.call4 fn_it_open dict_it 101 0 ent_it
+        ffi.write_i64 pw 0 (ffi.cstr "directory")
+        _ = ffi.call3 fn_it_ab ent_it 115 pw
+        _ = ffi.call4 fn_it_open ent_it 118 (ffi.cstr "b") var_it
+        bb = ffi.alloc 8
+        ffi.write_i32 bb 0 1
+        _ = ffi.call3 fn_it_ab var_it 98 bb
+        ffi.free bb
+        _ = ffi.call2 fn_it_close ent_it var_it
+        _ = ffi.call2 fn_it_close dict_it ent_it
+        _ = ffi.call2 fn_it_close it dict_it
+
+        rep = ffi.call4 fn_send_rep conn msg 3000 ebuf
+        if rep != 0
+          _ = ffi.call1 fn_unref rep
+          ## Poll briefly for portal Response signal
+          mut tries = 0
+          while tries < 200 and chosen.is_empty
+            _ = ffi.call2 fn_rw conn 50
+            smsg = ffi.call1 fn_pop conn
+            if smsg != 0
+              mt = ffi.call1 fn_msg_type smsg
+              if mt == 4 and fn_msg_member != 0
+                mem = ffi.read_cstr (ffi.call1 fn_msg_member smsg)
+                if mem == "Response"
+                  rit = ffi.alloc 128
+                  if (ffi.call2 fn_it_init smsg rit) != 0
+                    rc_box = ffi.alloc 8
+                    _ = ffi.call2 fn_it_basic rit rc_box
+                    rc_v = ffi.read_i32 rc_box 0
+                    ffi.free rc_box
+                    if rc_v == 0 and (ffi.call1 fn_it_next rit) != 0
+                      dit = ffi.alloc 128
+                      _ = ffi.call2 fn_it_rec rit dit
+                      while (ffi.call1 fn_it_type dit) == 101
+                        eit = ffi.alloc 128
+                        _ = ffi.call2 fn_it_rec dit eit
+                        kbox = ffi.alloc 8
+                        _ = ffi.call2 fn_it_basic eit kbox
+                        kname = ffi.read_cstr (ffi.read_ptr kbox 0)
+                        ffi.free kbox
+                        if kname == "uris" and (ffi.call1 fn_it_next eit) != 0
+                          vit = ffi.alloc 128
+                          ait = ffi.alloc 128
+                          _ = ffi.call2 fn_it_rec eit vit
+                          _ = ffi.call2 fn_it_rec vit ait
+                          if (ffi.call1 fn_it_type ait) == 115
+                            ubox = ffi.alloc 8
+                            _ = ffi.call2 fn_it_basic ait ubox
+                            uri = ffi.read_cstr (ffi.read_ptr ubox 0)
+                            ffi.free ubox
+                            if uri.starts_with "file://"
+                              chosen = uri[7:]
+                            else
+                              chosen = uri
+                          ffi.free vit
+                          ffi.free ait
+                        ffi.free eit
+                        _ = ffi.call1 fn_it_next dit
+                      ffi.free dit
+                  ffi.free rit
+              _ = ffi.call1 fn_unref smsg
+              if not chosen.is_empty
+                break
+            tries += 1
+        ffi.free pw
+        ffi.free it
+        ffi.free dict_it
+        ffi.free ent_it
+        ffi.free var_it
+        _ = ffi.call1 fn_unref msg
+    ffi.free ebuf
+  chosen

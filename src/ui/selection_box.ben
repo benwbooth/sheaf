@@ -1,0 +1,128 @@
+## Direct 1-to-1 port of sheaf/qml/SelectionBox.qml
+## Exact Qt overlay: 4 dimmed outside masks (rgba 0,0,0,92), 2px accent border, 8 white circular handles, "Drag to move".
+import ui
+import theme
+
+def _f_to_i v:f64 -> i64
+  if v < 0.0
+    return 0
+  mut hi: i64 = 1
+  while (hi as f64) <= v and hi < 65536
+    hi = hi * 2
+  mut lo: i64 = hi / 2
+  mut ans: i64 = lo
+  while lo <= hi
+    mid = lo + (hi - lo) / 2
+    if (mid as f64) <= v
+      ans = mid
+      lo = mid + 1
+    else
+      hi = mid - 1
+  ans
+
+def _handle th:SheafTheme hx:i64 hy:i64 act:String -> El
+  ui.Popup hx hy width=12 dismiss_action="" children=[
+    ui.Card pad=0 spacing=0 width=12 height=12 radius=6 bg=(ui.rgb 255 255 255) border=th.accent action=act children=[]
+  ]
+
+## True pixel-exact overlay popups positioned inside (gx, gy, gw, gh)
+def overlay_popups th:SheafTheme gx:i64 gy:i64 gw:i64 gh:i64 x0:f64 y0:f64 x1:f64 y1:f64 prefix:String -> Array[El]
+  mut out: Array[El] = []
+  if gw < 20 or gh < 20
+    return out
+  mut bx0 = _f_to_i (x0 * (gw as f64))
+  mut by0 = _f_to_i (y0 * (gh as f64))
+  mut bx1 = _f_to_i (x1 * (gw as f64))
+  mut by1 = _f_to_i (y1 * (gh as f64))
+  if bx0 < 0
+    bx0 = 0
+  if by0 < 0
+    by0 = 0
+  if bx1 > gw
+    bx1 = gw
+  if by1 > gh
+    by1 = gh
+  if bx1 - bx0 < 16
+    bx1 = bx0 + 16
+    if bx1 > gw
+      bx0 = gw - 16
+      bx1 = gw
+  if by1 - by0 < 16
+    by1 = by0 + 16
+    if by1 > gh
+      by0 = gh - 16
+      by1 = gh
+  bw = bx1 - bx0
+  bh = by1 - by0
+  dim = ui.rgba 0 0 0 92
+
+  ## Dim outside the selection box (4 exact regions)
+  if by0 > 0
+    out.push (ui.Popup gx gy width=gw dismiss_action="" children=[
+      ui.Row spacing=0 width=gw height=by0 has_bg=true bg=dim action="${prefix}:canvas" children=[]
+    ])
+  if gh - by1 > 0
+    out.push (ui.Popup gx (gy + by1) width=gw dismiss_action="" children=[
+      ui.Row spacing=0 width=gw height=(gh - by1) has_bg=true bg=dim action="${prefix}:canvas" children=[]
+    ])
+  if bx0 > 0 and bh > 0
+    out.push (ui.Popup gx (gy + by0) width=bx0 dismiss_action="" children=[
+      ui.Row spacing=0 width=bx0 height=bh has_bg=true bg=dim action="${prefix}:canvas" children=[]
+    ])
+  if gw - bx1 > 0 and bh > 0
+    out.push (ui.Popup (gx + bx1) (gy + by0) width=(gw - bx1) dismiss_action="" children=[
+      ui.Row spacing=0 width=(gw - bx1) height=bh has_bg=true bg=dim action="${prefix}:canvas" children=[]
+    ])
+
+  ## Moveable interior region (invisible click/drag surface)
+  if bw > 16 and bh > 16
+    out.push (ui.Popup (gx + bx0 + 8) (gy + by0 + 8) width=(bw - 16) dismiss_action="" children=[
+      ui.Row spacing=0 width=(bw - 16) height=(bh - 16) action="${prefix}:move" children=[]
+    ])
+
+  ## 2px accent border lines (top, bottom, left, right)
+  out.push (ui.Popup (gx + bx0) (gy + by0) width=bw dismiss_action="" children=[
+    ui.Row spacing=0 width=bw height=2 has_bg=true bg=th.accent children=[]
+  ])
+  out.push (ui.Popup (gx + bx0) (gy + by1 - 2) width=bw dismiss_action="" children=[
+    ui.Row spacing=0 width=bw height=2 has_bg=true bg=th.accent children=[]
+  ])
+  out.push (ui.Popup (gx + bx0) (gy + by0) width=2 dismiss_action="" children=[
+    ui.Row spacing=0 width=2 height=bh has_bg=true bg=th.accent children=[]
+  ])
+  out.push (ui.Popup (gx + bx1 - 2) (gy + by0) width=2 dismiss_action="" children=[
+    ui.Row spacing=0 width=2 height=bh has_bg=true bg=th.accent children=[]
+  ])
+
+  ## "Drag to move" caption inside bottom-right
+  if bw > 95 and bh > 30
+    out.push (ui.Popup (gx + bx1 - 82) (gy + by1 - 22) width=76 dismiss_action="" children=[
+      ui.Label "Drag to move" size=10 align=2 fg=(ui.rgb 255 255 255) width=76 height=16
+    ])
+
+  ## 8 circular handles (corners + edge midpoints)
+  hx0 = gx + bx0 - 6
+  hxm = gx + bx0 + (bw / 2) - 6
+  hx1 = gx + bx1 - 6
+  hy0 = gy + by0 - 6
+  hym = gy + by0 + (bh / 2) - 6
+  hy1 = gy + by1 - 6
+  out.push (_handle th hx0 hy0 "${prefix}:h:nw")
+  out.push (_handle th hxm hy0 "${prefix}:h:n")
+  out.push (_handle th hx1 hy0 "${prefix}:h:ne")
+  out.push (_handle th hx1 hym "${prefix}:h:e")
+  out.push (_handle th hx1 hy1 "${prefix}:h:se")
+  out.push (_handle th hxm hy1 "${prefix}:h:s")
+  out.push (_handle th hx0 hy1 "${prefix}:h:sw")
+  out.push (_handle th hx0 hym "${prefix}:h:w")
+  out
+
+## Fallback inline card helper
+def render th:SheafTheme box_w:i64 box_h:i64 x0:f64 y0:f64 x1:f64 y1:f64 -> El
+  mut bw = _f_to_i ((x1 - x0) * (box_w as f64))
+  mut bh = _f_to_i ((y1 - y0) * (box_h as f64))
+  if bw < 60
+    bw = 60
+  if bh < 48
+    bh = 48
+  ui.Card pad=0 spacing=0 width=bw height=bh radius=0 bg=(ui.rgba 0 0 0 0) border=th.accent action="selbox:clear" children=[]

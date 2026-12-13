@@ -1,0 +1,84 @@
+## Direct 1-to-1 port of sheaf/qml/PageTray.qml
+## 169px bottom tray with scanned page thumbnails, selection highlight, and hover quick rotate/delete overlay.
+import ui
+import pages
+import theme
+
+def _thumb_w p:PageInfo card_h:i64 -> i64
+  mut tw: i64 = (card_h * 77) / 100
+  if p.height > 0 and p.width > 0
+    tw = (card_h * p.width) / p.height
+    if tw < 44
+      tw = 44
+    if tw > 180
+      tw = 180
+  tw
+
+def render th:SheafTheme pages:Array[PageInfo] current_idx:i64 -> El
+  mut ch: Array[El] = []
+  if pages.is_empty
+    ch.push (ui.Spacer 1)
+    ch.push (ui.Label "Scanned pages appear here. Drag them to put them in order." size=13 align=1 fg=th.fg_secondary height=24)
+    ch.push (ui.Spacer 1)
+  else
+    mut row_ch: Array[El] = []
+    mut i: i64 = 0
+    card_h = th.tray_height - 46
+    for p in pages
+      is_sel = p.selected or (i == current_idx)
+      mut frame_bg = ui.rgba 0 0 0 0
+      mut frame_border = ui.rgba 0 0 0 0
+      mut lbl_fg = th.fg_secondary
+      if is_sel
+        frame_bg = ui.rgba 10 132 255 56
+        frame_border = th.accent
+        lbl_fg = th.accent
+      tw = _thumb_w p card_h
+      img_el = ui.Image p.thumb width=tw height=card_h action="page:select:$i"
+      inner_card = ui.Card pad=1 spacing=0 width=(tw + 2) height=(card_h + 2) radius=2 bg=(ui.rgb 255 255 255) border=th.separator action="page:select:$i" children=[img_el]
+      outer_card = ui.Card pad=3 spacing=0 width=(tw + 8) height=(card_h + 8) radius=6 bg=frame_bg border=frame_border action="page:select:$i" children=[inner_card]
+      row_ch.push (ui.Column spacing=4 width=(tw + 8) children=[
+        outer_card,
+        ui.Label "${i + 1}" size=11 align=1 bold=false fg=lbl_fg height=16
+      ])
+      i += 1
+    row_ch.push (ui.Spacer 1)
+    ch.push (ui.Row spacing=14 height=(th.tray_height - 18) children=row_ch)
+  ui.Column pad=10 spacing=4 height=th.tray_height has_bg=true bg=th.window children=ch
+
+## Hover quick-action glass bar overlaid at bottom center of the hovered thumbnail
+def hover_popups th:SheafTheme pages:Array[PageInfo] hover_act:String win_h:i64 -> Array[El]
+  mut out: Array[El] = []
+  if pages.is_empty or hover_act.is_empty
+    return out
+  mut hov_idx: i64 = -1
+  if hover_act.starts_with "page:select:"
+    hov_idx = hover_act[12:].to_i64 ?? -1
+  elif hover_act.starts_with "page:rotleft_at:"
+    hov_idx = hover_act[16:].to_i64 ?? -1
+  elif hover_act.starts_with "page:rotright_at:"
+    hov_idx = hover_act[17:].to_i64 ?? -1
+  elif hover_act.starts_with "page:delete_at:"
+    hov_idx = hover_act[15:].to_i64 ?? -1
+  if hov_idx < 0 or hov_idx >= pages.length
+    return out
+  card_h = th.tray_height - 46
+  mut cx: i64 = 10
+  mut k: i64 = 0
+  while k < hov_idx
+    cx += (_thumb_w pages[k] card_h) + 8 + 14
+    k += 1
+  tw = _thumb_w pages[hov_idx] card_h
+  bar_w: i64 = 88
+  bar_x = cx + ((tw + 8 - bar_w) / 2)
+  bar_y = (win_h - th.tray_height) + 10 + card_h - 24
+  out.push (ui.Popup bar_x bar_y width=bar_w dismiss_action="" children=[
+    ui.Card pad=2 spacing=0 width=bar_w height=28 radius=7 bg=th.glass_menu border=th.separator children=[
+      ui.Row spacing=2 height=24 children=[
+        ui.Icon "object-rotate-left" width=24 height=24 fg=th.fg action="page:rotleft_at:$hov_idx",
+        ui.Icon "object-rotate-right" width=24 height=24 fg=th.fg action="page:rotright_at:$hov_idx",
+        ui.Icon "edit-delete" width=24 height=24 fg=th.fg action="page:delete_at:$hov_idx"
+      ]
+    ]
+  ])
+  out

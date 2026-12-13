@@ -1,0 +1,145 @@
+## Auto-ported from ScanView.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:ScanView.qml:6 (Rectangle)
+ui.Rect
+  id = sv
+  mut sheaf: Any = None
+  mut area: Any = null
+  mut glassAspect: i64 = 8.5 / 11.7
+  mut hasDevice: bool = false
+  mut canPreview: bool = true
+  busy: bool = sheaf and sheaf.busy
+  scanning: bool = busy and sheaf.busyKind == = "scan"
+  # signal areaEdited(var area)
+  # signal previewClicked()
+  color = Theme.dark ? "#161618" : "#ececee"
+  # qml:ScanView.qml:20 (Item)
+  ui.Box
+    id = glassBox
+    availW: i64 = sv.width - 48
+    availH: i64 = sv.height - 48 - toolsRow.height
+    aspect: i64 = overview.status == = Image.Ready ? overview.implicitWidth / Math.max(1, overview.implicitHeight) : sv.glassAspect
+    width = Math.max(10, Math.min(availW, availH * aspect))
+    height = Math.max(10, width / aspect)
+    x = (sv.width - width) / 2
+    y = 24 +(availH - height) / 2
+    # qml:ScanView.qml:30 (Rectangle)
+    ui.Rect
+      anchors.fill = parent
+      anchors.margins = - 1
+      color = Theme.dark ? "#2a2a2d" : "#ffffff"
+      border.color = Theme.separator
+      border.width = 1
+    # qml:ScanView.qml:37 (Image)
+    ui.Image
+      id = overview
+      anchors.fill = parent
+      source = sv.sheaf ? sv.sheaf.previewUrl : ""
+      fillMode = Image.Stretch
+      asynchronous = true
+      cache = false
+      visible = !sv.scanning
+      smooth = true
+    # qml:ScanView.qml:48 (Image)
+    ui.Image
+      anchors.left = parent.left
+      anchors.right = parent.right
+      anchors.top = parent.top
+      visible = sv.busy and sv.sheaf.busyKind == = "preview" and status == = Image.Ready
+      source = sv.busy and sv.sheaf.busyKind == = "preview" ? sv.sheaf.liveUrl : ""
+      height = implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
+      fillMode = Image.Stretch
+      asynchronous = true
+      cache = false
+    # qml:ScanView.qml:59 (SelectionBox)
+    ui.SelectionBox
+      anchors.fill = parent
+      visible = !sv.scanning and sv.hasDevice
+      editable = !sv.busy
+      area = sv.area
+      onEdited = a => sv.areaEdited(a)
+    # qml:ScanView.qml:68 (Column)
+    ui.Column
+      visible = overview.status != = Image.Ready and !sv.busy
+      anchors.centerIn = parent
+      width = Math.min(parent.width - 40, 340)
+      spacing = 12
+      # qml:ScanView.qml:73 (GIcon)
+      ui.GIcon
+        anchors.horizontalCenter = parent.horizontalCenter
+        name = "scanner|document-scan"
+        size = 64
+        opacity = 0.8
+      # qml:ScanView.qml:79 (GLabel)
+      ui.GLabel
+        width = parent.width
+        horizontalAlignment = Text.AlignHCenter
+        wrapMode = Text.Wrap
+        elide = Text.ElideNone
+        text = !sv.hasDevice ? "Choose a scanner on the left." : sv.canPreview ?
+        Put a page face down on the glass and click Overview to see it here. Then drag a box around what you want, or just click Scan. = "Put your pages in the document feeder and click Scan."
+        color = Theme.fgSecondary
+      # qml:ScanView.qml:89 (PushButton)
+      ui.PushButton
+        anchors.horizontalCenter = parent.horizontalCenter
+        visible = sv.hasDevice and sv.canPreview
+        text = "Overview"
+        tip = Help.tip("A quick, rough scan of the whole glass, to see what's there and choose what to scan.", "overview")
+        onClicked = sv.previewClicked()
+  # qml:ScanView.qml:100 (Rectangle)
+  ui.Rect
+    visible = sv.scanning
+    anchors.fill = glassBox
+    color = Theme.dark ? "#2a2a2d" : "#ffffff"
+    # qml:ScanView.qml:104 (Image)
+    ui.Image
+      id = live
+      anchors.top = parent.top
+      anchors.horizontalCenter = parent.horizontalCenter
+      source = sv.scanning ? sv.sheaf.liveUrl : ""
+      asynchronous = true
+      cache = false
+      sc: i64 = implicitWidth > 0 ? parent.width / implicitWidth : 1
+      width = parent.width
+      height = implicitHeight * sc
+      fillMode = Image.Stretch
+  # qml:ScanView.qml:119 (Row)
+  ui.Row
+    id = toolsRow
+    anchors.horizontalCenter = parent.horizontalCenter
+    anchors.bottom = parent.bottom
+    anchors.bottomMargin = 10
+    height = Theme.controlHeight
+    spacing = 10
+    visible = sv.busy
+    # qml:ScanView.qml:127 (GLabel)
+    ui.GLabel
+      anchors.verticalCenter = parent.verticalCenter
+      text = sv.sheaf ? sv.sheaf.status : ""
+    # qml:ScanView.qml:131 (Rectangle)
+    ui.Rect
+      anchors.verticalCenter = parent.verticalCenter
+      width = 180
+      height = 6
+      radius = 3
+      color = Theme.field
+      visible = sv.sheaf and sv.sheaf.progress > 0
+      # qml:ScanView.qml:136 (Rectangle)
+      ui.Rect
+        width = parent.width * Math.min(1, sv.sheaf ? sv.sheaf.progress : 0)
+        height = parent.height
+        radius = 3
+        color = Theme.accent
+    # qml:ScanView.qml:143 (BusyDots)
+    ui.BusyDots
+      anchors.verticalCenter = parent.verticalCenter
+      running = sv.busy and !(sv.sheaf and sv.sheaf.progress > 0)
+    # qml:ScanView.qml:147 (PushButton)
+    ui.PushButton
+      anchors.verticalCenter = parent.verticalCenter
+      text = "Stop"
+      tip = Help.tip("Stop scanning. Pages already scanned are kept.", "stop")
+      onClicked = sv.sheaf.cancel()

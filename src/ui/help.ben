@@ -1,0 +1,120 @@
+## Direct 1-to-1 port of sheaf/qml/Help.qml & HelpWindow.qml
+## Searchable 12-topic Help and 28-shortcut Keyboard Shortcuts sheet with clean segmented switcher.
+import ui
+import theme
+import segmented
+
+def _topic_row th:SheafTheme title:String body:String -> El
+  ui.Column spacing=4 children=[
+    ui.Label title size=13 bold=true fg=th.fg height=20,
+    ui.WrapLabel body size=12 fg=th.fg_secondary
+  ]
+
+def _key_row th:SheafTheme act_txt:String keys_txt:String -> El
+  ui.Row spacing=10 height=22 children=[
+    ui.Label act_txt size=13 fg=th.fg height=20 flex=1,
+    ui.Label keys_txt size=12 align=2 fg=th.fg_secondary width=164 height=18,
+    ui.Row spacing=0 width=10 children=[]
+  ]
+
+def _matches query:String text:String -> bool
+  q = query.trim.to_lower
+  if q.is_empty
+    return true
+  text.to_lower.contains q
+
+def render th:SheafTheme tab_idx:i64 search_q:String scroll_y:i64 max_h:i64 focused_field:String -> El
+  mut list_ch: Array[El] = []
+  if tab_idx == 1
+    shortcuts = [
+      ["Overview (a quick look at what's on the glass)", "Ctrl+Shift+P"],
+      ["Scan", "Ctrl+Return"],
+      ["Stop scanning", "Esc"],
+      ["Scan the whole glass (clear the selection)", "Ctrl+Shift+A"],
+      ["Select the document found on the overview", "Ctrl+D"],
+      ["More scanner options", "Ctrl+Shift+O"],
+      ["Look for scanners again", "F5"],
+      ["Rotate left", "Ctrl+L"],
+      ["Rotate right", "Ctrl+R"],
+      ["Straighten (fix a tilted page)", "Ctrl+T"],
+      ["Crop to the content", "Ctrl+K"],
+      ["Crop by hand (drag a box, then Crop)", "Ctrl+Shift+K"],
+      ["Move page earlier", "Ctrl+Left"],
+      ["Move page later", "Ctrl+Right"],
+      ["Delete the selected pages", "Delete  or  Backspace"],
+      ["Select all pages", "Ctrl+A"],
+      ["Look at a page up close", "Return"],
+      ["Previous / next page", "Left  or  Right"],
+      ["Back to the scanner", "Ctrl+1"],
+      ["Show the selected page", "Ctrl+2"],
+      ["Undo", "Ctrl+Z"],
+      ["Save…", "Ctrl+S"],
+      ["Start over (remove every page)", "Ctrl+Shift+N"],
+      ["Settings", "Ctrl+,"],
+      ["Show or hide the scanner list", "Ctrl+Alt+S"],
+      ["Close the window", "Ctrl+W"],
+      ["Quit", "Ctrl+Q"],
+      ["Sheaf Help", "F1"],
+      ["Keyboard shortcuts", "Ctrl+/"]
+    ]
+    for s in shortcuts
+      if (_matches search_q s[0]) or (_matches search_q s[1])
+        list_ch.push (_key_row th s[0] s[1])
+  else
+    topics = [
+      ["Scanning a page", "1. Pick your scanner in the list on the left.  2. Put the page face down on the glass and click Overview: a quick, rough scan shows what's there.  3. Drag a box over the part you want (or leave it, to scan the whole glass).  4. Choose the kind of picture and the resolution on the right, then click Scan."],
+      ["Scanning many pages with the document feeder", "If your scanner has a document feeder (ADF), choose it under Source on the right, put the pages in the feeder and click Scan. Sheaf scans every page until the feeder is empty. To scan both sides of each sheet, choose Duplex or turn on Both Sides when your scanner has it."],
+      ["Choosing a resolution", "Resolution is how many dots per inch (dpi) are scanned. 150 dpi: fine for reading on screen and emailing. 300 dpi: the usual choice for documents and text recognition. 600 dpi or more: photos you want to enlarge or print, small print."],
+      ["Kind of picture (colour, gray, text)", "Colour keeps colours (photos, coloured forms). Gray is black and white with shades in between (most letters and receipts). Text (line art) is pure black and white: smallest files, crisp text."],
+      ["Selecting part of the glass", "On the overview, drag to draw a box around what you want. Drag inside the box to move it, or drag its corners and edges to change its size. Select Document draws the box around the document found on the overview. Whole Glass clears the box."],
+      ["Fixing pages: rotate, straighten, crop", "Hover over a page in the tray for quick rotate and delete buttons, or select it and use the Page menu. Straighten turns a crooked page level. Crop to Content trims empty borders. Crop by Hand lets you draw a box. Every change can be undone with Undo (Ctrl+Z)."],
+      ["Putting pages in order", "Drag or use Move Earlier / Move Later (Ctrl+Left / Ctrl+Right) in the Page menu. Delete removes selected pages (Delete)."],
+      ["Saving", "Click Save… (Ctrl+S). Give the file a name, choose a folder and format (PDF keeps every page in one document with optional Searchable Text; PNG saves full-quality pictures; JPEG saves smaller pictures)."],
+      ["Searchable text (OCR)", "When you save a PDF with Searchable Text, Sheaf reads the words on each page with tesseract and puts them invisibly over the picture so you can search and copy text. Works best at 300 dpi."],
+      ["My scanner isn't in the list", "Make sure it's turned on and connected by USB or on the same network (AirScan/eSCL), then click ↻ (or press F5) to look again."],
+      ["The scanner is busy or doesn't answer", "Only one app can use a scanner at a time: close other scanning apps. If a scan stopped half way, power-cycle the scanner and select it again."],
+      ["More scanner options", "Scanner > More Options shows everything your scanner can be set to (brightness, contrast, sharpness, bit depth, test picture…). Sheaf remembers your choices for each scanner."]
+    ]
+    for tp in topics
+      if (_matches search_q tp[0]) or (_matches search_q tp[1])
+        list_ch.push (_topic_row th tp[0] tp[1])
+
+  if list_ch.is_empty
+    list_ch.push (ui.Label "Nothing matches “${search_q}”." size=13 fg=th.fg_secondary height=24)
+
+  mut seg_bg = ui.rgba 255 255 255 20
+  mut seg_active = ui.rgba 255 255 255 48
+  if not th.dark
+    seg_bg = ui.rgba 0 0 0 14
+    seg_active = ui.rgb 255 255 255
+  mut bg0 = ui.rgba 0 0 0 0
+  mut bg1 = ui.rgba 0 0 0 0
+  mut fg0 = th.fg_secondary
+  mut fg1 = th.fg_secondary
+  if tab_idx == 0
+    bg0 = seg_active
+    fg0 = th.fg
+  else
+    bg1 = seg_active
+    fg1 = th.fg
+
+  mut card_h: i64 = 580
+  if max_h < card_h
+    card_h = max_h
+  ui.Card pad=20 spacing=12 width=680 height=card_h radius=16 bg=th.glass_menu border=th.separator children=[
+    ui.Label "Sheaf Help" size=17 bold=true fg=th.fg height=24,
+    ui.Row spacing=10 height=34 children=[
+      ui.Card pad=2 spacing=0 height=32 radius=16 bg=seg_bg border=(ui.rgba 0 0 0 0) children=[
+        ui.Row spacing=2 height=28 children=[
+          ui.Button "Help" width=76 height=28 pad=10 radius=14 bold=(tab_idx == 0) has_bg=true bg=bg0 has_fg=true fg=fg0 action="action:help",
+          ui.Button "Keyboard Shortcuts" width=158 height=28 pad=10 radius=14 bold=(tab_idx == 1) has_bg=true bg=bg1 has_fg=true fg=fg1 action="action:shortcutlist"
+        ]
+      ],
+      ui.TextField search_q placeholder="Search help" focused=(focused_field == "help_search") width=386 action="field:help_search"
+    ],
+    ui.Scroll scroll_y=scroll_y pad=8 spacing=12 flex=1 children=list_ch,
+    ui.Row spacing=8 height=30 children=[
+      ui.Spacer 1,
+      ui.Button "Done" width=88 height=28 pad=12 radius=14 primary=true action="sheet:close"
+    ]
+  ]

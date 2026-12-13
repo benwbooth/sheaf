@@ -1,0 +1,32 @@
+## Direct 1-to-1 port of sheaf/qml/Segmented.qml
+## Exact Tahoe pill segmented control (radius=16, active pill translucent white/surface).
+import ui
+import theme
+
+def render th:SheafTheme left_lbl:String right_lbl:String active_idx:i64 left_act:String right_act:String -> El
+  mut track_bg = ui.rgba 255 255 255 20
+  mut track_border = ui.rgba 255 255 255 18
+  mut active_bg = ui.rgba 255 255 255 48
+  mut inactive_bg = ui.rgba 0 0 0 0
+  if not th.dark
+    track_bg = ui.rgba 0 0 0 14
+    track_border = th.separator
+    active_bg = ui.rgb 255 255 255
+  mut bg0 = inactive_bg
+  mut fg0 = th.fg_secondary
+  mut b0 = false
+  mut bg1 = inactive_bg
+  mut fg1 = th.fg_secondary
+  mut b1 = false
+  if active_idx == 0
+    bg0 = active_bg
+    fg0 = th.fg
+    b0 = true
+  else
+    bg1 = active_bg
+    fg1 = th.fg
+    b1 = true
+  ui.Card pad=2 spacing=0 height=32 radius=16 bg=track_bg border=track_border
+    ui.Row spacing=2 height=28
+      ui.Button left_lbl width=82 height=28 pad=10 radius=14 bold=b0 has_bg=true bg=bg0 has_fg=true fg=fg0 action=left_act
+      ui.Button right_lbl width=94 height=28 pad=10 radius=14 bold=b1 has_bg=true bg=bg1 has_fg=true fg=fg1 action=right_act

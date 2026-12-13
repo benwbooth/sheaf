@@ -1,0 +1,57 @@
+## Direct 1-to-1 port of sheaf/qml/ScanSettings.qml
+## Exact 304px right details pane: Source, Duplex switch, Kind, Resolution, Size, Each new page, More Options.
+import ui
+import scanner
+import theme
+
+def _combo th:SheafTheme text_val:String act:String width_v:i64 -> El
+  ui.Card pad=0 spacing=0 width=width_v height=32 radius=16 bg=th.field border=(ui.rgba 0 0 0 0) action=act children=[
+    ui.Row pad=8 spacing=4 height=30 children=[
+      ui.Label text_val size=13 fg=th.fg height=20 flex=1,
+      ui.Label "⌃⌄" size=10 align=2 fg=th.fg_secondary width=22 height=18
+    ]
+  ]
+
+def render th:SheafTheme sc:ScannerSession auto_straighten:bool auto_crop:bool has_device:bool -> El
+  w_ctrl = th.settings_width - 28
+  mut ch: Array[El] = []
+  ch.push (ui.Label "Scan settings" size=12 bold=true fg=th.fg_secondary height=18)
+
+  if has_device
+    if not sc.avail_sources.is_empty or sc.has_usable_opt "source"
+      ch.push (ui.Label "Source" size=13 fg=th.fg height=20)
+      ch.push (_combo th sc.source_val "combo:source" w_ctrl)
+
+    if sc.has_duplex
+      ch.push (ui.Switch "Both sides of each sheet" checked=sc.duplex_val width=w_ctrl action="toggle:duplex")
+
+    if not sc.avail_modes.is_empty or sc.has_usable_opt "mode"
+      ch.push (ui.Label "Kind" size=13 fg=th.fg height=20)
+      ch.push (_combo th sc.mode_val "combo:mode" w_ctrl)
+
+    if sc.has_usable_opt "resolution" or not sc.avail_resolutions.is_empty
+      ch.push (ui.Label "Resolution" size=13 fg=th.fg height=20)
+      ch.push (_combo th "${sc.dpi_val} dpi" "combo:resolution" w_ctrl)
+
+    if sc.has_glass
+      ch.push (ui.Label "Size" size=13 fg=th.fg height=20)
+      ch.push (_combo th sc.size_val "combo:size" w_ctrl)
+      ch.push (ui.Label sc.pixels_text size=11 fg=th.fg_secondary height=16)
+
+    if sc.preview_bounds_set or sc.area_set or not sc.preview_path.is_empty
+      ch.push (ui.Row spacing=6 height=28 children=[
+        ui.Button "Select Document" width=148 height=26 pad=8 radius=13 enabled=(sc.preview_bounds_set or not sc.preview_path.is_empty) has_bg=true bg=th.field has_fg=true fg=th.fg action="action:detect",
+        ui.Button "Whole Glass" width=122 height=26 pad=8 radius=13 enabled=sc.area_set has_bg=true bg=th.field has_fg=true fg=th.fg action="action:wholearea"
+      ])
+
+  ch.push (ui.Divider)
+  ch.push (ui.Label "Each new page" size=12 bold=true fg=th.fg_secondary height=20)
+  ch.push (ui.Checkbox "Straighten" checked=auto_straighten action="toggle:straighten")
+  ch.push (ui.Checkbox "Crop to the document" checked=auto_crop action="toggle:crop")
+  ch.push (ui.Row spacing=0 height=4 children=[])
+  mut opts_fg = th.fg
+  if not has_device
+    opts_fg = th.fg_muted
+  ch.push (ui.Button "More Options…" width=w_ctrl height=30 pad=12 radius=15 enabled=has_device has_bg=true bg=th.field has_fg=true fg=opts_fg action="action:more")
+  ch.push (ui.Spacer 1)
+  ui.Column pad=14 spacing=6 width=th.settings_width has_bg=true bg=th.sidebar children=ch

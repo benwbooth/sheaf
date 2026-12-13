@@ -1,0 +1,393 @@
+## Auto-ported from scanner.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The scanner thread: owns libsane and the open scanner (libsane isn't
+## thread-safe), takes commands from the window and answers by queueing
+## property changes and signals on the Qt thread.
+# use crate::bridge::ffi
+# use cxx_qt::CxxQtThread
+# use cxx_qt_lib::QString
+# use serde_json::{json,Map,Value}
+# use sheaf_core::imgproc
+# use sheaf_core::pages::Store
+# use sheaf_core::sane::{self,Device,Sane}
+# use std::pin::Pin
+# use std::sync::atomic::{AtomicBool,AtomicU64,Ordering}
+# use std::sync::mpsc::{channel,Receiver,Sender}
+# use std::sync::Arc
+# use std::time::{Duration,Instant}
+# rs:scanner.rs:18
+enum Cmd
+  Refresh
+  Open { name: String, saved: Map[String, Value] }
+  Set { name: String, value: Value }
+  Preview
+  Scan { area: Option[Array[f64]], straighten: bool, crop: bool }
+
+# rs:scanner.rs:27
+struct Scanner
+  tx: Sender[Cmd]
+  cancel: AtomicBool
+
+# --- impl Scanner (rs:scanner.rs:32) ---
+# rs:scanner.rs:33
+def Scanner_send self:Scanner c:Cmd -> i64
+  if rs_compat.matches_pat c
+    self.cancel.store false 0
+  self.tx.send c
+
+# type Qt = CxxQtThread[Sheaf]
+# rs:scanner.rs:43
+def qs s:String -> String
+  QString_from s
+
+# rs:scanner.rs:47
+def spawn qt:Qt store:Store -> Scanner
+  _tup0 = channel
+  mut tx = _tup0[0]
+  mut rx = _tup0[1]
+  mut cancel = Arc_new (rs_compat.atomic_new false)
+  mut c = cancel
+  ((rs_compat.default_new.name "scanner").spawn (fn () = run qt store rx c)).expect "scanner thread"
+  Scanner { tx: tx, cancel: cancel }
+
+# rs:scanner.rs:58
+struct Worker
+  qt: Qt
+  store: Store
+  cancel: AtomicBool
+  sane: Option[Sane]
+  dev: Option[Device]
+
+def Worker_default -> Worker
+  Worker
+    sane: None
+    dev: None
+
+# rs:scanner.rs:66
+def LIVE -> AtomicU64
+  rs_compat.atomic_new 0
+# rs:scanner.rs:68
+def run qt:Qt store:Store rx:Receiver[Cmd] cancel:AtomicBool -> i64
+  mut sane = match_expr Sane_init
+  mut w = Worker
+    qt: qt
+    store: store
+    cancel: cancel
+    sane: sane
+    dev: None
+  while true
+    _wl1 = rx.recv
+    if _wl1.is_none
+      break
+    mut cmd = _wl1.unwrap
+    _m2 = cmd
+    match _m2
+      Cmd.Refresh -> w.refresh
+      Cmd.Open { name, saved } -> w.open name saved
+      Cmd.Set { name, value } -> w.set name value
+      Cmd.Preview -> w.preview
+      Cmd.Scan { area, straighten, crop } -> w.scan area straighten crop
+
+# --- impl Worker (rs:scanner.rs:89) ---
+# rs:scanner.rs:90
+def Worker_queue self:Worker f:Any -> i64
+
+# rs:scanner.rs:94
+def notify self:Any level:String msg:String -> i64
+  self.queue (fn (s) = s.notify (qs level) (qs msg))
+
+# rs:scanner.rs:98
+def refresh inout self:Any -> i64
+  self.queue (fn (s) = s.set_searching true)
+  mut list = match_expr self.sane
+  mut j = (serde_json_to_string list).unwrap_or_else (fn (_) = "[]")
+  self.queue fn (s_in)
+    mut s = s_in
+    s.as_mut.set_devices_json (qs j)
+    s.set_searching false
+
+# rs:scanner.rs:114
+def send_options self:Any -> i64
+  _tup3 = match_expr self.dev
+  mut name = _tup3[0]
+  mut j = _tup3[1]
+  self.queue fn (s_in)
+    mut s = s_in
+    s.as_mut.set_options_json (qs j)
+    s.set_device (qs name)
+
+# rs:scanner.rs:125
+def open inout self:Any name:String saved:Map[String, Value] -> i64
+  self.dev = None
+  self.queue fn (s_in)
+    mut s = s_in
+    s.as_mut.set_opening true
+    s.as_mut.set_preview_url QString_default
+    s.as_mut.set_preview_bounds QString_default
+    s.set_status (qs "Connecting to the scanner…")
+  mut r = match_expr self.sane
+  _m4 = r
+  match _m4
+    Ok ->
+      mut d = _m4.unwrap
+      mut keys: Array[String] = saved.keys
+      keys.sort_by_key (fn (k) = [k != "source", k != "mode", k])
+      for k in keys
+        if ((d.option k) |> map (fn (o) = o.active and o.settable)) ?? false
+          d.set k saved[k]
+      _if5 = d.number "resolution"
+      if _if5.is_some
+        mut r = _if5.unwrap
+        if not (d.allows "resolution" r)
+          d.set "resolution" (json_macro 150)
+      self.dev = Some d
+      self.queue (fn (s) = s.as_mut.set_status QString_default)
+    Err ->
+      mut e = _m4.unwrap
+      self.notify "error" "Couldn't open the scanner: $e"
+      self.queue (fn (s) = s.as_mut.set_status QString_default)
+  self.send_options
+  self.queue (fn (s) = s.set_opening false)
+
+# rs:scanner.rs:166
+def set inout self:Any name:String value:Value -> i64
+  _opt6 = self.dev.as_mut
+  if _opt6.is_none
+    return 0
+  mut d = _opt6.unwrap
+  match d.set name value
+    Err e ->
+      self.notify "error" e
+    _ -> 0
+  self.send_options
+
+# rs:scanner.rs:174
+def begin self:Any kind:String status:String -> i64
+  self.queue fn (s_in)
+    mut s = s_in
+    s.as_mut.set_busy true
+    s.as_mut.set_busy_kind (qs kind)
+    s.as_mut.set_progress 0.0
+    s.as_mut.set_live_url QString_default
+    s.set_status (qs status)
+
+# rs:scanner.rs:184
+def r_end self:Any -> i64
+  self.queue fn (s_in)
+    mut s = s_in
+    s.as_mut.set_busy false
+    s.as_mut.set_busy_kind QString_default
+    s.as_mut.set_progress 0.0
+    s.as_mut.set_live_url QString_default
+    s.set_status QString_default
+
+## Scan one page, showing it as it comes in.
+# rs:scanner.rs:195
+def scan_page inout self:Any -> Result[Option[Frame]]
+  mut qt = self.qt
+  mut dir = self.store.dir.to_path_buf
+  mut cancel = self.cancel
+  _opt7 = self.dev.as_mut
+  if _opt7.is_none
+    bail_macro "No scanner is open."
+  mut d = _opt7.unwrap
+  mut last = rs_compat.now
+  mut last_file: Option[Path] = None
+  mut r = d.scan cancel fn (p)
+    if last.elapsed < rs_compat.Duration_from_millis 250
+      return 0
+    last = rs_compat.now
+    mut frac = p.fraction
+    mut url = None
+    _if8 = imgproc_partial_image p.data p.width p.rows p.channels p.depth 900
+    if _if8.is_some
+      mut img = _if8.unwrap
+      mut n = LIVE.fetch_add 1 0
+      mut f = dir.join "live-$n.jpg"
+      if (img.to_rgb8.save_with_format f image_ImageFormat_Jpeg).is_some
+        url = Some "file://${f.display}"
+        _if9 = last_file.replace f
+        if _if9.is_some
+          mut old = _if9.unwrap
+          spawn fn ()
+            sleep (rs_compat.Duration_from_secs 2)
+            remove_file old
+    qt.queue fn (s_in)
+      mut s = s_in
+      s.as_mut.set_progress frac
+      _if10 = url
+      if _if10.is_some
+        mut u = _if10.unwrap
+        s.set_live_url (qs u)
+  _if11 = last_file
+  if _if11.is_some
+    mut f = _if11.unwrap
+    spawn fn ()
+      sleep (rs_compat.Duration_from_secs 2)
+      remove_file f
+  r
+
+# rs:scanner.rs:240
+def set_quiet inout self:Any name:String v:Value -> i64
+  _if12 = self.dev.as_mut
+  if _if12.is_some
+    mut d = _if12.unwrap
+    if ((d.option name) |> map (fn (o) = o.active and o.settable)) ?? false
+      d.set name v
+
+## The whole glass, or a part of it (fractions).
+# rs:scanner.rs:249
+def set_area inout self:Any area:Option[Array[f64]] -> i64
+  _opt13 = self.dev.as_ref.and_then (fn (d) = d.area_limits)
+  if _opt13.is_none
+    return 0
+  _tu14 = _opt13.unwrap
+  mut a = area ?? [0.0, 0.0, 1.0, 1.0]
+  _tup15 = [x1 - x0, y1 - y0]
+  mut w = _tup15[0]
+  mut h = _tup15[1]
+  self.set_quiet "tl-x" (json_macro x0)
+  self.set_quiet "tl-y" (json_macro y0)
+  self.set_quiet "br-x" (json_macro (x0 + (a[2].rs_compat.clamp_i64 0.0 1.0 * w)))
+  self.set_quiet "br-y" (json_macro (y0 + (a[3].rs_compat.clamp_i64 0.0 1.0 * h)))
+  self.set_quiet "tl-x" (json_macro (x0 + (a[0].rs_compat.clamp_i64 0.0 1.0 * w)))
+  self.set_quiet "tl-y" (json_macro (y0 + (a[1].rs_compat.clamp_i64 0.0 1.0 * h)))
+
+# rs:scanner.rs:263
+def preview inout self:Any -> i64
+  if self.dev.is_none
+    return 0
+  self.begin "preview" "Making an overview…"
+  _tup16 = [((self.dev.as_ref.unwrap).option "resolution") |> map (fn (o) = o.value), ((self.dev.as_ref.unwrap).option "preview") |> map (fn (o) = o.value)]
+  mut res = _tup16[0]
+  mut prev = _tup16[1]
+  mut low = (self.dev.as_ref.unwrap.option "resolution").and_then fn (o)
+    _if17 = o.list
+    if _if17.is_some
+      mut l = _if17.unwrap
+      mut v = l |> filter_map (fn (x) = x.as_f64)
+      ((v |> filter (fn (x) = x >= 75.0)).fold None (fn (m, x) = Some (m.map_or x (fn (m) = m.rs_compat.min_i64 x)))).r_or (v.reduce f64_max)
+    else
+      o.range.as_ref |> map (fn (r) = 75.rs_compat.clamp_i64 (r["min"].as_f64 ?? 75.0) (r["max"].as_f64 ?? 75.0))
+  _if18 = low
+  if _if18.is_some
+    mut l = _if18.unwrap
+    self.set_quiet "resolution" (json_macro l)
+  self.set_quiet "preview" (json_macro true)
+  self.set_area None
+  mut r = self.scan_page
+  _if19 = self.dev.as_mut
+  if _if19.is_some
+    mut d = _if19.unwrap
+    d.finish
+  _if20 = prev
+  if _if20.is_some
+    mut v = _if20.unwrap
+    self.set_quiet "preview" v
+  _if21 = res
+  if _if21.is_some
+    mut v = _if21.unwrap
+    mut ok = (v.as_f64 |> map (fn (x) = self.dev.as_ref.is_some_and (fn (d) = d.allows "resolution" x))) ?? false
+    self.set_quiet "resolution" (rs_compat.if_else ok v (json_macro 150))
+  self.send_options
+  _m22 = r
+  match _m22
+    Ok ->
+      mut f = _m22.unwrap
+      mut img = imgproc_frame_to_image f
+      mut n = LIVE.fetch_add 1 0
+      mut file = self.store.dir.join "overview-$n.jpg"
+      mut bounds = ((imgproc_content_bounds img) |> map (fn (b) = json_macro [b[0], b[1], b[2], b[3]])).unwrap_or_default
+      mut saved = (imgproc_shrink img 2000).to_rgb8.save_with_format file image_ImageFormat_Jpeg
+      _m23 = saved
+      match _m23
+        Ok ->
+          _mb24 = _m23.unwrap
+          mut url = "file://${file.display}"
+          self.queue fn (s_in)
+            mut s = s_in
+            s.as_mut.set_preview_bounds (qs bounds)
+            s.set_preview_url (qs url)
+        Err ->
+          mut e = _m23.unwrap
+          self.notify "error" "Couldn't keep the overview: $e"
+    Ok ->
+      mut None = _m22.unwrap
+      self.notify "error" "The document feeder is empty. An overview needs the flatbed, or pages in the feeder."
+    Err ->
+      mut e = _m22.unwrap
+      if e == "cancelled"
+        0
+    Err ->
+      mut e = _m22.unwrap
+      self.notify "error" "The overview failed: $e"
+  self.r_end
+
+# rs:scanner.rs:327
+def scan inout self:Any area:Option[Array[f64]] straighten:bool crop:bool -> i64
+  if self.dev.is_none
+    return 0
+  self.begin "scan" "Scanning…"
+  self.set_area area
+  _tup25 = [sane_is_feeder (((self.dev.as_ref.unwrap).string "source").unwrap_or_default), (((self.dev.as_ref.unwrap).number "resolution").or_else (fn () = (self.dev.as_ref.unwrap).number "x-resolution")) ?? 300.0]
+  mut feeder = _tup25[0]
+  mut dpi = _tup25[1]
+  mut pages = 0
+  mut result = json_macro true
+  while true
+    mut n = pages + 1
+    self.queue fn (s_in)
+      mut s = s_in
+      s.as_mut.set_progress 0.0
+      s.set_status (qs (rs_compat.if_else ((n > 1) or feeder) "Scanning page $n…" "Scanning…"))
+    _m26 = self.scan_page
+    match _m26
+      Ok ->
+        mut f = _m26.unwrap
+        self.queue (fn (s) = s.set_status (qs "Finishing the page…"))
+        mut img = imgproc_frame_to_image f
+        if straighten
+          img = (imgproc_deskew img)[0]
+        if crop
+          img = (imgproc_autocrop img)[0]
+        _m27 = self.store.add img dpi
+        match _m27
+          Ok ->
+            mut info = _m27.unwrap
+            mut j = (serde_json_to_string info).unwrap_or_default
+            self.queue (fn (s) = s.page_scanned (qs j))
+            pages += 1
+          Err ->
+            mut e = _m27.unwrap
+            result = json_macro e
+            break
+        if not feeder
+          break
+      Ok ->
+        mut None = _m26.unwrap
+        if pages == 0
+          result = json_macro (sane_status_text 7)
+        break
+      Err ->
+        mut e = _m26.unwrap
+        if e == "cancelled"
+          result = json_macro true
+          break
+      Err ->
+        mut e = _m26.unwrap
+        result = json_macro e
+        break
+  _if28 = self.dev.as_mut
+  if _if28.is_some
+    mut d = _if28.unwrap
+    d.finish
+  result["pages"] = json_macro pages
+  mut j = result
+  self.r_end
+  self.queue (fn (s) = s.scan_finished (qs j))
+

@@ -1,0 +1,187 @@
+## Auto-ported from SettingsSheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:SettingsSheet.qml:5 (Sheet)
+ui.Sheet
+  id = st
+  mut sheaf: Any = None
+  mut settings: Any = ({ }
+  mut languages: Any = []
+  mut folders: Any = []
+  # signal changed(var settings)
+  # signal showWelcome()
+  title = "Settings"
+  width = Math.min(parent ? parent.width - 40 : 600, Math.round(540 * Theme.pt))
+  # qml:SettingsSheet.qml:16
+  def put key:Any value:Any -> Any
+    { const s = Object.assign({ }, settings) s[key] = value changed(s) }
+  onAboutToShow = { languages = JSON.parse(sheaf.ocrLanguages()) folders = JSON.parse(sheaf.userFolders()) }
+  Setting:
+    # qml:SettingsSheet.qml:26 (Column)
+    ui.Column
+      mut label: String = ""
+      mut help: String = ""
+      mut control: Any = holder.data
+      width = parent ? parent.width : 400
+      spacing = 3
+      # qml:SettingsSheet.qml:32 (Row)
+      ui.Row
+        width = parent.width
+        spacing = 10
+        # qml:SettingsSheet.qml:35 (GLabel)
+        ui.GLabel
+          text = label
+          width = parent.width * 0.42
+          anchors.verticalCenter = parent.verticalCenter
+          font.weight = Font.Medium
+        # qml:SettingsSheet.qml:36 (Item)
+        ui.Box
+          id = holder
+          width = parent.width * 0.58 - 10
+          height = Theme.controlHeight
+      # qml:SettingsSheet.qml:38 (GLabel)
+      ui.GLabel
+        width = parent.width
+        text = help
+        wrapMode = Text.Wrap
+        elide = Text.ElideNone
+        font.pixelSize = Theme.caption
+        color = Theme.fgSecondary
+  # qml:SettingsSheet.qml:48 (Flickable)
+  ui.Scroll
+    width = parent.width
+    height = Math.min(inner.implicitHeight,(st.parent ? st.parent.height : 700) - 220)
+    contentHeight = inner.implicitHeight
+    clip = true
+    # qml:SettingsSheet.qml:53 (Column)
+    ui.Column
+      id = inner
+      width = parent.width - 8
+      spacing = 14
+      # qml:SettingsSheet.qml:58 (Setting)
+      ui.Setting
+        label = "Appearance"
+        help = "Automatic follows the desktop's light or dark mode (hearth's setting)."
+        # qml:SettingsSheet.qml:61 (GCombo)
+        ui.GCombo
+          anchors.fill = parent
+          model = ["Automatic", "Light", "Dark"]
+          currentIndex = ["auto", "light", "dark"].indexOf(st.settings.appearance or "auto")
+          tip = "Light or dark windows."
+          onActivated = i => st.put("appearance",["auto", "light", "dark"][i])
+      # qml:SettingsSheet.qml:69 (Setting)
+      ui.Setting
+        label = "Save as"
+        help = "The format Save… suggests. PDF puts every page in one document."
+        # qml:SettingsSheet.qml:72 (GCombo)
+        ui.GCombo
+          anchors.fill = parent
+          model = ["PDF", "PNG", "JPEG"]
+          currentIndex = ["pdf", "png", "jpeg"].indexOf(st.settings.format or "pdf")
+          tip = "The suggested file format."
+          onActivated = i => st.put("format",["pdf", "png", "jpeg"][i])
+      # qml:SettingsSheet.qml:80 (Setting)
+      ui.Setting
+        label = "Name"
+        help = "The name Save… suggests. {date} becomes today's date, {time} the time."
+        # qml:SettingsSheet.qml:83 (GField)
+        ui.GField
+          anchors.fill = parent
+          text = st.settings.name_pattern or ""
+          tip = "For example: Scan {date} at {time}"
+          onEditingFinished = st.put("name_pattern", text)
+      # qml:SettingsSheet.qml:90 (Setting)
+      ui.Setting
+        label = "Save in"
+        help = "The folder Save… suggests. Save… can always choose another."
+        # qml:SettingsSheet.qml:93 (GCombo)
+        ui.GCombo
+          anchors.fill = parent
+          model = st.folders.map(f => f.name)
+          currentIndex = st.folders.findIndex(f => f.path == = st.settings.save_folder)
+          displayText = st.settings.save_folder or ""
+          tip = "The suggested folder."
+          onActivated = i => st.put("save_folder", st.folders[i].path)
+      # qml:SettingsSheet.qml:102 (Setting)
+      ui.Setting
+        label = "After saving"
+        help = "What happens once the file is saved."
+        # qml:SettingsSheet.qml:105 (GCombo)
+        ui.GCombo
+          anchors.fill = parent
+          model = ["Show it in Grove", "Open it", "Nothing"]
+          currentIndex = ["grove", "open", "nothing"].indexOf(st.settings.after_save or "grove")
+          tip = "Show the saved file in the file manager, open it, or do nothing."
+          onActivated = i => st.put("after_save",["grove", "open", "nothing"][i])
+      # qml:SettingsSheet.qml:113 (Setting)
+      ui.Setting
+        label = "Picture quality"
+        help = "For JPEG files and the pictures inside PDFs. Higher keeps more detail; lower makes smaller files."
+        # qml:SettingsSheet.qml:116 (Row)
+        ui.Row
+          anchors.fill = parent
+          spacing = 8
+          # qml:SettingsSheet.qml:119 (GSlider)
+          ui.GSlider
+            width = parent.width - 50
+            from = 30
+            to = 100
+            stepSize = 5
+            value = st.settings.jpeg_quality or 85
+            tip = "JPEG quality"
+            onPressedChanged = if(!pressed) st.put("jpeg_quality", Math.round(value))
+          # qml:SettingsSheet.qml:126 (GLabel)
+          ui.GLabel
+            anchors.verticalCenter = parent.verticalCenter
+            text = (st.settings.jpeg_quality or 85) + "%"
+      # qml:SettingsSheet.qml:129 (Setting)
+      ui.Setting
+        label = "Searchable PDFs"
+        help = "Recognise the words on each page when saving a PDF, so it can be searched and its text copied."
+        # qml:SettingsSheet.qml:132 (GSwitch)
+        ui.GSwitch
+          anchors.fill = parent
+          enabled = st.languages.length > 0
+          checked = st.settings.ocr == = true
+          tip = "Text recognition (OCR) on by default in Save…"
+          onToggled = st.put("ocr", checked)
+      # qml:SettingsSheet.qml:140 (Setting)
+      ui.Setting
+        label = "Text language"
+        help = st.languages.length > 0 ? "The language text recognition reads." : "Text recognition isn't installed."
+        # qml:SettingsSheet.qml:143 (GCombo)
+        ui.GCombo
+          anchors.fill = parent
+          enabled = st.languages.length > 0
+          model = st.languages
+          currentIndex = st.languages.indexOf(st.settings.ocr_language or "eng")
+          tip = "Language of the scanned text (tesseract language code)."
+          onActivated = i => st.put("ocr_language", st.languages[i])
+      # qml:SettingsSheet.qml:152 (Setting)
+      ui.Setting
+        label = "Straighten new pages"
+        help = "Level every page as it's scanned (also on the scan panel)."
+        # qml:SettingsSheet.qml:155 (GSwitch)
+        ui.GSwitch
+          anchors.fill = parent
+          checked = st.settings.auto_straighten == = true
+          tip = "Straighten each new page automatically."
+          onToggled = st.put("auto_straighten", checked)
+      # qml:SettingsSheet.qml:162 (Setting)
+      ui.Setting
+        label = "Crop new pages"
+        help = "Trim the empty glass around each page as it's scanned (also on the scan panel)."
+        # qml:SettingsSheet.qml:165 (GSwitch)
+        ui.GSwitch
+          anchors.fill = parent
+          checked = st.settings.auto_crop == = true
+          tip = "Crop each new page automatically."
+          onToggled = st.put("auto_crop", checked)
+      # qml:SettingsSheet.qml:172 (PushButton)
+      ui.PushButton
+        text = "Show the Welcome Tour"
+        tip = "The short introduction shown the first time sheaf starts."
+        onClicked = { st.close(); st.showWelcome() }
+  buttons = [PushButton { primary : true; text : "Done"; onClicked : st.close() }

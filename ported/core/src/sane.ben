@@ -1,0 +1,757 @@
+## Auto-ported from sane.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+def null_mut -> i64
+  0
+
+def sys_sane_exit -> i64
+  sane_exit
+
+## SANE through libsane (the same library scanimage and every other SANE
+## frontend links): devices, their options, and reading scans.
+## 
+## libsane is not thread-safe, so everything here runs on one thread (the
+## scanner thread in the app). A scan can be stopped from another thread
+## with the `cancel` flag given to [`Device::scan`]; it is checked between
+## reads.
+# use anyhow::{anyhow,bail,Result}
+# use serde::Serialize
+# use serde_json::{json,Value}
+# use std::ffi::{c_char,c_int,c_void,CStr,CString}
+# use std::sync::atomic::{AtomicBool,Ordering}
+# --- mod sys (rs:sane.rs:16) ---
+# use super::*
+# type SANE_Status = c_int
+# type SANE_Word = c_int
+# type SANE_Handle = c_void
+# rs:sane.rs:22
+def STATUS_GOOD -> SANE_Status
+  0
+# rs:sane.rs:23
+def STATUS_EOF -> SANE_Status
+  5
+# rs:sane.rs:24
+def STATUS_NO_DOCS -> SANE_Status
+  7
+# rs:sane.rs:26
+def TYPE_BOOL -> c_int
+  0
+# rs:sane.rs:27
+def TYPE_INT -> c_int
+  1
+# rs:sane.rs:28
+def TYPE_FIXED -> c_int
+  2
+# rs:sane.rs:29
+def TYPE_STRING -> c_int
+  3
+# rs:sane.rs:30
+def TYPE_BUTTON -> c_int
+  4
+# rs:sane.rs:31
+def TYPE_GROUP -> c_int
+  5
+# rs:sane.rs:33
+def CAP_SOFT_SELECT -> c_int
+  1 << 0
+# rs:sane.rs:34
+def CAP_AUTOMATIC -> c_int
+  1 << 4
+# rs:sane.rs:35
+def CAP_INACTIVE -> c_int
+  1 << 5
+# rs:sane.rs:36
+def CAP_ADVANCED -> c_int
+  1 << 6
+# rs:sane.rs:38
+def INFO_RELOAD_OPTIONS -> c_int
+  1 << 1
+# rs:sane.rs:40
+def CONSTRAINT_RANGE -> c_int
+  1
+# rs:sane.rs:41
+def CONSTRAINT_WORD_LIST -> c_int
+  2
+# rs:sane.rs:42
+def CONSTRAINT_STRING_LIST -> c_int
+  3
+# rs:sane.rs:44
+def ACTION_GET -> c_int
+  0
+# rs:sane.rs:45
+def ACTION_SET -> c_int
+  1
+# rs:sane.rs:46
+def ACTION_AUTO -> c_int
+  2
+# rs:sane.rs:48
+def FRAME_GRAY -> c_int
+  0
+# rs:sane.rs:49
+def FRAME_RGB -> c_int
+  1
+# rs:sane.rs:50
+def FRAME_RED -> c_int
+  2
+# rs:sane.rs:51
+def FRAME_GREEN -> c_int
+  3
+# rs:sane.rs:52
+def FRAME_BLUE -> c_int
+  4
+# rs:sane.rs:55
+struct SANE_Device
+  name: c_char
+  vendor: c_char
+  model: c_char
+  kind: c_char
+
+# rs:sane.rs:63
+struct SANE_Range
+  min: SANE_Word
+  max: SANE_Word
+  quant: SANE_Word
+
+# rs:sane.rs:70
+struct SANE_Option_Descriptor
+  name: c_char
+  title: c_char
+  desc: c_char
+  kind: c_int
+  unit: c_int
+  size: c_int
+  cap: c_int
+  constraint_type: c_int
+  constraint: c_void
+
+# rs:sane.rs:84
+struct SANE_Parameters
+  format: c_int
+  last_frame: c_int
+  bytes_per_line: c_int
+  pixels_per_line: c_int
+  lines: c_int
+  depth: c_int
+
+# type AuthCallback = Option[extern]
+# rs:sane.rs:97
+def sane_init version:SANE_Word auth:AuthCallback -> SANE_Status
+  0
+
+# rs:sane.rs:98
+def sane_exit -> i64
+  0
+
+# rs:sane.rs:99
+def sane_get_devices list:SANE_Device local_only:c_int -> SANE_Status
+  0
+
+# rs:sane.rs:100
+def sane_open name:c_char h:SANE_Handle -> SANE_Status
+  0
+
+# rs:sane.rs:101
+def sane_close h:SANE_Handle -> i64
+  0
+
+# rs:sane.rs:102
+def sane_get_option_descriptor h:SANE_Handle n:c_int -> SANE_Option_Descriptor
+  0
+
+# rs:sane.rs:103
+def sane_control_option h:SANE_Handle n:c_int action:c_int value:c_void info:c_int -> SANE_Status
+  0
+
+# rs:sane.rs:104
+def sane_get_parameters h:SANE_Handle p:SANE_Parameters -> SANE_Status
+  0
+
+# rs:sane.rs:105
+def sane_start h:SANE_Handle -> SANE_Status
+  0
+
+# rs:sane.rs:106
+def sane_read h:SANE_Handle buf:i64 max:SANE_Word len:SANE_Word -> SANE_Status
+  0
+
+# rs:sane.rs:107
+def sane_cancel h:SANE_Handle -> i64
+  0
+
+# rs:sane.rs:108
+def sane_strstatus s:SANE_Status -> c_char
+  0
+
+# rs:sane.rs:112
+def FIXED_SCALE -> f64
+  65536.0
+# rs:sane.rs:114
+def cstr p:c_char -> String
+  if p.is_null
+    return ""
+  (CStr_from_ptr p).to_string_lossy.into_owned
+
+## What a SANE status means, in plain words.
+# rs:sane.rs:122
+def status_text s:SANE_Status -> String
+  _m0 = s
+  match _m0
+    1 -> "The scanner can't do that."
+    2 -> "The scan was cancelled."
+    3 -> "The scanner is busy (another app may be using it). Try again in a moment."
+    4 -> "The scanner didn't accept that setting."
+    6 -> "Paper is jammed in the document feeder."
+    7 -> "The document feeder is empty. Put the pages in the feeder, face down, and try again."
+    8 -> "The scanner's lid is open."
+    9 -> "The scanner stopped answering. Check its cable or network connection."
+    10 -> "Out of memory."
+    11 -> "Not allowed to use this scanner (check its permissions or password)."
+    _ -> cstr (sys_sane_strstatus s)
+
+# rs:sane.rs:138
+def sys_SANE_Parameters_default -> SANE_Parameters
+  SANE_Parameters
+    format: 0
+    last_frame: 0
+    bytes_per_line: 0
+    pixels_per_line: 0
+    lines: 0
+    depth: 0
+
+def check s:SANE_Status -> Result[i64]
+  if s == STATUS_GOOD
+    Ok 0
+  else
+    Err (anyhow_macro (status_text s))
+
+## libsane itself: initialised once, closed when dropped.
+# rs:sane.rs:147
+struct Sane
+  _private: i64
+
+def Sane_default -> Sane
+  Sane
+    _private: 0
+
+# --- impl Sane (rs:sane.rs:151) ---
+# rs:sane.rs:152
+def Sane_init -> Result[Sane]
+  mut v = 0
+  check (sys_sane_init v None)?
+  Ok (Sane { _private: 0 })
+
+# rs:sane.rs:161
+def Sane_devices self:Sane -> Result[Array[DeviceInfo]]
+  mut list: SANE_Device = null
+  check (sys_sane_get_devices list 0)?
+  mut out = []
+  if list.is_null
+    return Ok out
+  mut i = 0
+  while true
+    mut d = list.add i
+    if d.is_null
+      break
+    mut d = d
+    i += 1
+    if (cstr d.name).starts_with "v4l:"
+      continue
+    out.push (DeviceInfo_new (cstr d.name) (cstr d.vendor) (cstr d.model) (cstr d.kind))
+  Ok out
+
+# rs:sane.rs:185
+def Sane_open self:Sane name:String -> Result[Device]
+  mut c = CString_new name?
+  mut h: SANE_Handle = null_mut
+  check (sys_sane_open c.as_ptr h)?
+  mut d = Device { h: h, name: name, options: [] }
+  d.reload
+  Ok d
+
+# --- impl Sane (rs:sane.rs:195) ---
+# rs:sane.rs:196
+def Sane_drop inout self:Sane -> i64
+  sys_sane_exit
+
+# rs:sane.rs:202
+struct DeviceInfo
+  name: String
+  vendor: String
+  model: String
+  kind: String
+  connection: String
+  label: String
+
+def DeviceInfo_default -> DeviceInfo
+  DeviceInfo
+    name: ""
+    vendor: ""
+    model: ""
+    kind: ""
+    connection: ""
+    label: ""
+
+# --- impl DeviceInfo (rs:sane.rs:213) ---
+# rs:sane.rs:214
+def DeviceInfo_new name:String vendor:String model:String kind:String -> DeviceInfo
+  mut n = name.to_lower
+  mut connection = rs_compat.if_else (((((n.starts_with "airscan:" or n.starts_with "escl:") or n.starts_with "net:") or n.contains "tcp") or n.contains "http") or n.contains "ip=") "network" (rs_compat.if_else (n.contains "usb" or n.contains "libusb") "usb" "other")
+  mut label = rs_compat.if_else ((model.to_lower.starts_with vendor.to_lower or vendor.is_empty) or (vendor == "Noname")) model "$vendor $model"
+  if label.trim.is_empty
+    label = name
+  DeviceInfo
+    name: name
+    vendor: vendor
+    model: model
+    kind: kind
+    connection: connection
+    label: label
+
+## One scanner option as QML shows it.
+# rs:sane.rs:237
+struct Opt
+  index: i64
+  name: String
+  title: String
+  desc: String
+  kind: String
+  unit: String
+  count: i64
+  settable: bool
+  active: bool
+  advanced: bool
+  automatic: bool
+  range: Option[Value]
+  list: Option[Array[Value]]
+  value: Value
+
+def Opt_default -> Opt
+  Opt
+    index: 0
+    name: ""
+    title: ""
+    desc: ""
+    kind: ""
+    unit: ""
+    count: 0
+    settable: false
+    active: false
+    advanced: false
+    automatic: false
+    range: None
+    list: None
+
+# rs:sane.rs:259
+struct Device
+  h: SANE_Handle
+  name: String
+  options: Array[Opt]
+
+def Device_default -> Device
+  Device
+    name: ""
+    options: []
+
+# --- impl Device (rs:sane.rs:267) ---
+# --- impl Device (rs:sane.rs:269) ---
+# rs:sane.rs:270
+def Device_drop inout self:Device -> i64
+  sys_sane_close self.h
+
+## A finished scan of one page.
+# rs:sane.rs:276
+struct Frame
+  width: i64
+  height: i64
+  channels: i64
+  depth: i64
+  data: Array[i64]
+
+def Frame_default -> Frame
+  Frame
+    width: 0
+    height: 0
+    channels: 0
+    depth: 0
+    data: []
+
+## How a scan is going: called often while reading.
+# rs:sane.rs:289
+struct Progress
+  fraction: f64
+  rows: i64
+  width: i64
+  channels: i64
+  depth: i64
+  data: Array[i64]
+
+def Progress_default -> Progress
+  Progress
+    fraction: 0.0
+    rows: 0
+    width: 0
+    channels: 0
+    depth: 0
+    data: []
+
+# --- impl Device (rs:sane.rs:299) ---
+# rs:sane.rs:301
+def Device_reload inout self:Device -> i64
+  mut opts = []
+  mut n = 0
+  mut count: c_int = 0
+  mut count = count.rs_compat.clamp_i64 1 1000
+  for i in 1..count
+    mut d = sys_sane_get_option_descriptor self.h i
+    if d.is_null
+      continue
+    mut d = d
+    n += 1
+    mut kind = match_expr d.kind
+    mut unit = match_expr d.unit
+    mut word_count = rs_compat.if_else (rs_compat.matches_pat d.kind) ((d.size / 4).rs_compat.max_i64 1) 1
+    mut fixed = d.kind == TYPE_FIXED
+    mut num = fn (w)
+      if fixed
+        json_macro ((w as f64) / FIXED_SCALE)
+      else
+        json_macro w
+    _tup1 = [None, None]
+    mut range = _tup1[0]
+    mut list = _tup1[1]
+    if not d.constraint.is_null
+      _m2 = d.constraint_type
+      match _m2
+        CONSTRAINT_RANGE ->
+          mut r = d.constraint
+          range = Some (json_macro (num r.quant))
+        CONSTRAINT_WORD_LIST ->
+          mut w = d.constraint
+          mut len = w.rs_compat.clamp_i64 0 10000
+          list = Some ((1..=len) |> map (fn (k) = num (w.add k)))
+        CONSTRAINT_STRING_LIST ->
+          mut s = d.constraint
+          mut v = []
+          mut k = 0
+          while true
+            mut p = s.add k
+            if p.is_null or (k > 1000)
+              break
+            v.push (json_macro (cstr p))
+            k += 1
+          list = Some v
+        _ ->
+          0
+    mut active = (d.cap & CAP_INACTIVE) == 0
+    mut value = rs_compat.if_else (active and (word_count == 1)) (self.get_raw i d.kind d.size) Value.Null
+    opts.push (Opt
+      index: i
+      name: (cstr d.name)
+      title: (cstr d.title)
+      desc: (cstr d.desc)
+      kind: kind
+      unit: unit
+      count: word_count
+      settable: ((d.cap & CAP_SOFT_SELECT) != 0)
+      active: active
+      advanced: ((d.cap & CAP_ADVANCED) != 0)
+      automatic: ((d.cap & CAP_AUTOMATIC) != 0)
+      range: range
+      list: list
+      value: value)
+  n
+  self.options = opts
+
+# rs:sane.rs:389
+def Device_get_raw self:Device i:i64 kind:c_int size:c_int -> Value
+  mut buf = array_repeat 0 ((size.rs_compat.max_i64 4) + 1)
+  mut s = sys_sane_control_option self.h i ACTION_GET buf.as_mut_ptr null_mut
+  if s != STATUS_GOOD
+    return Value.Null
+  mut w = c_int_from_ne_bytes [buf[0], buf[1], buf[2], buf[3]]
+  _m3 = kind
+  match _m3
+    TYPE_BOOL -> json_macro (w != 0)
+    TYPE_INT -> json_macro w
+    TYPE_FIXED -> json_macro ((w as f64) / FIXED_SCALE)
+    TYPE_STRING ->
+      mut r_end = (buf.position (fn (b) = b == 0)) ?? buf.length
+      json_macro (String_from_utf8_lossy buf[0:r_end])
+    _ -> Value.Null
+
+# rs:sane.rs:410
+def Device_allows self:Device name:String v:f64 -> bool
+  _opt4 = self.option name
+  if _opt4.is_none
+    return false
+  mut o = _opt4.unwrap
+  _if5 = o.list
+  if _if5.is_some
+    mut l = _if5.unwrap
+    return (l |> filter_map (fn (x) = x.as_f64)).any (fn (x) = (x - v).abs < 1e-6)
+  _if6 = o.range
+  if _if6.is_some
+    mut r = _if6.unwrap
+    return (v >= r["min"].as_f64 ?? f64.MIN) and (v <= r["max"].as_f64 ?? f64.MAX)
+  true
+
+# rs:sane.rs:421
+def Device_option self:Device name:String -> Option[Opt]
+  self.options.rs_compat.str_find (fn (o) = o.name == name)
+
+# rs:sane.rs:428
+def Device_set inout self:Device name:String value:Value -> Result[bool]
+  _opt7 = self.option name
+  if _opt7.is_none
+    bail_macro "This scanner has no “{name}” setting."
+  mut o = _opt7.unwrap
+  if not o.active or not o.settable
+    bail_macro "“{}” can't be changed right now." o.title
+  mut d = sys_sane_get_option_descriptor self.h o.index
+  mut info: c_int = 0
+  mut status = match_expr o.kind
+  (check status).map_err (fn (e) = anyhow_macro "{}: {e}" o.title)?
+  mut reload = (info & INFO_RELOAD_OPTIONS) != 0
+  self.reload
+  Ok reload
+
+# rs:sane.rs:467
+def Device_set_auto inout self:Device name:String -> Result[i64]
+  _opt8 = self.option name
+  if _opt8.is_none
+    bail_macro "no option {name}"
+  mut o = _opt8.unwrap
+  mut info = 0
+  check (sys_sane_control_option self.h o.index ACTION_AUTO null_mut info)?
+  self.reload
+  Ok 
+
+# rs:sane.rs:475
+def Device_number self:Device name:String -> Option[f64]
+  ((self.option name) |> filter (fn (o) = o.active)).and_then (fn (o) = o.value.as_f64)
+
+# rs:sane.rs:479
+def Device_string self:Device name:String -> Option[String]
+  ((self.option name) |> filter (fn (o) = o.active)).and_then (fn (o) = o.value |> map String_from)
+
+# rs:sane.rs:484
+def Device_area_limits self:Device -> Option[Array[Array[f64]]]
+  mut lim = fn (n)
+    mut r = (self.option n?).range.as_ref?
+    Some [r["min"].as_f64?, r["max"].as_f64?]
+  Some [(lim "br-x").or_else (fn () = lim "tl-x")?, (lim "br-y").or_else (fn () = lim "tl-y")?]
+
+# rs:sane.rs:494
+def Device_scan inout self:Device cancel:AtomicBool progress_in:Any -> Result[Option[Frame]]
+  mut progress = progress_in
+  mut s = sys_sane_start self.h
+  if s == STATUS_NO_DOCS
+    sys_sane_cancel self.h
+    return Ok None
+  match check s
+    Err e ->
+      sys_sane_cancel self.h
+      return Err e
+    _ -> 0
+  mut r = self.read_frames cancel progress
+  if r.is_none
+    sys_sane_cancel self.h
+  r |> map Some
+
+# rs:sane.rs:514
+def Device_finish inout self:Device -> i64
+  sys_sane_cancel self.h
+
+# rs:sane.rs:518
+def Device_read_frames inout self:Device cancel:AtomicBool inout progress:Any -> Result[Frame]
+  mut frame: Option[Frame] = None
+  mut first = true
+  while true
+    if not first
+      check (sys_sane_start self.h)?
+    first = false
+    mut p = sys_SANE_Parameters_default
+    check (sys_sane_get_parameters self.h p)?
+    mut depth = p.depth
+    if not (rs_compat.matches_pat depth)
+      bail_macro "This scanner sent {depth}-bit pictures, which sheaf can't read."
+    mut bpl = p.bytes_per_line.rs_compat.max_i64 1
+    mut width = p.pixels_per_line.rs_compat.max_i64 1
+    mut known_lines = p.lines > 0
+    _tup9 = match_expr p.format
+    mut channels = _tup9[0]
+    mut plane = _tup9[1]
+    mut expected = rs_compat.if_else known_lines (bpl * p.lines) 0
+    mut raw: Array[i64] = []
+    mut buf = array_repeat 0 (256 * 1024)
+    while true
+      if cancel.load 0
+        sys_sane_cancel self.h
+        bail_macro "cancelled"
+      mut len: c_int = 0
+      mut s = sys_sane_read self.h buf.as_mut_ptr buf.length len
+      if s == STATUS_EOF
+        break
+      check s?
+      raw.extend_from_slice buf[0:len.rs_compat.max_i64 0]
+      if plane.is_none
+        mut rows = raw.length / bpl
+        mut fraction = rs_compat.if_else known_lines ((raw.length as f64) / (expected as f64)) 0.0
+        progress (Progress
+          fraction: fraction
+          rows: rows
+          width: width
+          channels: channels
+          depth: depth
+          data: raw[0:(rows * bpl)])
+      else
+        mut done = plane.unwrap as f64
+        mut fraction = rs_compat.if_else known_lines ((done + ((raw.length as f64) / (expected as f64))) / 3.0) 0.0
+        progress (Progress
+          fraction: fraction
+          rows: 0
+          width: width
+          channels: channels
+          depth: depth
+          data: [])
+    mut lines = raw.length / bpl
+    raw.truncate (lines * bpl)
+    mut samples = unpack raw bpl width lines depth (rs_compat.if_else plane.is_some 1 channels)
+    _m10 = plane
+    match _m10
+      None ->
+        return Ok (Frame
+          width: width
+          height: lines
+          channels: channels
+          depth: (rs_compat.if_else (depth == 1) 1 depth)
+          data: samples)
+      Some ->
+        mut c = _m10.unwrap
+        mut bytes = rs_compat.if_else (depth == 16) 2 1
+        mut f = frame.get_or_insert_with fn ()
+          Frame
+            width: width
+            height: lines
+            channels: 3
+            depth: depth
+            data: (array_repeat 0 (((width * lines) * 3) * bytes))
+        mut n = f.width.rs_compat.min_i64 width * f.height.rs_compat.min_i64 lines
+        for i in 0..n
+          for b in 0..bytes
+            f.data[(((i * 3) + c) * bytes) + b] = samples[(i * bytes) + b]
+        if p.last_frame != 0
+          return Ok frame.take.unwrap
+
+## SANE rows (padded to bytes_per_line) to tight rows; depth 1 becomes one
+## byte per pixel (SANE's 1 is black).
+# rs:sane.rs:595
+def unpack raw:Array[i64] bpl:i64 width:i64 lines:i64 depth:i64 channels:i64 -> Array[i64]
+  mut w = width
+  mut c = channels
+  mut out = []
+  for row in (raw.chunks bpl).take lines
+    _m11 = depth
+    match _m11
+      1 ->
+        for x in 0..w * c
+          mut bit = ((row.get (x / 8)) |> map (fn (b) = (b >> (7 - (x % 8))) & 1)) ?? 0
+          out.push (rs_compat.if_else (bit == 1) 0 255)
+      8 -> out.extend_from_slice row[0:(w * c).rs_compat.min_i64 row.length]
+      _ -> out.extend_from_slice row[0:((w * c) * 2).rs_compat.min_i64 row.length]
+  out
+
+## The allowed value nearest `v`: a list's closest entry, or a range's
+## clamp and step.
+# rs:sane.rs:616
+def nearest o:Opt v:f64 -> f64
+  _if12 = o.list
+  if _if12.is_some
+    mut list = _if12.unwrap
+    mut best = v
+    mut dist = f64.MAX
+    for x in list |> filter_map (fn (x) = x.as_f64)
+      if (x - v).abs < dist
+        dist = (x - v).abs
+        best = x
+    return best
+  _if13 = o.range
+  if _if13.is_some
+    mut r = _if13.unwrap
+    _tup14 = [r["min"].as_f64 ?? v, r["max"].as_f64 ?? v, r["step"].as_f64 ?? 0.0]
+    mut min = _tup14[0]
+    mut max = _tup14[1]
+    mut step = _tup14[2]
+    mut x = v.rs_compat.clamp_i64 min max
+    if step > 0.0
+      x = (min + (((x - min) / step).round * step)).rs_compat.clamp_i64 min max
+    return x
+  v
+
+## Whether a source name means the document feeder.
+# rs:sane.rs:640
+def is_feeder source:String -> bool
+  mut s = source.to_lower
+  ((s.contains "adf" or s.contains "feeder") or s.contains "duplex") or s.contains "automatic"
+
+## Whether a source name means both sides of each sheet.
+# rs:sane.rs:646
+def is_duplex source:String -> bool
+  mut s = source.to_lower
+  s.contains "duplex" or s.contains "both"
+
+# --- mod tests (rs:sane.rs:652) ---
+# use super::*
+# rs:sane.rs:656
+def unpack_lineart -> i64
+  mut v = unpack [0b10100000] 1 4 1 1 1
+  assert_eq_macro v [0, 255, 0, 255]
+
+# rs:sane.rs:663
+def feeder_names -> i64
+  assert_macro (is_feeder "ADF Duplex")
+  assert_macro (is_feeder "Automatic Document Feeder")
+  assert_macro (not (is_feeder "Flatbed"))
+  assert_macro (is_duplex "ADF Duplex")
+
+## Scans from SANE's `test` backend (no hardware). Run with
+## SHEAF_SANE_TEST=1 and SANE_CONFIG_DIR pointing at a folder whose
+## dll.conf says `test` (scripts/sane-test-env.sh).
+# --- mod device_tests (rs:sane.rs:675) ---
+# use super::*
+# rs:sane.rs:679
+def scan_from_test_backend -> i64
+  if (var_os "SHEAF_SANE_TEST").is_none
+    return 0
+  mut sane = Sane_init.unwrap
+  mut devs = sane.devices.unwrap
+  mut d = (devs.rs_compat.str_find (fn (d) = d.name.starts_with "test")).expect "test backend not configured"
+  mut dev = (sane.open d.name).unwrap
+  assert_macro (dev.option "resolution").is_some
+  (dev.set "resolution" (json_macro 75.0)).unwrap
+  assert_eq_macro (dev.number "resolution") (Some 75.0)
+  (dev.set "mode" (json_macro "Color")).unwrap
+  (dev.set "resolution" (json_macro 50)).unwrap
+  mut cancel = rs_compat.atomic_new false
+  mut calls = 0
+  mut f = (dev.scan cancel (fn (_) = 0)).unwrap.unwrap
+  dev.finish
+  assert_eq_macro f.channels 3
+  assert_macro ((f.width > 100) and (f.height > 100)) "{}x{}" f.width f.height
+  assert_eq_macro f.data.length ((f.width * f.height) * 3)
+  assert_macro (calls > 0)
+  (dev.set "source" (json_macro "Automatic Document Feeder")).unwrap
+  mut pages = 0
+  while true
+    _wl15 = (dev.scan cancel (fn (_) = 0)).unwrap
+    if _wl15.is_none
+      break
+    pages += 1
+    assert_macro (pages < 50)
+  dev.finish
+  assert_macro (pages >= 1)
+

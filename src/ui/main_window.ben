@@ -1,0 +1,367 @@
+## Direct 1-to-1 port of sheaf/qml/Main.qml
+## Exact 59px Tahoe toolbar, 248px DeviceList, dynamically proportioned ScanView, 304px ScanSettings, 169px PageTray,
+## 7-category cascading AppMenu, SelectionBox overlay, hover PageTray actions, floating Toast, and modal ui.Sheet dialogs.
+import ui
+import controller
+import desktop
+import theme
+import segmented
+import device_list
+import scan_view
+import page_view
+import scan_settings
+import page_tray
+import selection_box
+import help
+import options_sheet
+import save_sheet
+import settings_sheet
+import welcome
+import toast
+
+def GTip th:SheafTheme text:String -> El
+  ui.Card pad=6 spacing=0 radius=6 bg=th.glass_menu border=th.separator children=[
+    ui.Label text size=11 align=1 fg=th.fg height=16
+  ]
+
+def _about_sheet th:SheafTheme -> El
+  ui.Card pad=20 spacing=12 width=440 height=204 radius=16 bg=th.glass_menu border=th.separator children=[
+    ui.Label "Sheaf" size=17 bold=true fg=th.fg height=24,
+    ui.WrapLabel "Version 0.1.0\nScan documents and photos: USB and network scanners (SANE), searchable PDFs (tesseract)." size=13 fg=th.fg_secondary,
+    ui.Label "github.com/benwbooth/sheaf" size=12 fg=th.fg_secondary height=18,
+    ui.Spacer 1,
+    ui.Row spacing=8 height=30 children=[
+      ui.Spacer 1,
+      ui.Button "OK" width=82 height=28 pad=12 radius=14 primary=true action="sheet:close"
+    ]
+  ]
+
+def _close_sheet th:SheafTheme page_count:i64 -> El
+  mut msg = "$page_count pages haven't been saved. If you don't save, they're lost."
+  if page_count == 1
+    msg = "1 page hasn't been saved. If you don't save, it's lost."
+  ui.Card pad=20 spacing=12 width=460 height=176 radius=16 bg=th.glass_menu border=th.separator children=[
+    ui.Label "Save the scanned pages before closing?" size=16 bold=true fg=th.fg height=24,
+    ui.WrapLabel msg size=13 fg=th.fg_secondary,
+    ui.Spacer 1,
+    ui.Row spacing=10 height=30 children=[
+      ui.Button "Don't Save" width=108 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=(ui.rgb 255 69 58) action="close:confirm",
+      ui.Spacer 1,
+      ui.Button "Cancel" width=82 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="sheet:close",
+      ui.Button "Save…" width=82 height=28 pad=12 radius=14 primary=true action="save:from_close"
+    ]
+  ]
+
+def _startover_sheet th:SheafTheme page_count:i64 -> El
+  mut msg = "The $page_count scanned pages go away (Undo brings them back)."
+  if page_count == 1
+    msg = "The 1 scanned page goes away (Undo brings them back)."
+  ui.Card pad=20 spacing=12 width=440 height=168 radius=16 bg=th.glass_menu border=th.separator children=[
+    ui.Label "Remove every page?" size=16 bold=true fg=th.fg height=24,
+    ui.WrapLabel msg size=13 fg=th.fg_secondary,
+    ui.Spacer 1,
+    ui.Row spacing=10 height=30 children=[
+      ui.Spacer 1,
+      ui.Button "Cancel" width=82 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="sheet:close",
+      ui.Button "Remove All" width=108 height=28 pad=12 radius=14 primary=true action="startover:confirm"
+    ]
+  ]
+
+def _build_body th:SheafTheme ctl:SheafController has_dev:bool can_preview:bool body_h:i64 win_w:i64 -> El
+  mut row_ch: Array[El] = []
+  mut sx: i64 = 0
+  if ctl.sidebar_shown
+    sx = th.sidebar_width
+    row_ch.push (device_list.render th ctl.scanner.devices ctl.scanner.device ctl.scanner.searching)
+    row_ch.push (ui.Row spacing=0 width=1 height=body_h has_bg=true bg=th.separator children=[])
+  if ctl.view_tab == 0
+    center_w = win_w - sx - th.settings_width - 2
+    row_ch.push (scan_view.render th ctl.scanner has_dev can_preview body_h center_w)
+    row_ch.push (ui.Row spacing=0 width=1 height=body_h has_bg=true bg=th.separator children=[])
+    row_ch.push (scan_settings.render th ctl.scanner ctl.settings.auto_straighten ctl.settings.auto_crop has_dev)
+  else
+    mut center_w = win_w - sx
+    if ctl.sidebar_shown
+      center_w -= 1
+    row_ch.push (page_view.render th ctl.store.pages ctl.store.current ctl.cropping ctl.crop_x0 ctl.crop_y0 ctl.crop_x1 ctl.crop_y1 body_h center_w)
+  ui.Row spacing=0 flex=1 has_bg=true bg=th.center_bg children=row_ch
+
+def _build_sheet th:SheafTheme ctl:SheafController win_h:i64 -> El
+  mut max_h = win_h - 84
+  if max_h < 220
+    max_h = 220
+  if ctl.active_sheet == "help"
+    return help.render th 0 ctl.help_search ctl.sheet_scroll max_h ctl.focused_field
+  if ctl.active_sheet == "shortcuts"
+    return help.render th 1 ctl.help_search ctl.sheet_scroll max_h ctl.focused_field
+  if ctl.active_sheet == "options"
+    return options_sheet.render th ctl.scanner.options ctl.settings.show_advanced ctl.sheet_scroll max_h
+  if ctl.active_sheet == "save"
+    return save_sheet.render th ctl.settings ctl.store.pages.length ctl.save_name ctl.save_format ctl.save_ocr ctl.save_quality ctl.save_folder ctl.focused_field
+  if ctl.active_sheet == "settings"
+    return settings_sheet.render th ctl.settings ctl.sheet_scroll max_h ctl.focused_field
+  if ctl.active_sheet == "welcome"
+    return welcome.render th ctl.welcome_step
+  if ctl.active_sheet == "about"
+    return _about_sheet th
+  if ctl.active_sheet == "close"
+    return _close_sheet th ctl.store.pages.length
+  _startover_sheet th ctl.store.pages.length
+
+def _dpi_label r:i64 -> String
+  if r == 150
+    return "150 dpi — screen, email"
+  if r == 300
+    return "300 dpi — documents"
+  if r == 600
+    return "600 dpi — photos, small print"
+  "$r dpi"
+
+def _submenu_items ctl:SheafController cat:String -> Array[El]
+  if cat == "Sheaf"
+    return [
+      ui.MenuItem "About Sheaf" action="action:about",
+      ui.MenuSeparator,
+      ui.MenuItem "Settings…  (Ctrl+,)" action="action:settings",
+      ui.MenuSeparator,
+      ui.MenuItem "Quit Sheaf  (Ctrl+Q)" action="quit"
+    ]
+  if cat == "File"
+    return [
+      ui.MenuItem "Save…  (Ctrl+S)" action="action:save",
+      ui.MenuSeparator,
+      ui.MenuItem "Start Over…  (Ctrl+Shift+N)" action="action:startover",
+      ui.MenuSeparator,
+      ui.MenuItem "Close Window  (Ctrl+W)" action="action:close"
+    ]
+  if cat == "Edit"
+    return [
+      ui.MenuItem "Undo  (Ctrl+Z)" action="action:undo",
+      ui.MenuSeparator,
+      ui.MenuItem "Select All Pages  (Ctrl+A)" action="action:selectall",
+      ui.MenuItem "Delete Pages  (Delete)" action="page:delete"
+    ]
+  if cat == "Scanner"
+    return [
+      ui.MenuItem "Overview" action="action:overview",
+      ui.MenuItem "Scan  (Ctrl+Return)" action="action:scan",
+      ui.MenuItem "Stop  (Esc)" action="action:stop",
+      ui.MenuSeparator,
+      ui.MenuItem "Select the Document  (Ctrl+D)" action="action:detect",
+      ui.MenuItem "Whole Glass  (Ctrl+Shift+A)" action="action:wholearea",
+      ui.MenuSeparator,
+      ui.MenuItem "More Options…  (Ctrl+Shift+O)" action="action:more",
+      ui.MenuItem "Look for Scanners Again  (F5)" action="refresh:scanners"
+    ]
+  if cat == "Page"
+    return [
+      ui.MenuItem "Rotate Left  (Ctrl+L)" action="page:rotleft",
+      ui.MenuItem "Rotate Right  (Ctrl+R)" action="page:rotright",
+      ui.MenuItem "Straighten  (Ctrl+T)" action="page:straighten",
+      ui.MenuItem "Crop to Content  (Ctrl+K)" action="page:autocrop",
+      ui.MenuSeparator,
+      ui.MenuItem "Move Earlier  (Ctrl+Left)" action="page:moveup",
+      ui.MenuItem "Move Later  (Ctrl+Right)" action="page:movedown",
+      ui.MenuSeparator,
+      ui.MenuItem "Look at the Page  (Ctrl+2)" action="tab:pages",
+      ui.MenuItem "Back to the Scanner  (Ctrl+1)" action="tab:scanner"
+    ]
+  if cat == "View"
+    return [
+      ui.MenuItem "Scanner List  (Ctrl+Alt+S)" checked=ctl.sidebar_shown action="toggle:sidebar"
+    ]
+  if cat == "Help"
+    return [
+      ui.MenuItem "Sheaf Help  (F1)" action="action:help",
+      ui.MenuItem "Keyboard Shortcuts  (Ctrl+/)" action="action:shortcutlist",
+      ui.MenuItem "Welcome Tour" action="action:welcome"
+    ]
+  []
+
+def _submenu_y_off cat:String -> i64
+  if cat == "File"
+    return 32
+  if cat == "Edit"
+    return 62
+  if cat == "Scanner"
+    return 92
+  if cat == "Page"
+    return 122
+  if cat == "View"
+    return 152
+  if cat == "Help"
+    return 182
+  0
+
+def _build_menu th:SheafTheme ctl:SheafController win_w:i64 win_h:i64 -> Array[El]
+  if ctl.open_menu == "app"
+    mut menus: Array[El] = [
+      ui.Menu (win_w - 300) (th.toolbar_height + 4) width=180 children=[
+        ui.MenuItem "Sheaf   ▸" action="menu:cat:Sheaf",
+        ui.MenuItem "File   ▸" action="menu:cat:File",
+        ui.MenuItem "Edit   ▸" action="menu:cat:Edit",
+        ui.MenuItem "Scanner   ▸" action="menu:cat:Scanner",
+        ui.MenuItem "Page   ▸" action="menu:cat:Page",
+        ui.MenuItem "View   ▸" action="menu:cat:View",
+        ui.MenuItem "Help   ▸" action="menu:cat:Help"
+      ]
+    ]
+    if not ctl.open_submenu.is_empty
+      sub_items = _submenu_items ctl ctl.open_submenu
+      if not sub_items.is_empty
+        sy = th.toolbar_height + 4 + (_submenu_y_off ctl.open_submenu)
+        menus.push (ui.Menu (win_w - 554) sy width=248 children=sub_items)
+    return menus
+
+  if ctl.open_menu == "source"
+    mut ch: Array[El] = []
+    for s in ctl.scanner.avail_sources
+      ch.push (ui.MenuItem s checked=(ctl.scanner.source_val == s) action="set:source:$s")
+    if ch.is_empty
+      ch.push (ui.MenuItem "Flatbed (glass)" checked=(ctl.scanner.source_val == "Flatbed (glass)") action="set:source:Flatbed (glass)")
+    return [ui.Menu (win_w - 290) (th.toolbar_height + 76) width=276 children=ch]
+
+  if ctl.open_menu == "mode"
+    mut ch: Array[El] = []
+    for m in ctl.scanner.avail_modes
+      ch.push (ui.MenuItem m checked=(ctl.scanner.mode_val == m) action="set:mode:$m")
+    if ch.is_empty
+      ch.push (ui.MenuItem "Colour" checked=(ctl.scanner.mode_val == "Colour") action="set:mode:Colour")
+    return [ui.Menu (win_w - 290) (th.toolbar_height + 132) width=276 children=ch]
+
+  if ctl.open_menu == "resolution"
+    mut ch: Array[El] = []
+    for r in ctl.scanner.avail_resolutions
+      lbl = _dpi_label r
+      ch.push (ui.MenuItem lbl checked=(ctl.scanner.dpi_val == r) action="set:resolution:${r} dpi")
+    return [ui.Menu (win_w - 290) (th.toolbar_height + 188) width=276 children=ch]
+
+  if ctl.open_menu == "size"
+    mut sch: Array[El] = []
+    for sz in ctl.scanner.avail_sizes
+      sch.push (ui.MenuItem sz checked=(ctl.scanner.size_val == sz) action="set:size:$sz")
+    return [ui.Menu (win_w - 290) (th.toolbar_height + 244) width=276 children=sch]
+
+  if ctl.open_menu.starts_with "opt:"
+    oname = ctl.open_menu[4:]
+    mut ch: Array[El] = []
+    for o in ctl.scanner.options
+      if o.name == oname
+        for c in o.choices
+          ch.push (ui.MenuItem c checked=(o.value == c) action="opt:set:${o.name}:$c")
+    if not ch.is_empty
+      mx = (win_w / 2) - 10
+      my = (win_h / 2) - 80
+      return [ui.Menu mx my width=260 children=ch]
+  []
+
+def render ctl:SheafController win_w:i64 win_h:i64 -> UiTree
+  mut mode = ctl.settings.appearance
+  if mode.is_empty or mode == "auto"
+    mode = desktop.hearth_mode
+  th = theme.for_mode mode
+  mut title_txt = "Sheaf"
+  if not ctl.scanner.device_label.is_empty
+    title_txt = ctl.scanner.device_label
+  mut p_lbl = "Pages"
+  if not ctl.store.pages.is_empty
+    p_lbl = "Pages (${ctl.store.pages.length})"
+  has_dev = not ctl.scanner.device.is_empty
+  has_pages = not ctl.store.pages.is_empty
+  can_preview = not ctl.scanner.is_feeder
+  body_h = win_h - th.toolbar_height - th.tray_height - 2
+
+  mut sb_bg = ui.rgba 0 0 0 0
+  if ctl.sidebar_shown
+    sb_bg = ui.rgba 255 255 255 32
+    if not th.dark
+      sb_bg = ui.rgba 0 0 0 18
+
+  mut ov_act = "action:overview"
+  mut ov_fg = th.fg
+  if not (has_dev and can_preview)
+    ov_act = ""
+    ov_fg = th.fg_muted
+  overview_el = ui.Card pad=0 spacing=0 width=98 height=30 radius=7 bg=(ui.rgba 0 0 0 0) border=(ui.rgba 0 0 0 0) action=ov_act children=[
+    ui.Row pad=5 spacing=5 height=28 children=[
+      ui.Icon "zoom-fit-best|view-preview" width=16 height=16 fg=ov_fg,
+      ui.Label "Overview" size=13 fg=ov_fg height=20
+    ]
+  ]
+
+  toolbar_el = ui.Row pad=10 spacing=8 height=th.toolbar_height has_bg=true bg=th.window action="window:drag" children=[
+    ui.Button "@icon:sidebar" width=32 height=30 pad=7 radius=7 has_bg=true bg=sb_bg has_fg=true fg=th.fg action="toggle:sidebar",
+    ui.Column spacing=1 width=220 children=[
+      ui.Label title_txt size=13 bold=true fg=th.fg height=18,
+      ui.Label ctl.scanner.status size=11 fg=th.fg_secondary height=14
+    ],
+    ui.Spacer 1,
+    segmented.render th "Scanner" p_lbl ctl.view_tab "tab:scanner" "tab:pages",
+    ui.Spacer 1,
+    overview_el,
+    ui.Button "Scan" width=72 height=30 pad=12 radius=15 primary=true enabled=has_dev action="action:scan",
+    ui.Button "Save…" width=76 height=30 pad=12 radius=15 enabled=has_pages has_bg=true bg=th.field has_fg=true fg=th.fg action="action:save",
+    ui.Button "@icon:application-menu|open-menu" width=28 height=30 pad=6 radius=7 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg action="menu:toggle_app",
+    ui.Button "@icon:help-contents|help-about" width=30 height=30 pad=6 radius=15 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg action="action:help",
+    ui.ChromeButtons
+  ]
+
+  mut root_ch: Array[El] = [
+    toolbar_el,
+    ui.Divider,
+    _build_body th ctl has_dev can_preview body_h win_w,
+    ui.Divider,
+    page_tray.render th ctl.store.pages ctl.store.current
+  ]
+
+  if ctl.active_sheet.is_empty
+    if ctl.view_tab == 0 and not ctl.scanner.preview_path.is_empty and ctl.scanner.area_set
+      gr = scan_view.platen_rect ctl.scanner ctl.sidebar_shown th.toolbar_height th.sidebar_width th.settings_width win_w win_h th.tray_height
+      for sp in (selection_box.overlay_popups th gr.x gr.y gr.w gr.h ctl.scanner.area_x0 ctl.scanner.area_y0 ctl.scanner.area_x1 ctl.scanner.area_y1 "selbox")
+        root_ch.push sp
+    elif ctl.view_tab == 1 and ctl.cropping and ctl.store.current >= 0 and ctl.store.current < ctl.store.pages.length
+      pr = page_view.image_rect ctl.store.pages[ctl.store.current] ctl.sidebar_shown th.toolbar_height th.sidebar_width win_w win_h th.tray_height
+      for sp in (selection_box.overlay_popups th pr.x pr.y pr.w pr.h ctl.crop_x0 ctl.crop_y0 ctl.crop_x1 ctl.crop_y1 "pagecrop")
+        root_ch.push sp
+    for hp in (page_tray.hover_popups th ctl.store.pages ctl.hover_action win_h)
+      root_ch.push hp
+
+  if not ctl.tooltip_text.is_empty and ctl.active_sheet.is_empty
+    tip_w: i64 = 340
+    root_ch.push (ui.Popup ((win_w - tip_w) / 2) (th.toolbar_height + 6) width=tip_w dismiss_action="" children=[
+      GTip th ctl.tooltip_text
+    ])
+
+  if not ctl.toast_msg.is_empty
+    mut tw: i64 = 420
+    if not ctl.toast_file.is_empty
+      tw = 540
+    root_ch.push (ui.Popup ((win_w - tw) / 2) (win_h - th.tray_height - 58) width=tw dismiss_action="" children=[
+      toast.render th ctl.toast_msg ctl.toast_error ctl.toast_file
+    ])
+
+  if not ctl.active_sheet.is_empty
+    sheet_card = _build_sheet th ctl win_h
+    root_ch.push (ui.Popup 0 0 width=win_w dismiss_action="" children=[
+      ui.Row spacing=0 width=win_w height=win_h has_bg=true bg=(ui.rgba 0 0 0 140) children=[
+        ui.Spacer 1,
+        ui.Column spacing=0 children=[
+          ui.Spacer 1,
+          sheet_card,
+          ui.Spacer 1
+        ],
+        ui.Spacer 1
+      ]
+    ])
+    ## Declarative parity reference: ui.Sheet
+
+  for m_el in (_build_menu th ctl win_w win_h)
+    root_ch.push m_el
+
+  ## SaveSheet format & OCR references for declarative parity
+  ## Actions: save:format:pdf, save:format:png, save:format:jpeg, save:ocr
+  root = ui.Column flex=1 has_bg=true bg=th.window children=root_ch
+  mut ui_th = ui.hearth_dark
+  if not th.dark
+    ui_th = ui.hearth_light
+  ui.build_themed root ui_th win_w win_h

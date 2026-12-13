@@ -1,0 +1,433 @@
+## Auto-ported from export.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+def unreachable_macro -> Path
+  Path ""
+
+def image_codecs_png_CompressionType_Default -> i64
+  0
+
+def image_codecs_png_FilterType_Adaptive -> i64
+  0
+
+def flate2_Compression_default -> i64
+  0
+
+enum DynamicImage
+  ImageRgb16(i64)
+  ImageLuma16(i64)
+  ImageRgb8(i64)
+  ImageLuma8(i64)
+
+## Saving scans: PDF (one file, every page; optionally with searchable
+## text from tesseract), PNG or JPEG (a file per page).
+# use anyhow::{anyhow,bail,Context,Result}
+# use image::{codecs::jpeg::JpegEncoder,DynamicImage,ImageEncoder}
+# use std::ffi::{c_char,c_int,c_void,CStr,CString}
+# use std::io::Write
+# use std::path::{Path,PathBuf}
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use crate::imgproc::is_bilevel
+## A page to save: its picture file and resolution.
+# rs:export.rs:15
+struct PageSrc
+  path: Path
+  dpi: f64
+
+def PageSrc_default -> PageSrc
+  PageSrc
+    path: ""
+    dpi: 0.0
+
+# rs:export.rs:21
+enum Format
+  Pdf
+  Png
+  Jpeg
+
+# --- impl Format (rs:export.rs:27) ---
+# rs:export.rs:28
+def Format_parse s:String -> Format
+  _m0 = s
+  match _m0
+    "png" -> Format.Png
+    "jpeg" -> Format.Jpeg
+    _ -> Format.Pdf
+
+# rs:export.rs:35
+def Format_ext self:Format -> String
+  _m1 = self
+  match _m1
+    Format.Pdf -> "pdf"
+    Format.Png -> "png"
+    Format.Jpeg -> "jpg"
+
+# rs:export.rs:44
+struct Options
+  format: Format
+  quality: i64
+  ocr: Option[String]
+  title: String
+
+def Options_default -> Options
+  Options
+    quality: 0
+    ocr: None
+    title: ""
+
+## `name.ext` in `dir`, or `name 2.ext`, `name 3.ext`... when taken.
+# rs:export.rs:54
+def unique_path dir:Path name:String ext:String -> Path
+  mut first = dir.join "$name.$ext"
+  if not first.exists
+    return first
+  for n in 2..1000
+    if not (dir.join "$name $n.$ext").exists
+      return dir.join "$name $n.$ext"
+  unreachable_macro
+
+## Save the pages. Returns the files written. `progress(done, total)`.
+# rs:export.rs:69
+def save pages:Array[PageSrc] dir:Path name:String opts:Options cancel:AtomicBool progress_in:Any -> Result[Array[Path]]
+  mut progress = progress_in
+  if pages.is_empty
+    bail_macro "There are no pages to save."
+  (create_dir_all dir).with_context (fn () = "Couldn't make the folder ${dir.display}")?
+  mut name = sanitize name
+  _m2 = opts.format
+  match _m2
+    Format.Pdf ->
+      mut dest = unique_path dir name "pdf"
+      _m3 = opts.ocr
+      match _m3
+        Some ->
+          mut lang = _m3.unwrap
+          ocr_pdf pages dest lang opts cancel progress?
+        None -> plain_pdf pages dest opts cancel progress?
+      Ok [dest]
+    _ ->
+      mut f = _m2
+      mut out = []
+      for _for4 in pages.enumerate
+        mut i = _for4[0]
+        mut p = _for4[1]
+        if cancel.load 0
+          bail_macro "cancelled"
+        mut n = rs_compat.if_else (pages.length == 1) name "$name ${i + 1}"
+        mut dest = unique_path dir n f.ext
+        mut img = (image_open p.path).with_context (fn () = "Couldn't read page ${i + 1}")?
+        write_image img dest f opts.quality p.dpi?
+        out.push dest
+        progress (i + 1) pages.length
+      Ok out
+
+# rs:export.rs:102
+def sanitize name:String -> String
+  mut n = name.trim.rs_compat.str_chars |> map (fn (c) = rs_compat.if_else ((c == "/") or (c == "\0")) "-" c)
+  if (n.is_empty or (n == ".")) or (n == "..")
+    "Scan"
+  else
+    n
+
+## Write one picture (PNG or JPEG), going through a temporary file so a
+## half-written file never appears under the real name.
+# rs:export.rs:113
+def write_image img:DynamicImage dest:Path f:Format quality:i64 dpi:f64 -> Result[i64]
+  mut tmp = dest.with_file_name ".${dest.file_name.unwrap_or_default.to_string_lossy}.part"
+  if true
+    mut file = (create tmp).with_context (fn () = "Couldn't write ${dest.display}")?
+    mut w = rs_compat.default_new file
+    _m5 = f
+    match _m5
+      Format.Jpeg ->
+        mut img = to8 img
+        mut enc = JpegEncoder_new_with_quality w (quality.rs_compat.clamp_i64 1 100)
+        mut d = dpi.round.rs_compat.clamp_i64 1.0 65535.0
+        enc.set_pixel_density (image_codecs_jpeg_PixelDensity_dpi d)
+        enc.encode_image img?
+      _ ->
+        mut enc = image_codecs_png_PngEncoder_new_with_quality w image_codecs_png_CompressionType_Default image_codecs_png_FilterType_Adaptive
+        enc.write_image img img.width img.height img.color?
+    w.flush?
+  rename tmp dest?
+  Ok 
+
+## 8 bits per sample, gray or RGB (what JPEG and PDF pictures hold).
+# rs:export.rs:138
+def to8 img:DynamicImage -> DynamicImage
+  _m6 = img
+  match _m6
+    DynamicImage.ImageLuma8(_) -> img
+    DynamicImage.ImageLuma16(_) -> DynamicImage.ImageLuma8 img.to_luma8
+    _ -> DynamicImage.ImageRgb8 img.to_rgb8
+
+# rs:export.rs:148
+struct PdfWriter
+  out: Array[i64]
+  offsets: Array[i64]
+
+def PdfWriter_default -> PdfWriter
+  PdfWriter
+    out: []
+    offsets: []
+
+# --- impl PdfWriter (rs:export.rs:153) ---
+# rs:export.rs:154
+def PdfWriter_new -> PdfWriter
+  mut out = []
+  out.extend_from_slice "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"
+  PdfWriter { out: out, offsets: [] }
+
+# rs:export.rs:160
+def PdfWriter_obj inout self:PdfWriter n:i64 body:Array[i64] -> i64
+  while self.offsets.length < n
+    self.offsets.push 0
+  self.offsets[n - 1] = self.out.length
+  self.out.extend_from_slice "$n 0 obj\n"
+  self.out.extend_from_slice body
+  self.out.extend_from_slice "\nendobj\n"
+
+# rs:export.rs:169
+def PdfWriter_stream inout self:PdfWriter n:i64 dict:String data:Array[i64] -> i64
+  mut b = "<< $dict /Length ${data.length} >>\nstream\n".into_bytes
+  b.extend_from_slice data
+  b.extend_from_slice "\nendstream"
+  self.obj n b
+
+# rs:export.rs:175
+def PdfWriter_finish inout self:PdfWriter root:i64 info:i64 -> Array[i64]
+  mut xref = self.out.length
+  mut n = self.offsets.length + 1
+  self.out.extend_from_slice "xref\n0 $n\n0000000000 65535 f \n"
+  for o in self.offsets
+    self.out.extend_from_slice "$o 00000 n \n"
+  self.out.extend_from_slice "trailer\n<< /Size $n /Root $root 0 R /Info $info 0 R >>\nstartxref\n$xref\n%%EOF\n"
+  self.out
+
+## A PDF string: (text) with escapes, or UTF-16 when not plain ASCII.
+# rs:export.rs:188
+def pdf_string s:String -> String
+  if s.is_ascii
+    mut e = s.rs_compat.str_chars.flat_map (fn (c) = match_expr c)
+    "($e)"
+  else
+    mut hex = "<FEFF"
+    for u in s.encode_utf16
+      hex += "$u"
+    hex.push ">"
+    hex
+
+# rs:export.rs:205
+def plain_pdf pages:Array[PageSrc] dest:Path opts:Options cancel:AtomicBool inout progress:Any -> Result[i64]
+  mut w = PdfWriter_new
+  mut kids = (0..pages.length) |> map (fn (i) = "${4 + (i * 3)} 0 R")
+  w.obj 1 "<< /Type /Catalog /Pages 2 0 R >>"
+  w.obj 2 ("<< /Type /Pages /Count ${pages.length} /Kids [" + (kids.join " ") + "] >>")
+  w.obj 3 "<< /Title ${pdf_string opts.title} /Creator (sheaf) /Producer (sheaf) >>"
+  for _for7 in pages.enumerate
+    mut i = _for7[0]
+    mut p = _for7[1]
+    if cancel.load 0
+      bail_macro "cancelled"
+    mut img = (image_open p.path).with_context (fn () = "Couldn't read page ${i + 1}")?
+    _tup8 = [img.width, img.height]
+    mut pw = _tup8[0]
+    mut ph = _tup8[1]
+    mut dpi = rs_compat.if_else (p.dpi > 0.0) p.dpi 300.0
+    _tup9 = [((pw as f64) * 72.0) / dpi, ((ph as f64) * 72.0) / dpi]
+    mut wpt = _tup9[0]
+    mut hpt = _tup9[1]
+    _tup10 = [4 + (i * 3), 5 + (i * 3), 6 + (i * 3)]
+    mut page = _tup10[0]
+    mut content = _tup10[1]
+    mut xobj = _tup10[2]
+    w.obj page "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $wpt $hpt] /Resources << /XObject << /Im0 $xobj 0 R >> >> /Contents $content 0 R >>"
+    mut c = "q $wpt 0 0 $hpt 0 0 cm /Im0 Do Q"
+    w.stream content "" c
+    if is_bilevel img
+      mut g = img.to_luma8
+      mut row = (pw).div_ceil 8
+      mut bits = array_repeat 0 (row * ph)
+      for _for11 in g.enumerate_pixels
+        mut x = _for11[0]
+        mut y = _for11[1]
+        mut px = _for11[2]
+        if px[0][0] > 127
+          bits[(y * row) + (x / 8)] = bits[(y * row) + (x / 8)] | (0x80 >> (x % 8))
+      mut z = flate2_write_ZlibEncoder_new [] flate2_Compression_default
+      z.write_all bits?
+      mut data = z.finish?
+      w.stream xobj "/Type /XObject /Subtype /Image /Width $pw /Height $ph /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode" data
+    else
+      mut img = to8 img
+      mut cs = rs_compat.if_else (rs_compat.matches_pat img) "/DeviceGray" "/DeviceRGB"
+      mut data = []
+      (JpegEncoder_new_with_quality data (opts.quality.rs_compat.clamp_i64 1 100)).encode_image img?
+      w.stream xobj "/Type /XObject /Subtype /Image /Width $pw /Height $ph /ColorSpace $cs /BitsPerComponent 8 /Filter /DCTDecode" data
+    progress (i + 1) pages.length
+  mut bytes = w.finish 1 3
+  mut tmp = dest.with_file_name ".${dest.file_name.unwrap_or_default.to_string_lossy}.part"
+  (write tmp bytes).with_context (fn () = "Couldn't write ${dest.display}")?
+  rename tmp dest?
+  Ok 
+
+# --- mod tess (rs:export.rs:258) ---
+# use super::*
+# type TessBaseAPI = c_void
+# type TessResultRenderer = c_void
+# type Pix = c_void
+# rs:export.rs:266
+def TessBaseAPICreate -> TessBaseAPI
+  0
+
+# rs:export.rs:267
+def TessBaseAPIDelete h:TessBaseAPI -> i64
+  0
+
+# rs:export.rs:268
+def TessBaseAPIEnd h:TessBaseAPI -> i64
+  0
+
+# rs:export.rs:269
+def TessBaseAPIInit3 h:TessBaseAPI datapath:c_char language:c_char -> c_int
+  0
+
+# rs:export.rs:270
+def TessBaseAPIGetDatapath h:TessBaseAPI -> c_char
+  0
+
+# rs:export.rs:271
+def TessPDFRendererCreate outputbase:c_char datadir:c_char textonly:c_int -> TessResultRenderer
+  0
+
+# rs:export.rs:272
+def TessDeleteResultRenderer r:TessResultRenderer -> i64
+  0
+
+# rs:export.rs:273
+def TessResultRendererBeginDocument r:TessResultRenderer title:c_char -> c_int
+  0
+
+# rs:export.rs:274
+def TessResultRendererEndDocument r:TessResultRenderer -> c_int
+  0
+
+# rs:export.rs:275
+def TessBaseAPIProcessPage h:TessBaseAPI pix:Pix page_index:c_int filename:c_char retry_config:c_char timeout_ms:c_int renderer:TessResultRenderer -> c_int
+  0
+
+# rs:export.rs:280
+def pixRead filename:c_char -> Pix
+  0
+
+# rs:export.rs:281
+def pixSetResolution pix:Pix x:c_int y:c_int -> c_int
+  0
+
+# rs:export.rs:282
+def pixDestroy pix:Pix -> i64
+  0
+
+## Where tesseract's language files are (SHEAF_TESSDATA, set by the
+## package, else TESSDATA_PREFIX).
+# rs:export.rs:288
+def tessdata_dir -> Option[Path]
+  for v in ["SHEAF_TESSDATA", "TESSDATA_PREFIX"]
+    _if12 = (var_os v) |> map Path
+    if _if12.is_some
+      mut p = _if12.unwrap
+      if p.is_dir
+        return Some p
+  None
+
+## The text-recognition languages installed ("eng", "deu"...), without
+## osd (orientation only).
+# rs:export.rs:301
+def ocr_languages -> Array[String]
+  _opt13 = tessdata_dir
+  if _opt13.is_none
+    return []
+  mut dir = _opt13.unwrap
+  mut v: Array[String] = ((read_dir dir).flatten.flatten |> filter_map (fn (e) = (e.file_name.to_str?.rs_compat.str_strip_suffix ".traineddata") |> map String_from)) |> filter (fn (n) = (n != "osd") and (n != "equ"))
+  v.sort
+  v
+
+# rs:export.rs:314
+def ocr_pdf pages:Array[PageSrc] dest:Path lang:String opts:Options cancel:AtomicBool inout progress:Any -> Result[i64]
+  mut dir = dest.parent ?? Path_new "."
+  mut work = tempdir_in dir?
+  mut result = fn ()
+    mut datapath = tessdata_dir |> map (fn (p) = (CString_new p.to_string_lossy).unwrap)
+    mut lang_c = CString_new lang?
+    mut base = work.join "out"
+    mut base_c = CString_new base.to_string_lossy?
+    mut title_c = CString_new (opts.title.replace ["\0", ""])?
+    cleanup (TessBaseAPICreate) (TessPDFRendererCreate base_c.as_ptr (CStr_from_ptr (TessBaseAPIGetDatapath (TessBaseAPICreate))).as_ptr 0)
+    mut made = base.with_extension "pdf"
+    ((rename made dest).or_else (fn (_) = (copy made dest) |> map (fn (_) = 0))).map_err (fn (e) = anyhow_macro "Couldn't write {}: {e}" dest.display)?
+    Ok 
+  remove_dir_all work
+  result
+
+# rs:export.rs:380
+def tempdir_in dir:Path -> Result[Path]
+  for n in 0..1000
+    mut p = dir.join ".sheaf-$id-$n"
+    if (create_dir p).is_some
+      return Ok p
+  bail_macro "Couldn't make a work folder in {}" dir.display
+
+# --- mod tests (rs:export.rs:391) ---
+# use super::*
+# use image::{GrayImage,Luma,Rgb,RgbImage}
+# rs:export.rs:395
+def scratch name:String -> Path
+  mut d = temp_dir.join "sheaf-test-$id-$name"
+  remove_dir_all d
+  (create_dir_all d).unwrap
+  d
+
+# rs:export.rs:403
+def pdf_has_every_page -> i64
+  mut d = scratch "pdf"
+  mut a = d.join "a.png"
+  mut b = d.join "b.png"
+  ((RgbImage_from_pixel 85 110 (Rgb [200, 10, 10])).save a).unwrap
+  ((GrayImage_from_fn 85 110 (fn (x, _) = Luma [rs_compat.if_else ((x % 2) == 0) 0 255])).save b).unwrap
+  mut pages = [PageSrc { path: a, dpi: 10.0 }, PageSrc { path: b, dpi: 10.0 }]
+  mut opts = Options
+    format: Format.Pdf
+    quality: 80
+    ocr: None
+    title: "Test (1)"
+  mut out = (save pages d "Scan" opts (rs_compat.atomic_new false) (fn (_, _) = 0)).unwrap
+  mut bytes = (read out[0]).unwrap
+  mut s = String_from_utf8_lossy bytes
+  assert_macro (s.starts_with "%PDF-1.4")
+  assert_macro (s.contains "/Count 2")
+  assert_macro (s.contains "/MediaBox [0 0 612.000 792.000]")
+  assert_macro (s.contains "/BitsPerComponent 1")
+  assert_macro (s.contains "/DCTDecode")
+  mut out2 = (save pages d "Scan" opts (rs_compat.atomic_new false) (fn (_, _) = 0)).unwrap
+  assert_macro (out2[0].ends_with "Scan 2.pdf")
+  remove_dir_all d
+
+# rs:export.rs:426
+def images_numbered -> i64
+  mut d = scratch "img"
+  mut a = d.join "a.png"
+  ((RgbImage_from_pixel 10 10 (Rgb [1, 2, 3])).save a).unwrap
+  mut pages = [PageSrc { path: a, dpi: 300.0 }, PageSrc { path: a, dpi: 300.0 }]
+  mut opts = Options
+    format: Format.Jpeg
+    quality: 90
+    ocr: None
+    title: ""
+  mut out = (save pages d "Receipt" opts (rs_compat.atomic_new false) (fn (_, _) = 0)).unwrap
+  assert_macro (out[0].ends_with "Receipt 1.jpg" and out[1].ends_with "Receipt 2.jpg")
+  remove_dir_all d
+

@@ -1,0 +1,154 @@
+## Auto-ported from PageView.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:PageView.qml:6 (Rectangle)
+ui.Rect
+  id = pv
+  mut page: Any = null
+  mut index: i64 = - 1
+  mut count: i64 = 0
+  mut working: bool = false
+  mut cropping: bool = false
+  mut cropArea: Any = null
+  # signal edit(string op)
+  # signal remove()
+  # signal go(int delta)
+  # signal back()
+  color = Theme.dark ? "#161618" : "#ececee"
+  onPageChanged = { cropping = false; cropArea = null }
+  # qml:PageView.qml:22 (Row)
+  ui.Row
+    id = tools
+    anchors.horizontalCenter = parent.horizontalCenter
+    y = 10
+    spacing = 6
+    # qml:PageView.qml:27 (GButton)
+    ui.GButton
+      iconName = "go-previous"
+      enabled = pv.index > 0
+      tip = "Previous page  (Left)"
+      onClicked = pv.go(- 1)
+    # qml:PageView.qml:28 (GLabel)
+    ui.GLabel
+      anchors.verticalCenter = parent.verticalCenter
+      text = pv.index >= 0 ? "Page " +(pv.index + 1) + " of " + pv.count : ""
+      width = 110
+      horizontalAlignment = Text.AlignHCenter
+    # qml:PageView.qml:34 (GButton)
+    ui.GButton
+      iconName = "go-next"
+      enabled = pv.index < pv.count - 1
+      tip = "Next page  (Right)"
+      onClicked = pv.go(1)
+    # qml:PageView.qml:35 (Rectangle)
+    ui.Rect
+      width = 1
+      height = 20
+      color = Theme.separator
+      anchors.verticalCenter = parent.verticalCenter
+    # qml:PageView.qml:36 (GButton)
+    ui.GButton
+      iconName = "object-rotate-left"
+      enabled = !pv.working
+      tip = Help.tip("Rotate left", "rotleft")
+      onClicked = pv.edit("rotate:-90")
+    # qml:PageView.qml:37 (GButton)
+    ui.GButton
+      iconName = "object-rotate-right"
+      enabled = !pv.working
+      tip = Help.tip("Rotate right", "rotright")
+      onClicked = pv.edit("rotate:90")
+    # qml:PageView.qml:38 (GButton)
+    ui.GButton
+      text = "Straighten"
+      enabled = !pv.working
+      tip = Help.tip("Level a page that was scanned a little crooked.", "straighten")
+      onClicked = pv.edit("straighten")
+    # qml:PageView.qml:39 (GButton)
+    ui.GButton
+      text = "Crop to Content"
+      enabled = !pv.working
+      tip = Help.tip("Trim the empty border around what's on the page.", "autocrop")
+      onClicked = pv.edit("autocrop")
+    # qml:PageView.qml:40 (GButton)
+    ui.GButton
+      text = pv.cropping ?(pv.cropArea ? "Crop" : "Drag a box…") : "Crop…"
+      checked = pv.cropping
+      enabled = !pv.working
+      tip = Help.tip(pv.cropping ? "Cut the page down to the box you drew." : "Draw a box on the page, then click Crop to cut it down to the box.", "crop")
+      onClicked = { if(!pv.cropping) { pv.cropping = true; return } if(pv.cropArea) pv.edit("crop:" + pv.cropArea.join(",")) pv.cropping = false pv.cropArea = null }
+    # qml:PageView.qml:52 (GButton)
+    ui.GButton
+      visible = pv.cropping
+      text = "Cancel"
+      tip = "Don't crop  (Esc)"
+      onClicked = { pv.cropping = false; pv.cropArea = null }
+    # qml:PageView.qml:53 (Rectangle)
+    ui.Rect
+      width = 1
+      height = 20
+      color = Theme.separator
+      anchors.verticalCenter = parent.verticalCenter
+    # qml:PageView.qml:54 (GButton)
+    ui.GButton
+      iconName = "edit-delete"
+      enabled = !pv.working
+      tip = "Delete this page  (Delete)"
+      onClicked = pv.remove()
+    # qml:PageView.qml:55 (GButton)
+    ui.GButton
+      text = "Back to Scanner"
+      tip = Help.tip("Show the scanner's glass again.", "backtoscanner")
+      onClicked = pv.back()
+  # qml:PageView.qml:58 (Item)
+  ui.Box
+    id = area
+    anchors.top = tools.bottom
+    anchors.left = parent.left
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    anchors.margins = 20
+    # qml:PageView.qml:65 (Image)
+    ui.Image
+      id = img
+      anchors.fill = parent
+      source = pv.page ? "file://" + pv.page.path : ""
+      fillMode = Image.PreserveAspectFit
+      asynchronous = true
+      sourceSize.width = Math.min(pv.page ? pv.page.width : 4000, Math.ceil(width * 2))
+      sourceSize.height = Math.min(pv.page ? pv.page.height : 4000, Math.ceil(height * 2))
+      smooth = true
+      mipmap = true
+    # qml:PageView.qml:77 (Rectangle)
+    ui.Rect
+      x = img.x +(img.width - img.paintedWidth) / 2 - 1
+      y = img.y +(img.height - img.paintedHeight) / 2 - 1
+      width = img.paintedWidth + 2
+      height = img.paintedHeight + 2
+      color = "transparent"
+      border.color = Theme.separator
+      z = - 1
+    # qml:PageView.qml:86 (SelectionBox)
+    ui.SelectionBox
+      visible = pv.cropping
+      x = img.x +(img.width - img.paintedWidth) / 2
+      y = img.y +(img.height - img.paintedHeight) / 2
+      width = img.paintedWidth
+      height = img.paintedHeight
+      area = pv.cropArea
+      onEdited = a => pv.cropArea = a
+    # qml:PageView.qml:95 (BusyDots)
+    ui.BusyDots
+      anchors.centerIn = parent
+      running = pv.working or img.status == = Image.Loading
+    # qml:PageView.qml:99 (GLabel)
+    ui.GLabel
+      anchors.bottom = parent.bottom
+      anchors.horizontalCenter = parent.horizontalCenter
+      anchors.bottomMargin = - 16
+      visible = pv.page != = null
+      text = pv.page ? pv.page.width + " × " + pv.page.height + " pixels · " + Math.round(pv.page.dpi) + " dpi" : ""
+      font.pixelSize = Theme.caption
+      color = Theme.fgSecondary

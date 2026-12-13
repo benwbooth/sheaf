@@ -1,0 +1,123 @@
+## Auto-ported from OptionsSheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:OptionsSheet.qml:6 (Sheet)
+ui.Sheet
+  id = os
+  mut sheaf: Any = None
+  mut options: Any = []
+  mut showAdvanced: bool = false
+  # signal advancedToggled(bool on)
+  title = "More Scanner Options"
+  message = "These depend on your scanner. Sheaf remembers your choices for it."
+  width = Math.min(parent ? parent.width - 40 : 600, Math.round(560 * Theme.pt))
+  # qml:OptionsSheet.qml:16
+  def set name:Any v:Any -> Any
+    { sheaf.setOption(name, JSON.stringify(v)) }
+  shown: Any = options.filter(o => { if(o.type == = "group") return true if(["source", "mode", "resolution", "tl-x", "tl-y", "br-x", "br-y", "preview"].indexOf(o.name) >= 0) return false if(o.count > 1) return false if(o.advanced and !showAdvanced) return false return o.settable or o.type == = "group" }
+  # qml:OptionsSheet.qml:27 (GSwitch)
+  ui.GSwitch
+    width = parent.width
+    text = "Show advanced options"
+    checked = os.showAdvanced
+    tip = "Options the scanner marks as advanced (calibration, gamma, debugging)."
+    onToggled = os.advancedToggled(checked)
+  # qml:OptionsSheet.qml:34 (ListView)
+  ui.List
+    width = parent.width
+    height = Math.min(contentHeight,(os.parent ? os.parent.height : 700) - 260)
+    clip = true
+    model = os.shown
+    spacing = 4
+    ScrollBar.vertical:
+      # qml:OptionsSheet.qml:40 (ScrollBar)
+      ui.ScrollBar
+        policy = ScrollBar.AsNeeded
+    delegate:
+      # qml:OptionsSheet.qml:41 (Item)
+      ui.Box
+        id = row
+        mut modelData: Any = None
+        width = ListView.view.width - 10
+        height = modelData.type == = "group" ? 30 : Theme.controlHeight + 6
+        opacity = modelData.active ? 1 : 0.4
+        # qml:OptionsSheet.qml:47 (HoverHandler)
+        ui.HoverHandler
+          id = hov
+        # qml:OptionsSheet.qml:48 (GTip)
+        ui.GTip
+          visible = hov.hovered and row.modelData.desc != = ""
+          text = row.modelData.desc
+        # qml:OptionsSheet.qml:49 (GLabel)
+        ui.GLabel
+          visible = row.modelData.type == = "group"
+          anchors.bottom = parent.bottom
+          text = row.modelData.title
+          font.weight = Font.DemiBold
+          font.pixelSize = Theme.small
+          color = Theme.fgSecondary
+        # qml:OptionsSheet.qml:57 (GLabel)
+        ui.GLabel
+          visible = row.modelData.type != = "group" and row.modelData.type != = "button"
+          width = parent.width * 0.42
+          anchors.verticalCenter = parent.verticalCenter
+          text = row.modelData.title +(row.modelData.unit and row.modelData.unit != = "" ? " (" + row.modelData.unit + ")" : "")
+        # qml:OptionsSheet.qml:63 (Loader)
+        ui.Loader
+          x = parent.width * 0.45
+          width = parent.width * 0.55
+          anchors.verticalCenter = parent.verticalCenter
+          enabled = row.modelData.active
+          sourceComponent = { const o = row.modelData if(o.type == = "bool") return boolC if(o.type == = "button") return buttonC if(o.list) return listC if((o.type == = "int" or o.type == = "fixed") and o.range) return rangeC if(o.type == = "string" or o.type == = "int" or o.type == = "fixed") return textC return null }
+          mut o: Any = row.modelData
+  # qml:OptionsSheet.qml:82 (Component)
+  ui.Component
+    id = boolC
+    # qml:OptionsSheet.qml:84 (GSwitch)
+    ui.GSwitch
+      checked = parent.o.value == = true
+      onToggled = os.set(parent.o.name, checked)
+  # qml:OptionsSheet.qml:89 (Component)
+  ui.Component
+    id = buttonC
+    # qml:OptionsSheet.qml:91 (PushButton)
+    ui.PushButton
+      text = parent.o.title
+      onClicked = os.set(parent.o.name, true)
+  # qml:OptionsSheet.qml:96 (Component)
+  ui.Component
+    id = listC
+    # qml:OptionsSheet.qml:98 (GCombo)
+    ui.GCombo
+      model = parent.o.list.map(v => String(v))
+      currentIndex = parent.o.list.indexOf(parent.o.value)
+      onActivated = i => os.set(parent.o.name, parent.o.list[i])
+  # qml:OptionsSheet.qml:104 (Component)
+  ui.Component
+    id = rangeC
+    # qml:OptionsSheet.qml:106 (Row)
+    ui.Row
+      spacing = 8
+      # qml:OptionsSheet.qml:108 (GSlider)
+      ui.GSlider
+        id = sl
+        width = parent.width - 60
+        from = parent.parent.o.range.min
+        to = parent.parent.o.range.max
+        stepSize = parent.parent.o.range.step > 0 ? parent.parent.o.range.step :(parent.parent.o.type == = "int" ? 1 : 0)
+        value = typeof parent.parent.o.value == = "number" ? parent.parent.o.value : from
+        onPressedChanged = if(!pressed) os.set(parent.parent.o.name, value)
+      # qml:OptionsSheet.qml:117 (GLabel)
+      ui.GLabel
+        anchors.verticalCenter = parent.verticalCenter
+        text = parent.parent.o.type == = "int" ? Math.round(sl.value) : sl.value.toFixed(1)
+  # qml:OptionsSheet.qml:123 (Component)
+  ui.Component
+    id = textC
+    # qml:OptionsSheet.qml:125 (GField)
+    ui.GField
+      text = parent.o.value == = null ? "" : String(parent.o.value)
+      onEditingFinished = os.set(parent.o.name, parent.o.type == = "string" ? text : Number(text))
+  buttons = [PushButton { primary : true; text : "Done"; onClicked : os.close() }

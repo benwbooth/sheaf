@@ -1,0 +1,128 @@
+## Auto-ported from DeviceList.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:DeviceList.qml:5 (Rectangle)
+ui.Rect
+  id = dl
+  mut devices: Any = []
+  mut current: String = ""
+  mut searching: bool = false
+  mut opening: bool = false
+  # signal pick(string name)
+  # signal refresh()
+  color = Theme.sidebar
+  # qml:DeviceList.qml:15 (Column)
+  ui.Column
+    id = head
+    x = 12
+    y = 10
+    width = parent.width - 24
+    spacing = 4
+    # qml:DeviceList.qml:20 (Item)
+    ui.Box
+      width = parent.width
+      height = Theme.controlHeight
+      # qml:DeviceList.qml:23 (GLabel)
+      ui.GLabel
+        anchors.verticalCenter = parent.verticalCenter
+        text = "Scanners"
+        font.pixelSize = Theme.small
+        font.weight = Font.DemiBold
+        color = Theme.fgSecondary
+      # qml:DeviceList.qml:30 (GButton)
+      ui.GButton
+        anchors.right = parent.right
+        anchors.verticalCenter = parent.verticalCenter
+        iconName = "view-refresh"
+        iconSize = 14
+        enabled = !dl.searching
+        tip = Help.tip("Look for scanners again. Network scanners can take a few seconds to answer.", "refresh")
+        onClicked = dl.refresh()
+  # qml:DeviceList.qml:42 (ListView)
+  ui.List
+    id = list
+    anchors.top = head.bottom
+    anchors.topMargin = 4
+    anchors.left = parent.left
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    anchors.margins = 6
+    clip = true
+    model = dl.devices
+    spacing = 2
+    delegate:
+      # qml:DeviceList.qml:53 (AbstractButton)
+      ui.AbstractButton
+        id = row
+        mut modelData: Any = None
+        mut index: i64 = None
+        isCurrent: bool = modelData.name == = dl.current
+        width = list.width
+        height = Math.round(40 * Theme.pt)
+        hoverEnabled = true
+        background:
+          # qml:DeviceList.qml:61 (Rectangle)
+          ui.Rect
+            radius = Theme.radius
+            color = row.isCurrent ? Theme.accent : row.hovered ? Theme.hover : "transparent"
+        contentItem:
+          # qml:DeviceList.qml:65 (Item)
+          ui.Box
+            # qml:DeviceList.qml:66 (GIcon)
+            ui.GIcon
+              id = ic
+              x = 6
+              anchors.verticalCenter = parent.verticalCenter
+              size = 24
+              name = row.modelData.connection == = "network" ? "printer-network|network-wireless|scanner" : "scanner|printer"
+            # qml:DeviceList.qml:73 (Column)
+            ui.Column
+              anchors.left = ic.right
+              anchors.leftMargin = 8
+              anchors.right = parent.right
+              anchors.verticalCenter = parent.verticalCenter
+              # qml:DeviceList.qml:78 (GLabel)
+              ui.GLabel
+                width = parent.width
+                text = row.modelData.label
+                color = row.isCurrent ? Theme.accentText : Theme.fg
+              # qml:DeviceList.qml:83 (GLabel)
+              ui.GLabel
+                width = parent.width
+                text = (row.modelData.connection == = "network" ? "Network" : row.modelData.connection == = "usb" ? "USB" : "Scanner") +(row.modelData.kind ? " · " + row.modelData.kind : "")
+                font.pixelSize = Theme.caption
+                color = row.isCurrent ? Qt.rgba(1, 1, 1, 0.8) : Theme.fgSecondary
+        onClicked = if(!isCurrent) dl.pick(modelData.name)
+        # qml:DeviceList.qml:93 (GTip)
+        ui.GTip
+          visible = row.hovered
+          text = "Use " + row.modelData.label + "\n" + row.modelData.name
+    # qml:DeviceList.qml:100 (Column)
+    ui.Column
+      visible = list.count == = 0
+      width = list.width - 12
+      x = 6
+      y = 8
+      spacing = 8
+      # qml:DeviceList.qml:105 (GLabel)
+      ui.GLabel
+        width = parent.width
+        text = dl.searching ? "Looking for scanners…" : "No scanners found."
+        font.weight = Font.DemiBold
+      # qml:DeviceList.qml:110 (GLabel)
+      ui.GLabel
+        visible = !dl.searching
+        width = parent.width
+        wrapMode = Text.Wrap
+        elide = Text.ElideNone
+        color = Theme.fgSecondary
+        font.pixelSize = Theme.small
+        text = "Check that the scanner is turned on and connected (USB cable, or the same network as this computer), then click ↻.\n\nSee Help › My scanner isn't in the list."
+  # qml:DeviceList.qml:122 (BusyDots)
+  ui.BusyDots
+    anchors.bottom = parent.bottom
+    anchors.horizontalCenter = parent.horizontalCenter
+    anchors.bottomMargin = 12
+    running = dl.searching or dl.opening

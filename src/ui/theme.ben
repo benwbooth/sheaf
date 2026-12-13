@@ -1,0 +1,73 @@
+## Direct 1-to-1 port of sheaf/qml/Theme.qml
+## Exact macOS 26 ("Tahoe") / Hearth dark & light tokens (pt = 1.125).
+import ui
+
+struct SheafTheme
+  dark: bool
+  accent: Color
+  window: Color
+  sidebar: Color
+  center_bg: Color
+  glass_bg: Color
+  glass_menu: Color
+  separator: Color
+  fg: Color
+  fg_secondary: Color
+  fg_muted: Color
+  field: Color
+  toolbar_height: i64
+  control_height: i64
+  sidebar_width: i64
+  settings_width: i64
+  tray_height: i64
+  radius: i64
+  glass_radius: i64
+
+def dark -> SheafTheme
+  SheafTheme
+    dark: true
+    accent: ui.rgb 10 132 255
+    window: ui.rgb 30 30 32
+    sidebar: ui.rgb 51 52 56
+    center_bg: ui.rgb 22 22 24
+    glass_bg: ui.rgb 42 42 45
+    glass_menu: ui.rgb 43 45 48
+    separator: ui.rgb 54 54 58
+    fg: ui.rgb 245 245 247
+    fg_secondary: ui.rgb 156 156 162
+    fg_muted: ui.rgb 112 112 118
+    field: ui.rgb 48 48 52
+    toolbar_height: 59
+    control_height: 32
+    sidebar_width: 248
+    settings_width: 304
+    tray_height: 169
+    radius: 7
+    glass_radius: 14
+
+def light -> SheafTheme
+  SheafTheme
+    dark: false
+    accent: ui.rgb 0 122 255
+    window: ui.rgb 255 255 255
+    sidebar: ui.rgb 244 244 246
+    center_bg: ui.rgb 236 236 240
+    glass_bg: ui.rgb 255 255 255
+    glass_menu: ui.rgb 249 249 250
+    separator: ui.rgb 210 212 216
+    fg: ui.rgb 29 29 31
+    fg_secondary: ui.rgb 110 110 116
+    fg_muted: ui.rgb 138 138 144
+    field: ui.rgb 232 232 236
+    toolbar_height: 59
+    control_height: 32
+    sidebar_width: 248
+    settings_width: 304
+    tray_height: 169
+    radius: 7
+    glass_radius: 14
+
+def for_mode mode:String -> SheafTheme
+  if mode == "light"
+    return light
+  dark

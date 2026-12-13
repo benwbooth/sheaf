@@ -1,0 +1,130 @@
+## Direct 1-to-1 port of sheaf/qml/OptionsSheet.qml
+## Scrollable grouped SANE options with interactive Switch / List / Range / Button controls and anchored Done button.
+import ui
+import sane
+import theme
+
+def _skip_opt name:String -> bool
+  name == "source" or name == "mode" or name == "resolution" or name == "tl-x" or name == "tl-y" or name == "br-x" or name == "br-y" or name == "preview"
+
+def _option_row th:SheafTheme o:SaneOpt -> El
+  mut lbl = o.title
+  if lbl.is_empty
+    lbl = o.name
+  if not o.unit.is_empty
+    lbl = "$lbl (${o.unit})"
+  mut label_fg = th.fg
+  if not o.active
+    label_fg = th.fg_muted
+
+  mut ctrl_el = ui.Label o.value size=13 fg=th.fg_secondary width=280 height=22
+  if not o.active
+    if o.kind == "bool"
+      ctrl_el = ui.Row spacing=0 width=280 height=24 children=[
+        ui.Spacer 1,
+        ui.Switch "" checked=(o.value == "true") width=36 action=""
+      ]
+    elif not o.choices.is_empty
+      ctrl_el = ui.Card pad=0 spacing=0 width=280 height=30 radius=15 bg=(ui.rgba 255 255 255 12) border=(ui.rgba 0 0 0 0) children=[
+        ui.Row pad=10 spacing=4 height=28 children=[
+          ui.Label o.value size=13 fg=th.fg_muted height=18 flex=1,
+          ui.Label "⌃⌄" size=10 align=2 fg=th.fg_muted width=20 height=16
+        ]
+      ]
+    elif o.has_range
+      ctrl_el = ui.Row spacing=8 width=280 height=24 children=[
+        ui.Column spacing=0 width=190 children=[
+          ui.Spacer 1,
+          ui.Row spacing=0 width=190 height=4 has_bg=true bg=th.field radius=2 children=[],
+          ui.Spacer 1
+        ],
+        ui.Label o.value size=12 fg=th.fg_muted width=76 height=18
+      ]
+  elif o.kind == "bool"
+    ctrl_el = ui.Row spacing=0 width=280 height=24 children=[
+      ui.Spacer 1,
+      ui.Switch "" checked=(o.value == "true") width=36 action="opt:toggle:${o.name}"
+    ]
+  elif o.kind == "button"
+    ctrl_el = ui.Row spacing=0 width=280 height=28 children=[
+      ui.Button lbl width=160 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="opt:btn:${o.name}",
+      ui.Spacer 1
+    ]
+  elif not o.choices.is_empty
+    ctrl_el = ui.Card pad=0 spacing=0 width=280 height=30 radius=15 bg=th.field border=(ui.rgba 0 0 0 0) action="opt:menu:${o.name}" children=[
+      ui.Row pad=10 spacing=4 height=28 children=[
+        ui.Label o.value size=13 fg=th.fg height=18 flex=1,
+        ui.Label "⌃⌄" size=10 align=2 fg=th.fg_secondary width=20 height=16
+      ]
+    ]
+  elif o.has_range
+    span = o.max_val - o.min_val
+    cur = sane.parse_f64_simple o.value o.min_val
+    mut fill_w: i64 = 4
+    if span > 0.0
+      mut ratio = (cur - o.min_val) / span
+      if ratio < 0.0
+        ratio = 0.0
+      if ratio > 1.0
+        ratio = 1.0
+      fill_w = sane.to_i64 (ratio * 140.0)
+      if fill_w < 4
+        fill_w = 4
+    ctrl_el = ui.Row spacing=6 width=280 height=26 children=[
+      ui.Card pad=0 spacing=0 width=22 height=22 radius=11 bg=th.field border=(ui.rgba 0 0 0 0) action="opt:dec:${o.name}" children=[
+        ui.Label "−" size=13 align=1 fg=th.fg width=22 height=20
+      ],
+      ui.Column spacing=0 width=140 children=[
+        ui.Spacer 1,
+        ui.Row spacing=0 width=140 height=4 has_bg=true bg=th.field radius=2 children=[
+          ui.Row spacing=0 width=fill_w height=4 has_bg=true bg=th.accent radius=2 children=[],
+          ui.Spacer 1
+        ],
+        ui.Spacer 1
+      ],
+      ui.Card pad=0 spacing=0 width=22 height=22 radius=11 bg=th.field border=(ui.rgba 0 0 0 0) action="opt:inc:${o.name}" children=[
+        ui.Label "+" size=13 align=1 fg=th.fg width=22 height=20
+      ],
+      ui.Label o.value size=12 align=2 fg=th.fg width=58 height=18
+    ]
+  ui.Row spacing=12 height=32 children=[
+    ui.Label lbl size=13 fg=label_fg height=20 flex=1,
+    ctrl_el
+  ]
+
+def render th:SheafTheme opts:Array[SaneOpt] show_adv:bool scroll_y:i64 max_h:i64 -> El
+  mut list_ch: Array[El] = []
+  mut pending_group = ""
+  mut shown_cnt: i64 = 0
+  for o in opts
+    if o.kind == "group"
+      pending_group = o.title
+      continue
+    if _skip_opt o.name or not o.settable
+      continue
+    if o.advanced and not show_adv
+      continue
+    if not pending_group.is_empty
+      list_ch.push (ui.Label pending_group size=12 bold=true fg=th.fg_secondary height=22)
+      pending_group = ""
+    list_ch.push (_option_row th o)
+    shown_cnt += 1
+  if shown_cnt == 0
+    list_ch.push (ui.Label "No extra settable options exposed by this scanner." size=13 fg=th.fg_secondary height=24)
+
+  mut card_h: i64 = 580
+  if max_h < card_h
+    card_h = max_h
+  ui.Card pad=20 spacing=10 width=620 height=card_h radius=16 bg=th.glass_menu border=th.separator children=[
+    ui.Label "More Scanner Options" size=17 bold=true fg=th.fg height=24,
+    ui.Label "These depend on your scanner. Sheaf remembers your choices for it." size=13 fg=th.fg_secondary height=20,
+    ui.Row spacing=8 height=26 children=[
+      ui.Label "Show advanced options" size=13 fg=th.fg height=20 flex=1,
+      ui.Switch "" checked=show_adv width=36 action="toggle:advanced"
+    ],
+    ui.Scroll scroll_y=scroll_y pad=4 spacing=8 flex=1 children=list_ch,
+    ui.Row spacing=8 height=30 children=[
+      ui.Spacer 1,
+      ui.Button "Done" width=88 height=28 pad=12 radius=14 primary=true action="sheet:close"
+    ]
+  ]

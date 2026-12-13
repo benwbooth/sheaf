@@ -1,0 +1,115 @@
+## Direct 1-to-1 port of sheaf/core/src/settings.rs
+## Manages ~/.config/sheaf/settings.json and XDG user directories.
+import string
+import fs
+import json
+
+def home_dir -> String
+  env.HOME ?? "/"
+
+def config_home -> String
+  xdg = env.XDG_CONFIG_HOME ?? ""
+  if not xdg.is_empty and xdg.starts_with "/"
+    return xdg
+  "${home_dir}/.config"
+
+def cache_home -> String
+  xdg = env.XDG_CACHE_HOME ?? ""
+  if not xdg.is_empty and xdg.starts_with "/"
+    return xdg
+  "${home_dir}/.cache"
+
+## An XDG user folder (DOCUMENTS, PICTURES, DESKTOP, DOWNLOAD) from user-dirs.dirs.
+def user_dir key:String -> String
+  h = home_dir
+  raw = (fs.read_text "${config_home}/user-dirs.dirs") ?? ""
+  pfx = "XDG_${key}_DIR="
+  for line in raw.lines
+    if line.starts_with pfx
+      rest = line[pfx.length:].trim
+      unq = string.replace rest "\"" ""
+      resolved = string.replace unq "\$HOME" h
+      if not resolved.is_empty
+        return resolved
+  match key
+    "PICTURES" -> "$h/Pictures"
+    "DESKTOP" -> "$h/Desktop"
+    "DOWNLOAD" -> "$h/Downloads"
+    _ -> "$h/Documents"
+
+struct Settings
+  appearance: String = "auto"
+  last_device: String = ""
+  format: String = "pdf"
+  jpeg_quality: i64 = 85
+  ocr: bool = false
+  ocr_language: String = "eng"
+  save_folder: String = ""
+  name_pattern: String = "Scan {date} at {time}"
+  after_save: String = "grove"
+  auto_straighten: bool = false
+  auto_crop: bool = false
+  show_advanced: bool = false
+  welcomed: bool = false
+
+def settings_default -> Settings
+  Settings
+    appearance: "auto"
+    last_device: ""
+    format: "pdf"
+    jpeg_quality: 85
+    ocr: false
+    ocr_language: "eng"
+    save_folder: user_dir "DOCUMENTS"
+    name_pattern: "Scan {date} at {time}"
+    after_save: "grove"
+    auto_straighten: false
+    auto_crop: false
+    show_advanced: false
+    welcomed: false
+
+def settings_path -> String
+  "${config_home}/sheaf/settings.json"
+
+def settings_to_json s:Settings -> String
+  mut f: Array[String] = []
+  f.push (json.kv "appearance" s.appearance)
+  f.push (json.kv "last_device" s.last_device)
+  f.push (json.kv_int "jpeg_quality" s.jpeg_quality)
+  f.push (json.kv "format" s.format)
+  f.push (json.kv_bool "ocr" s.ocr)
+  f.push (json.kv "ocr_language" s.ocr_language)
+  f.push (json.kv "save_folder" s.save_folder)
+  f.push (json.kv "name_pattern" s.name_pattern)
+  f.push (json.kv "after_save" s.after_save)
+  f.push (json.kv_bool "auto_straighten" s.auto_straighten)
+  f.push (json.kv_bool "auto_crop" s.auto_crop)
+  f.push (json.kv_bool "show_advanced" s.show_advanced)
+  f.push (json.kv_bool "welcomed" s.welcomed)
+  json.obj f
+
+def settings_load -> Settings
+  d = settings_default
+  raw = (fs.read_text settings_path) ?? ""
+  if raw.is_empty
+    return d
+  j = json.parse raw
+  Settings
+    appearance: (j.get "appearance").as_str ?? d.appearance
+    last_device: (j.get "last_device").as_str ?? d.last_device
+    format: (j.get "format").as_str ?? d.format
+    jpeg_quality: (j.get "jpeg_quality").as_i64 ?? d.jpeg_quality
+    ocr: (j.get "ocr").as_bool ?? d.ocr
+    ocr_language: (j.get "ocr_language").as_str ?? d.ocr_language
+    save_folder: (j.get "save_folder").as_str ?? d.save_folder
+    name_pattern: (j.get "name_pattern").as_str ?? d.name_pattern
+    after_save: (j.get "after_save").as_str ?? d.after_save
+    auto_straighten: (j.get "auto_straighten").as_bool ?? d.auto_straighten
+    auto_crop: (j.get "auto_crop").as_bool ?? d.auto_crop
+    show_advanced: (j.get "show_advanced").as_bool ?? d.show_advanced
+    welcomed: (j.get "welcomed").as_bool ?? d.welcomed
+
+def settings_save s:Settings -> ()
+  p = settings_path
+  _ = fs.mkdir_p (fs.parent_dir p)
+  _ = fs.write_text p (settings_to_json s)

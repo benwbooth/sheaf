@@ -1,0 +1,385 @@
+## Auto-ported from imgproc.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+enum DynamicImage
+  ImageRgb16(i64)
+  ImageLuma16(i64)
+  ImageRgb8(i64)
+  ImageLuma8(i64)
+
+def imageops_FilterType_Triangle -> i64
+  0
+
+## Pictures: scans to images, straightening (deskew), cropping to the
+## page, turning, and the small copies the window shows.
+# use crate::sane::Frame
+# use image::{imageops,DynamicImage,GrayImage,ImageBuffer,Luma,Rgb,RgbImage}
+## A scanned frame as an image. 16-bit scans stay 16-bit.
+# rs:imgproc.rs:8
+def frame_to_image f:Frame -> DynamicImage
+  _tup0 = [f.width, f.height]
+  mut w = _tup0[0]
+  mut h = _tup0[1]
+  _m1 = [f.channels, f.depth]
+  match _m1
+    _ ->
+      if (_m1[0] == 3) and (_m1[1] == 16)
+        mut v = (f.data.chunks_exact 2) |> map (fn (b) = u16_from_ne_bytes [b[0], b[1]])
+        ((ImageBuffer_from_raw w h v) |> map DynamicImage.ImageRgb16).unwrap_or_else (fn () = blank w h)
+    _ ->
+      if (_m1[0] == 1) and (_m1[1] == 16)
+        mut v = (f.data.chunks_exact 2) |> map (fn (b) = u16_from_ne_bytes [b[0], b[1]])
+        ((ImageBuffer_from_raw w h v) |> map DynamicImage.ImageLuma16).unwrap_or_else (fn () = blank w h)
+    _ ->
+      if (_m1[0] == 3)
+        ((RgbImage_from_raw w h f.data) |> map DynamicImage.ImageRgb8).unwrap_or_else (fn () = blank w h)
+    _ -> ((GrayImage_from_raw w h f.data) |> map DynamicImage.ImageLuma8).unwrap_or_else (fn () = blank w h)
+
+# rs:imgproc.rs:24
+def blank w:i64 h:i64 -> DynamicImage
+  DynamicImage.ImageLuma8 (GrayImage_from_pixel (w.rs_compat.max_i64 1) (h.rs_compat.max_i64 1) (Luma [255]))
+
+## Rows of a scan in progress as an 8-bit image (for the live view),
+## shrunk to at most `max` pixels across.
+# rs:imgproc.rs:30
+def partial_image data:Array[i64] width:i64 rows:i64 channels:i64 depth:i64 max:i64 -> Option[DynamicImage]
+  if (rows == 0) or (width == 0)
+    return None
+  mut row_bytes = (width * channels) * rs_compat.if_else (depth == 16) 2 1
+  mut v = []
+  for row in (data.chunks (rs_compat.if_else (depth == 1) ((width * channels).div_ceil 8) row_bytes)).take rows
+    _m2 = depth
+    match _m2
+      1 ->
+        for x in 0..width * channels
+          mut bit = ((row.get (x / 8)) |> map (fn (b) = (b >> (7 - (x % 8))) & 1)) ?? 0
+          v.push (rs_compat.if_else (bit == 1) 0 255)
+      16 -> v.extend ((row.chunks_exact 2) |> map (fn (b) = u16_from_ne_bytes [b[0], b[1]] >> 8))
+      _ -> v.extend_from_slice row
+  v.resize ((width * channels) * rows) 255
+  mut img = rs_compat.if_else (channels == 3) (DynamicImage.ImageRgb8 (RgbImage_from_raw width rows v?)) (DynamicImage.ImageLuma8 (GrayImage_from_raw width rows v?))
+  Some (shrink img max)
+
+## At most `max` pixels across and down (never enlarged).
+# rs:imgproc.rs:58
+def shrink img:DynamicImage max:i64 -> DynamicImage
+  if (img.width <= max) and (img.height <= max)
+    return img
+  img.resize max max imageops_FilterType_Triangle
+
+## Whether a picture has only black and white in it (line art).
+# rs:imgproc.rs:66
+def is_bilevel img:DynamicImage -> bool
+  _m3 = img
+  match _m3
+    DynamicImage.ImageLuma8(g) -> g.pixels.all (fn (p) = (p[0][0] == 0) or (p[0][0] == 255))
+    _ -> false
+
+## Turn by a multiple of 90° (clockwise for positive).
+# rs:imgproc.rs:74
+def rotate img:DynamicImage degrees:i64 -> DynamicImage
+  _m4 = degrees.rem_euclid 360
+  match _m4
+    90 -> img.rotate90
+    180 -> img.rotate180
+    270 -> img.rotate270
+    _ -> img
+
+## A small gray copy for analysis, with the scale from it to the original.
+# rs:imgproc.rs:84
+def analysis_copy img:DynamicImage max:i64 -> Tuple[GrayImage, f64]
+  mut g = (shrink img max).to_luma8
+  mut s = (img.width as f64) / (g.width.rs_compat.max_i64 1 as f64)
+  [g, s]
+
+## The colour around the edges (the lid or the page): the median of the
+## outermost pixels.
+# rs:imgproc.rs:92
+def border_level g:GrayImage -> i64
+  _tup5 = g.dimensions
+  mut w = _tup5[0]
+  mut h = _tup5[1]
+  mut v: Array[i64] = []
+  for x in 0..w
+    v.push (g.get_pixel x 0)[0][0]
+    v.push (g.get_pixel x (h - 1))[0][0]
+  for y in 0..h
+    v.push (g.get_pixel 0 y)[0][0]
+    v.push (g.get_pixel (w - 1) y)[0][0]
+  v.sort_unstable
+  v[v.length / 2]
+
+## The level that splits ink from paper (Otsu's method).
+# rs:imgproc.rs:108
+def otsu g:GrayImage -> i64
+  mut hist = array_repeat 0 256
+  for p in g.pixels
+    hist[p[0][0]] += 1
+  mut total = hist.sum
+  mut sum = (hist.enumerate |> map (fn (i, c) = (i as f64) * (c as f64))).sum
+  _tup6 = [0.0, 0, 0.0, 128]
+  mut sum_b = _tup6[0]
+  mut w_b = _tup6[1]
+  mut best = _tup6[2]
+  mut level = _tup6[3]
+  for _for7 in hist.enumerate
+    mut t = _for7[0]
+    mut c = _for7[1]
+    w_b += c
+    if w_b == 0
+      continue
+    mut w_f = total - w_b
+    if w_f == 0
+      break
+    sum_b += (t as f64) * (c as f64)
+    mut m_b = sum_b / (w_b as f64)
+    mut m_f = (sum - sum_b) / (w_f as f64)
+    mut between = ((w_b as f64) * (w_f as f64)) * (m_b - m_f).powi 2
+    if between > best
+      best = between
+      level = t
+  level
+
+## How far the lines of text are tilted, in degrees (positive: the page is
+## turned clockwise). Projection profiles: at the right angle the rows of
+## ink line up and the profile is the most uneven. None when there's too
+## little ink to tell.
+# rs:imgproc.rs:141
+def skew_angle img:DynamicImage -> Option[f64]
+  _tup8 = analysis_copy img 1000
+  mut g = _tup8[0]
+  mut level = (otsu g).rs_compat.min_i64 200
+  mut ink = (g.enumerate_pixels |> filter (fn (_, _, p) = p[0][0] <= level)) |> map (fn (x, y, _) = [x as f64, y as f64])
+  _tup9 = g.dimensions
+  mut w = _tup9[0]
+  mut h = _tup9[1]
+  if (ink.length < 200) or ((ink.length as f64) > (0.5 * ((w * h) as f64)))
+    return None
+  mut diag = (((w * w) + (h * h)) as f64).sqrt
+  mut bins = (diag * 2.0) + 4
+  mut score = fn (deg)
+    _tup10 = deg.to_radians.sin_cos
+    mut s = _tup10[0]
+    mut c = _tup10[1]
+    mut hist = array_repeat 0 bins
+    for _for11 in ink
+      mut x = _for11[0]
+      mut y = _for11[1]
+      mut r = ((y * c) - (x * s)) + diag
+      mut i = r
+      if i < bins
+        hist[i] += 1
+    ((hist.windows 2) |> map (fn (p) = ((p[1] as f64) - (p[0] as f64)).powi 2)).sum
+  mut best = [0.0, score 0.0]
+  mut base = best[1]
+  mut a = -10.0
+  while a <= 10.0
+    mut s = score a
+    if s > best[1]
+      best = [a, s]
+    a += 0.5
+  mut centre = best[0]
+  mut a = centre - 0.5
+  while a <= (centre + 0.5)
+    mut s = score a
+    if s > best[1]
+      best = [a, s]
+    a += 0.05
+  if (best[0].abs < 0.1) or (best[1] < (base * 1.02))
+    return Some 0.0
+  Some best[0]
+
+## Turn by any angle (degrees, clockwise), filling the corners with the
+## page's own colour. Bilinear.
+# rs:imgproc.rs:195
+def rotate_free img:DynamicImage degrees:f64 -> DynamicImage
+  if degrees.abs < 0.01
+    return img
+  mut rgb = img.to_rgb8
+  _tup12 = rgb.dimensions
+  mut w = _tup12[0]
+  mut h = _tup12[1]
+  mut v: Array[Array[i64]] = []
+  v.sort_unstable_by_key (fn (p) = (p[0] + p[1]) + p[2])
+  mut fill = v[v.length / 2]
+  _tup13 = (-degrees).to_radians.sin_cos
+  mut s = _tup13[0]
+  mut c = _tup13[1]
+  _tup14 = [(w as f64) / 2.0, (h as f64) / 2.0]
+  mut cx = _tup14[0]
+  mut cy = _tup14[1]
+  mut out = RgbImage_new w h
+  for _for15 in out.enumerate_pixels_mut
+    mut x = _for15[0]
+    mut y = _for15[1]
+    mut px = _for15[2]
+    mut dx = ((x as f64) + 0.5) - cx
+    mut dy = ((y as f64) + 0.5) - cy
+    mut sx = (((dx * c) - (dy * s)) + cx) - 0.5
+    mut sy = (((dx * s) + (dy * c)) + cy) - 0.5
+    if (((sx < 0.0) or (sy < 0.0)) or (sx > ((w - 1) as f64))) or (sy > ((h - 1) as f64))
+      px = Rgb fill
+      continue
+    _tup16 = [sx.floor, sy.floor]
+    mut x0 = _tup16[0]
+    mut y0 = _tup16[1]
+    _tup17 = [(x0 + 1).rs_compat.min_i64 (w - 1), (y0 + 1).rs_compat.min_i64 (h - 1)]
+    mut x1 = _tup17[0]
+    mut y1 = _tup17[1]
+    _tup18 = [sx - (x0 as f64), sy - (y0 as f64)]
+    mut fx = _tup18[0]
+    mut fy = _tup18[1]
+    mut p = fn (x, y) = (rgb.get_pixel x y)[0]
+    _tup19 = [p x0 y0, p x1 y0, p x0 y1, p x1 y1]
+    mut a = _tup19[0]
+    mut b = _tup19[1]
+    mut cc = _tup19[2]
+    mut d = _tup19[3]
+    mut o = array_repeat 0 3
+    for k in 0..3
+      mut top = ((a[k] as f64) * (1.0 - fx)) + ((b[k] as f64) * fx)
+      mut bot = ((cc[k] as f64) * (1.0 - fx)) + ((d[k] as f64) * fx)
+      o[k] = ((top * (1.0 - fy)) + (bot * fy)).round
+    px = Rgb o
+  mut out = DynamicImage.ImageRgb8 out
+  _m20 = img
+  match _m20
+    DynamicImage.ImageLuma8(_) -> DynamicImage.ImageLuma8 out.to_luma8
+    _ -> out
+
+## Straighten a page. Returns the angle it was turned by.
+# rs:imgproc.rs:243
+def deskew img:DynamicImage -> Tuple[DynamicImage, f64]
+  _m21 = skew_angle img
+  match _m21
+    Some ->
+      mut a = _m21.unwrap
+      if a.abs >= 0.1
+        [rotate_free img -a, -a]
+    _ -> [img, 0.0]
+
+## The part of the scan that holds the document or its content, as
+## fractions (x0, y0, x1, y1) of the whole. Anything that differs from the
+## colour at the edges counts; specks and a thin dark rim (the scanner
+## glass's edge) don't. None when it would keep (nearly) everything or
+## finds nothing.
+# rs:imgproc.rs:255
+def content_bounds img:DynamicImage -> Option[Array[f64]]
+  _tup22 = analysis_copy img 800
+  mut g = _tup22[0]
+  _tup23 = g.dimensions
+  mut w = _tup23[0]
+  mut h = _tup23[1]
+  if (w < 16) or (h < 16)
+    return None
+  mut bg = border_level g
+  mut diff = 28
+  mut differs = fn (x, y) = ((g.get_pixel x y)[0][0] - bg).abs > diff
+  mut mx = (w / 100).rs_compat.max_i64 1
+  mut my = (h / 100).rs_compat.max_i64 1
+  mut min_row = (((w - (2 * mx)) as f64) * 0.004).rs_compat.max_i64 2.0
+  mut min_col = (((h - (2 * my)) as f64) * 0.004).rs_compat.max_i64 2.0
+  mut rows = (0..h) |> map (fn (y) = ((y >= my) and (y < (h - my))) and (((mx..w - mx) |> filter (fn (x) = differs x y)).count >= min_row))
+  mut cols = (0..w) |> map (fn (x) = ((x >= mx) and (x < (w - mx))) and (((my..h - my) |> filter (fn (y) = differs x y)).count >= min_col))
+  mut first = fn (v) = v.position (fn (b) = b)
+  mut last = fn (v) = v.rposition (fn (b) = b)
+  _tup24 = [first rows?, last rows?, first cols?, last cols?]
+  mut y0 = _tup24[0]
+  mut y1 = _tup24[1]
+  mut x0 = _tup24[2]
+  mut x1 = _tup24[3]
+  mut pad = (w.rs_compat.min_i64 h as f64) * 0.012
+  mut x0 = (x0.rs_compat.saturating_sub pad as f64) / (w as f64)
+  mut y0 = (y0.rs_compat.saturating_sub pad as f64) / (h as f64)
+  mut x1 = ((((x1 + 1) + pad).rs_compat.min_i64 w) as f64) / (w as f64)
+  mut y1 = ((((y1 + 1) + pad).rs_compat.min_i64 h) as f64) / (h as f64)
+  mut area = (x1 - x0) * (y1 - y0)
+  if (area > 0.96) or (area < 0.002)
+    return None
+  Some [x0, y0, x1, y1]
+
+## Cut out a part given as fractions of the whole.
+# rs:imgproc.rs:288
+def crop_fraction img:DynamicImage r:Array[f64] -> DynamicImage
+  _tup25 = [img.width as f64, img.height as f64]
+  mut w = _tup25[0]
+  mut h = _tup25[1]
+  mut x0 = (r[0].rs_compat.clamp_i64 0.0 1.0 * w).floor
+  mut y0 = (r[1].rs_compat.clamp_i64 0.0 1.0 * h).floor
+  mut x1 = (r[2].rs_compat.clamp_i64 0.0 1.0 * w).ceil
+  mut y1 = (r[3].rs_compat.clamp_i64 0.0 1.0 * h).ceil
+  if (x1 <= (x0 + 1)) or (y1 <= (y0 + 1))
+    return img
+  img.crop_imm x0 y0 (x1 - x0) (y1 - y0)
+
+## Crop to the document. Returns whether anything was cut.
+# rs:imgproc.rs:301
+def autocrop img:DynamicImage -> Tuple[DynamicImage, bool]
+  _m26 = content_bounds img
+  match _m26
+    Some ->
+      mut r = _m26.unwrap
+      [crop_fraction img r, true]
+    None -> [img, false]
+
+# --- mod tests (rs:imgproc.rs:309) ---
+# use super::*
+# rs:imgproc.rs:312
+def page_with_lines angle:f64 -> DynamicImage
+  mut g = GrayImage_from_pixel 800 1000 (Luma [250])
+  _tup27 = angle.to_radians.sin_cos
+  mut s = _tup27[0]
+  mut c = _tup27[1]
+  for line in 0..20
+    mut y = 150.0 + ((line as f64) * 35.0)
+    for x in 100..700
+      if ((x / 9) % 4) == 3
+        continue
+      for t in 0..6
+        _tup28 = [(x as f64) - 400.0, (y + (t as f64)) - 500.0]
+        mut dx = _tup28[0]
+        mut dy = _tup28[1]
+        _tup29 = [((dx * c) - (dy * s)) + 400.0, ((dx * s) + (dy * c)) + 500.0]
+        mut rx = _tup29[0]
+        mut ry = _tup29[1]
+        if (((rx >= 0.0) and (ry >= 0.0)) and (rx < 800.0)) and (ry < 1000.0)
+          g.put_pixel rx ry (Luma [20])
+  DynamicImage.ImageLuma8 g
+
+# rs:imgproc.rs:334
+def finds_skew -> i64
+  mut a = (skew_angle (page_with_lines 3.0)).unwrap
+  assert_macro ((a - 3.0).abs < 0.3) "found {a}"
+  mut a = (skew_angle (page_with_lines -1.5)).unwrap
+  assert_macro ((a + 1.5).abs < 0.3) "found {a}"
+  mut a = (skew_angle (page_with_lines 0.0)).unwrap
+  assert_macro (a.abs < 0.2) "found {a}"
+
+# rs:imgproc.rs:344
+def deskew_straightens -> i64
+  _tup30 = deskew (page_with_lines 4.0)
+  mut fixed = _tup30[0]
+  mut turned = _tup30[1]
+  assert_macro ((turned + 4.0).abs < 0.4) "turned {turned}"
+  mut a = (skew_angle fixed).unwrap
+  assert_macro (a.abs < 0.3) "still {a}"
+
+# rs:imgproc.rs:352
+def crops_to_document -> i64
+  mut g = GrayImage_from_pixel 1000 1000 (Luma [40])
+  for y in 200..800
+    for x in 300..700
+      g.put_pixel x y (Luma [245])
+  mut r = (content_bounds (DynamicImage.ImageLuma8 g)).unwrap
+  assert_macro (((r[0] - 0.3).abs < 0.03) and ((r[1] - 0.2).abs < 0.03)) "{r:?}"
+  assert_macro (((r[2] - 0.7).abs < 0.03) and ((r[3] - 0.8).abs < 0.03)) "{r:?}"
+
+# rs:imgproc.rs:366
+def blank_page_isnt_cropped -> i64
+  mut g = GrayImage_from_pixel 500 500 (Luma [250])
+  assert_macro (content_bounds (DynamicImage.ImageLuma8 g)).is_none
+

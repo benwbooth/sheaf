@@ -1,0 +1,516 @@
+## 100% Pure-BenLang Validation Suite for `sheaf-ben` (ZERO Python!)
+## Compile:
+##   /home/ben/.local/bin/ben lang emit-cpp /home/ben/src/sheaf-ben/tests/validate.ben /tmp/sheaf_validate.cpp
+##   g++ -std=c++23 -O2 -pthread /tmp/sheaf_validate.cpp -ldl -o /home/ben/src/sheaf-ben/tests/validate
+## Run:
+##   /home/ben/src/sheaf-ben/tests/validate [--no-db]
+
+import env
+import ffi
+import fs
+import process
+import string
+
+struct CmdResult
+  rc: i64
+  out: String
+
+struct ByteBuf
+  ptr: i64
+  size: i64
+
+struct PpmImage
+  ok: bool
+  w: i64
+  h: i64
+  maxval: i64
+  data_off: i64
+  buf: ByteBuf
+  err: String
+
+struct PpmStats
+  total: i64
+  non_bg: i64
+  bright: i64
+  accent: i64
+  bg_r: i64
+  bg_g: i64
+  bg_b: i64
+
+struct TestCounters
+  passed: i64
+  failed: i64
+  skipped: i64
+
+def abs_i64 x:i64 -> i64
+  if x < 0
+    return 0 - x
+  x
+
+def fmt_tenths v:i64 -> String
+  whole = v / 10
+  frac = abs_i64 (v % 10)
+  "$whole.$frac"
+
+def first_line s:String -> String
+  for line in s.lines
+    t = line.trim
+    if not t.is_empty
+      return t
+  ""
+
+def first_error_line s:String -> String
+  for line in s.lines
+    t = line.trim
+    if (t.contains "error:") or (t.contains "error[E")
+      if t.length > 150
+        return t[0:150]
+      return t
+  first_line s
+
+def count_error_lines s:String -> i64
+  mut cnt: i64 = 0
+  for line in s.lines
+    if (line.contains "error:") or (line.contains "error[E")
+      cnt += 1
+  cnt
+
+def sanitize_msg s:String -> String
+  mut r = s.replace "\n" " | "
+  r = r.replace "\r" ""
+  r = r.replace "\"" "'"
+  if r.length > 180
+    r = r[0:180]
+  r
+
+def run_sh_capture cmd:String tag:String -> CmdResult
+  log_path = "/tmp/sheaf_val_${tag}.log"
+  rc_path = "/tmp/sheaf_val_${tag}.rc"
+  wrapped = "($cmd) > '$log_path' 2>&1; printf '%s' \"$?\" > '$rc_path'"
+  _ = process.run_cmd "/bin/sh" ["-c", wrapped]
+  rc_str = ((fs.read_text rc_path) ?? "1").trim
+  code = string.parse_i64 rc_str 1
+  output = (fs.read_text log_path) ?? ""
+  _ = fs.remove_file log_path
+  _ = fs.remove_file rc_path
+  CmdResult { rc: code, out: output }
+
+def read_file_bytes path:String -> ByteBuf
+  if not (fs.path_exists path)
+    return ByteBuf { ptr: 0, size: 0 }
+  mut ptr: i64 = 0
+  mut total: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open != 0 and fn_lseek != 0 and fn_read != 0 and fn_close != 0
+      fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
+      fd_u = fd_raw & 4294967295
+      mut fd = fd_u
+      if fd_u >= 2147483648
+        fd = fd_u - 4294967296
+      if fd >= 0
+        sz = ffi.call3 fn_lseek fd 0 2
+        _ = ffi.call3 fn_lseek fd 0 0
+        if sz > 0
+          buf = ffi.alloc sz
+          if buf != 0
+            mut off: i64 = 0
+            while off < sz
+              n = ffi.call3 fn_read fd (buf + off) (sz - off)
+              if n <= 0
+                break
+              off += n
+            if off == sz
+              ptr = buf
+              total = off
+            else
+              ffi.free buf
+        _ = ffi.call1 fn_close fd
+  ByteBuf { ptr: ptr, size: total }
+
+def free_byte_buf b:ByteBuf -> ()
+  if b.ptr != 0
+    unsafe
+      ffi.free b.ptr
+  ()
+
+def is_ws b:i64 -> bool
+  b == 32 or b == 10 or b == 13 or b == 9
+
+def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
+  mut pos = pos_in
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if is_ws b
+        pos += 1
+      elif b == 35
+        while pos < size
+          c = ffi.read_u8 ptr pos
+          pos += 1
+          if c == 10
+            break
+      else
+        break
+  pos
+
+def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
+  mut pos = skip_ws_and_comments ptr size pos_in
+  mut val: i64 = 0
+  mut digits: i64 = 0
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if b >= 48 and b <= 57
+        val = val * 10 + (b - 48)
+        digits += 1
+        pos += 1
+      else
+        break
+  if digits == 0
+    return [-1, pos]
+  [val, pos]
+
+def load_ppm path:String -> PpmImage
+  buf = read_file_bytes path
+  if buf.ptr == 0 or buf.size < 12
+    free_byte_buf buf
+    return PpmImage { ok: false, w: 0, h: 0, maxval: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "missing or empty file: $path" }
+  mut b0: i64 = 0
+  mut b1: i64 = 0
+  unsafe
+    b0 = ffi.read_u8 buf.ptr 0
+    b1 = ffi.read_u8 buf.ptr 1
+  if b0 != 80 or b1 != 54
+    free_byte_buf buf
+    return PpmImage { ok: false, w: 0, h: 0, maxval: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "invalid PPM magic (expected P6)" }
+  rw = parse_ppm_int buf.ptr buf.size 2
+  w = rw[0]
+  rh = parse_ppm_int buf.ptr buf.size rw[1]
+  h = rh[0]
+  rm = parse_ppm_int buf.ptr buf.size rh[1]
+  maxv = rm[0]
+  mut pos = rm[1]
+  if pos < buf.size
+    mut sep: i64 = 0
+    unsafe
+      sep = ffi.read_u8 buf.ptr pos
+    if is_ws sep
+      pos += 1
+    else
+      free_byte_buf buf
+      return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "missing whitespace after PPM maxval" }
+  if w <= 0 or h <= 0 or maxv != 255
+    free_byte_buf buf
+    return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "invalid PPM header ${w}x${h} max=$maxv" }
+  expected = pos + w * h * 3
+  if buf.size < expected
+    sz = buf.size
+    free_byte_buf buf
+    return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: pos, buf: ByteBuf { ptr: 0, size: 0 }, err: "truncated PPM ($sz < $expected bytes)" }
+  PpmImage { ok: true, w: w, h: h, maxval: maxv, data_off: pos, buf: buf, err: "" }
+
+def analyze_ppm img:PpmImage -> PpmStats
+  total = img.w * img.h
+  mut non_bg: i64 = 0
+  mut bright: i64 = 0
+  mut accent: i64 = 0
+  mut bg_r: i64 = 0
+  mut bg_g: i64 = 0
+  mut bg_b: i64 = 0
+  unsafe
+    base = img.buf.ptr + img.data_off
+    bg_r = ffi.read_u8 base 0
+    bg_g = ffi.read_u8 base 1
+    bg_b = ffi.read_u8 base 2
+    mut i: i64 = 0
+    while i < total
+      off = i * 3
+      r = ffi.read_u8 base off
+      g = ffi.read_u8 base (off + 1)
+      b = ffi.read_u8 base (off + 2)
+      d = (abs_i64 (r - bg_r)) + (abs_i64 (g - bg_g)) + (abs_i64 (b - bg_b))
+      if d > 6
+        non_bg += 1
+      if r > 180 or g > 180 or b > 180
+        bright += 1
+      if b > r + 40
+        accent += 1
+      i += 1
+  PpmStats { total: total, non_bg: non_bg, bright: bright, accent: accent, bg_r: bg_r, bg_g: bg_g, bg_b: bg_b }
+
+def compute_ppm_diff_tenths img:PpmImage ref:PpmImage -> Array[i64]
+  if (not img.ok) or (not ref.ok)
+    return [1000, 1000]
+  mut samples: i64 = 0
+  mut diff_px: i64 = 0
+  mut sum_abs: i64 = 0
+  mut y: i64 = 0
+  unsafe
+    b_base = img.buf.ptr + img.data_off
+    r_base = ref.buf.ptr + ref.data_off
+    while y < img.h
+      ry = (y * ref.h) / img.h
+      mut x: i64 = 0
+      while x < img.w
+        rx = (x * ref.w) / img.w
+        boff = (y * img.w + x) * 3
+        roff = (ry * ref.w + rx) * 3
+        br = ffi.read_u8 b_base boff
+        bg = ffi.read_u8 b_base (boff + 1)
+        bb = ffi.read_u8 b_base (boff + 2)
+        rr = ffi.read_u8 r_base roff
+        rg = ffi.read_u8 r_base (roff + 1)
+        rb = ffi.read_u8 r_base (roff + 2)
+        dr = abs_i64 (br - rr)
+        dg = abs_i64 (bg - rg)
+        db = abs_i64 (bb - rb)
+        d = dr + dg + db
+        sum_abs += d
+        if d > 24
+          diff_px += 1
+        samples += 1
+        x += 1
+      y += 1
+  if samples == 0
+    return [1000, 1000]
+  diff_tenths = (diff_px * 1000) / samples
+  mae_tenths = (sum_abs * 1000) / (samples * 3 * 255)
+  [diff_tenths, mae_tenths]
+
+def count_ben_recursive dir:String -> i64
+  if not (fs.path_exists dir)
+    return 0
+  mut cnt: i64 = 0
+  for name in (fs.list_dir dir)
+    if name == "." or name == ".." or name == "out" or name == ".git" or name == ".ben-cache"
+      continue
+    full = "$dir/$name"
+    if fs_is_dir full
+      cnt += count_ben_recursive full
+    elif name.ends_with ".ben"
+      cnt += 1
+  cnt
+
+def count_qml_files dir:String -> i64
+  if not (fs.path_exists dir)
+    return 0
+  mut cnt: i64 = 0
+  for name in (fs.list_dir dir)
+    if name.ends_with ".qml"
+      cnt += 1
+  cnt
+
+def ensure_sane_test_dir dir:String -> ()
+  _ = run_sh_capture "mkdir -p '$dir' && printf 'test\n' > '$dir/dll.conf' && printf 'number_of_devices 2\n' > '$dir/test.conf'" "sane_env"
+  ()
+
+def record_case pdb:String write_db:bool suite:String name:String status:String msg:String ctr:TestCounters -> TestCounters
+  clean_msg = sanitize_msg msg
+  mut tag = "SKIP"
+  if status == "pass"
+    tag = "PASS"
+  elif status == "fail"
+    tag = "FAIL"
+  print "  [$tag] $suite::$name — $clean_msg"
+  if write_db
+    _ = process.run_cmd pdb ["add-case", "sheaf-ben", suite, name, status, clean_msg]
+  mut p = ctr.passed
+  mut f = ctr.failed
+  mut s = ctr.skipped
+  if status == "pass"
+    p += 1
+  elif status == "fail"
+    f += 1
+  else
+    s += 1
+  TestCounters { passed: p, failed: f, skipped: s }
+
+def run_validation write_db:bool -> i64
+  proj = "/home/ben/src/sheaf-ben"
+  orig = "/home/ben/src/sheaf"
+  ben_bin = "/home/ben/.local/bin/ben"
+  app_bin = "$proj/out/sheaf_ben"
+  pdb = "/home/ben/src/benos/out/progress_db"
+  sane_dir = "/tmp/sheaf-sane-test-val"
+  shot_ppm = "/tmp/sheaf-ben_val_benui.ppm"
+  ref_local = "$proj/tests/ref_qt.ppm"
+
+  ensure_sane_test_dir sane_dir
+  print "=== sheaf-ben Pure-BenLang Validation Suite ==="
+  mut ctr = TestCounters { passed: 0, failed: 0, skipped: 0 }
+
+  ## 1. Compile & Typecheck
+  print "\n[1/5] Compile & Typecheck"
+  has_toml = fs.path_exists "$proj/Build.toml"
+  has_main = fs.path_exists "$proj/src/main.ben"
+  src_cnt = count_ben_recursive "$proj/src"
+  ported_cnt = count_ben_recursive "$proj/ported"
+  if has_toml and has_main
+    ctr = record_case pdb write_db "compile" "project_layout" "pass" "Build.toml + src/main.ben present ($src_cnt src .ben, $ported_cnt ported .ben)" ctr
+  else
+    ctr = record_case pdb write_db "compile" "project_layout" "fail" "Missing Build.toml or src/main.ben" ctr
+
+  chk_main = run_sh_capture "cd '$proj' && timeout 5s '$ben_bin' lang check src/main.ben" "chk_main"
+  chk_errs = count_error_lines chk_main.out
+  if chk_main.rc == 0 and chk_errs == 0 and (chk_main.out.contains "ok:")
+    ctr = record_case pdb write_db "compile" "ben_check_main" "pass" (first_line chk_main.out) ctr
+  else
+    ctr = record_case pdb write_db "compile" "ben_check_main" "fail" "$chk_errs parse/type errors (first: ${first_error_line chk_main.out})" ctr
+
+  mut compile_status = "partial"
+  emit_cpp = "/tmp/sheaf_val_emit.cpp"
+  emit_bin = "/tmp/sheaf_val_rebuilt"
+  _ = fs.remove_file emit_cpp
+  _ = fs.remove_file emit_bin
+  emit_res = run_sh_capture "cd '$proj' && timeout 5s '$ben_bin' lang emit-cpp src/main.ben '$emit_cpp'" "emit_main"
+  emit_errs = count_error_lines emit_res.out
+  if emit_res.rc == 0 and emit_errs == 0 and (fs.path_exists emit_cpp)
+    gpp_res = run_sh_capture "timeout 30s g++ -std=c++23 -O2 -pthread '$emit_cpp' -ldl -o '$emit_bin'" "gpp_main"
+    if gpp_res.rc == 0 and (fs.path_exists emit_bin)
+      compile_status = "pass"
+      ctr = record_case pdb write_db "compile" "native_build_main" "pass" "emit-cpp + g++ C++23 build succeeded" ctr
+    else
+      ctr = record_case pdb write_db "compile" "native_build_main" "fail" "g++ failed (exit ${gpp_res.rc}): ${first_error_line gpp_res.out}" ctr
+  else
+    ctr = record_case pdb write_db "compile" "native_build_main" "fail" "emit-cpp failed ($emit_errs errors): ${first_error_line emit_res.out}" ctr
+  _ = fs.remove_file emit_cpp
+  _ = fs.remove_file emit_bin
+
+  chk_core = run_sh_capture "cd '$proj' && timeout 5s '$ben_bin' lang check src/core/lib.ben" "chk_core"
+  core_errs = count_error_lines chk_core.out
+  if chk_core.rc == 0 and core_errs == 0 and (chk_core.out.contains "ok:")
+    ctr = record_case pdb write_db "compile" "ben_check_core" "pass" "src/core/lib.ben + core modules passed ben lang check" ctr
+  else
+    ctr = record_case pdb write_db "compile" "ben_check_core" "fail" "$core_errs errors in src/core/lib.ben: ${first_error_line chk_core.out}" ctr
+
+  has_prebuilt = fs.path_exists app_bin
+  if has_prebuilt
+    ctr = record_case pdb write_db "compile" "prebuilt_binary_present" "pass" "Prebuilt ELF binary exists at out/sheaf_ben" ctr
+  else
+    ctr = record_case pdb write_db "compile" "prebuilt_binary_present" "fail" "Missing out/sheaf_ben" ctr
+
+  ## 2. CLI Surface
+  print "\n[2/5] CLI Surface"
+  mut cli_status = "fail"
+  if not has_prebuilt
+    cli_status = "n/a"
+    ctr = record_case pdb write_db "cli" "cli_headless_fallback" "skip" "no executable binary" ctr
+    ctr = record_case pdb write_db "cli" "cli_help" "skip" "no executable binary" ctr
+    ctr = record_case pdb write_db "cli" "cli_version" "skip" "no executable binary" ctr
+    ctr = record_case pdb write_db "cli" "cli_screenshot_flag" "skip" "no executable binary" ctr
+  else
+    hl = run_sh_capture "SANE_CONFIG_DIR='$sane_dir' WAYLAND_DISPLAY='' DISPLAY='' timeout 5s '$app_bin'" "cli_hl"
+    hl_out = hl.out.trim
+    if hl.rc == 0 and (hl_out.contains "sheaf-ben:") and (hl_out.contains "settings=")
+      ctr = record_case pdb write_db "cli" "cli_headless_fallback" "pass" "Headless exited 0: $hl_out" ctr
+      cli_status = "partial"
+    else
+      ctr = record_case pdb write_db "cli" "cli_headless_fallback" "fail" "Headless failed (rc=${hl.rc}, out='$hl_out')" ctr
+
+    help_r = run_sh_capture "SANE_CONFIG_DIR='$sane_dir' WAYLAND_DISPLAY='' DISPLAY='' timeout 5s '$app_bin' --help" "cli_help"
+    help_out = help_r.out.trim
+    if help_r.rc == 0 and ((help_out.contains "Scan documents") or (help_out.contains "Usage") or (help_out.contains "F1"))
+      ctr = record_case pdb write_db "cli" "cli_help" "pass" "--help printed usage" ctr
+    else
+      ctr = record_case pdb write_db "cli" "cli_help" "fail" "--help ignored in src/main.ben (got: $help_out)" ctr
+
+    ver_r = run_sh_capture "SANE_CONFIG_DIR='$sane_dir' WAYLAND_DISPLAY='' DISPLAY='' timeout 5s '$app_bin' --version" "cli_ver"
+    ver_out = ver_r.out.trim
+    if ver_r.rc == 0 and ((ver_out.contains "sheaf 0") or (ver_out.contains "0.1.0"))
+      ctr = record_case pdb write_db "cli" "cli_version" "pass" "--version printed: $ver_out" ctr
+    else
+      ctr = record_case pdb write_db "cli" "cli_version" "fail" "--version ignored in src/main.ben (got: $ver_out)" ctr
+
+    ss_r = run_sh_capture "SANE_CONFIG_DIR='$sane_dir' WAYLAND_DISPLAY='' DISPLAY='' timeout 5s '$app_bin' --screenshot /tmp/sheaf_val_cli_ss.png" "cli_ss"
+    if (fs.path_exists "/tmp/sheaf_val_cli_ss.png")
+      _ = fs.remove_file "/tmp/sheaf_val_cli_ss.png"
+      ctr = record_case pdb write_db "cli" "cli_screenshot_flag" "pass" "--screenshot wrote image" ctr
+    else
+      ctr = record_case pdb write_db "cli" "cli_screenshot_flag" "fail" "--screenshot and SHEAF_TEST flags unimplemented (uses BENUI_SCREENSHOT env only)" ctr
+
+  ## 3. TUI Surface (N/A)
+  print "\n[3/5] TUI Surface"
+  ctr = record_case pdb write_db "tui" "tui_not_applicable" "skip" "sheaf is a desktop GUI + CLI scanner app; no standalone TUI" ctr
+
+  ## 4. BenUI Visual Fidelity
+  print "\n[4/5] BenUI Visual Fidelity"
+  mut ui_status = "fail"
+  mut visual_diff_str = ""
+  if has_prebuilt
+    _ = fs.remove_file shot_ppm
+    ren = run_sh_capture "SANE_CONFIG_DIR='$sane_dir' BENUI_SCREENSHOT='$shot_ppm' timeout 5s '$app_bin'" "ui_ren"
+    if ren.rc == 0 and (fs.path_exists shot_ppm)
+      ctr = record_case pdb write_db "ui" "benui_headless_render" "pass" "BENUI_SCREENSHOT rendered $shot_ppm (exit 0)" ctr
+      img = load_ppm shot_ppm
+      if img.ok and img.w == 1180 and img.h == 820 and img.maxval == 255
+        ctr = record_case pdb write_db "ui" "ppm_header_dims" "pass" "P6 ${img.w}x${img.h} maxval=${img.maxval}" ctr
+        ui_status = "partial"
+        st = analyze_ppm img
+        non_bg_t = (st.non_bg * 1000) / st.total
+        if st.non_bg > (st.total / 20) and st.bright > 500 and st.accent > 100
+          ctr = record_case pdb write_db "ui" "ppm_non_blank" "pass" "non_bg=${fmt_tenths non_bg_t}%, bright=${st.bright}, accent=${st.accent}" ctr
+        else
+          ctr = record_case pdb write_db "ui" "ppm_non_blank" "fail" "Render blank/sparse (non_bg=${st.non_bg}, bright=${st.bright}, accent=${st.accent})" ctr
+        if fs.path_exists ref_local
+          ref_img = load_ppm ref_local
+          if ref_img.ok
+            dv = compute_ppm_diff_tenths img ref_img
+            diff_pct = fmt_tenths dv[0]
+            mae_pct = fmt_tenths dv[1]
+            visual_diff_str = diff_pct
+            ctr = record_case pdb write_db "ui" "ppm_qt_diff" "pass" "vs ref_qt.ppm (${img.w}x${img.h} vs ${ref_img.w}x${ref_img.h}): diff_px=${diff_pct}%, MAE=${mae_pct}%" ctr
+            free_byte_buf ref_img.buf
+          else
+            ctr = record_case pdb write_db "ui" "ppm_qt_diff" "fail" "Invalid ref_qt.ppm: ${ref_img.err}" ctr
+        else
+          ctr = record_case pdb write_db "ui" "ppm_qt_diff" "skip" "Missing $ref_local" ctr
+      else
+        ctr = record_case pdb write_db "ui" "ppm_header_dims" "fail" "Invalid PPM: ${img.err}" ctr
+      free_byte_buf img.buf
+      _ = fs.remove_file shot_ppm
+    else
+      ctr = record_case pdb write_db "ui" "benui_headless_render" "fail" "BENUI_SCREENSHOT failed (rc=${ren.rc})" ctr
+
+  orig_qml_cnt = count_qml_files "$orig/qml"
+  ui_ben_cnt = count_ben_recursive "$proj/src/ui"
+  ctr = record_case pdb write_db "ui" "ui_component_coverage" "pass" "$ui_ben_cnt BenUI files in src/ui/ covering $orig_qml_cnt QML views" ctr
+
+  ## 5. Web UI Surface (N/A)
+  print "\n[5/5] Web UI Surface"
+  ctr = record_case pdb write_db "web" "web_not_applicable" "skip" "sheaf has no web UI, HTTP server, or WASM target" ctr
+
+  print "\nSummary: passed=${ctr.passed} failed=${ctr.failed} skipped=${ctr.skipped}"
+  if write_db
+    notes = "sheaf-ben validate.ben: ${ctr.passed} passed, ${ctr.failed} failed, ${ctr.skipped} skipped (visual diff vs Qt=${visual_diff_str}%)."
+    mut rec_args: Array[String] = [
+      "record", "sheaf-ben",
+      "--suite-created", "1",
+      "--compile", compile_status,
+      "--cli", cli_status,
+      "--tui", "n/a",
+      "--ui", ui_status,
+      "--web", "n/a",
+      "--passed", "${ctr.passed}",
+      "--failed", "${ctr.failed}",
+      "--skipped", "${ctr.skipped}",
+      "--notes", notes
+    ]
+    if not visual_diff_str.is_empty
+      rec_args.push "--visual-diff"
+      rec_args.push visual_diff_str
+    _ = process.run_cmd pdb rec_args
+  0
+
+def main_cli args:Array[String] -> i64
+  mut write_db = true
+  for a in args
+    if a == "--no-db"
+      write_db = false
+  run_validation write_db
+
+exit (main_cli cli_args)

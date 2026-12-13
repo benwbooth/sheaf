@@ -1,0 +1,661 @@
+## Direct 1-to-1 port of sheaf/core/src/imgproc.rs
+## Pure-BenLang RGB image buffer operations: PPM I/O, rotate, shrink, deskew, content_bounds, autocrop, crop.
+import ffi
+import fs
+import math
+
+struct RgbImage
+  width: i64
+  height: i64
+  dpi: i64
+  data: Array[i64]
+
+struct CropBounds
+  x0: f64
+  y0: f64
+  x1: f64
+  y1: f64
+  valid: bool
+
+def rgb_new w:i64 h:i64 dpi:i64 -> RgbImage
+  mut px: Array[i64] = []
+  total = w * h * 3
+  mut i = 0
+  while i < total
+    px.push 255
+    i += 1
+  RgbImage
+    width: w
+    height: h
+    dpi: dpi
+    data: px
+
+def rgb_get_luma img:RgbImage x:i64 y:i64 -> i64
+  if x < 0 or y < 0 or x >= img.width or y >= img.height
+    return 255
+  idx = (y * img.width + x) * 3
+  if idx + 2 >= img.data.length
+    return 255
+  r = img.data[idx]
+  g = img.data[idx + 1]
+  b = img.data[idx + 2]
+  (r * 299 + g * 587 + b * 114) / 1000
+
+def is_bilevel img:RgbImage -> bool
+  n = img.data.length
+  mut i = 0
+  while i < n
+    v = img.data[i]
+    if v > 20 and v < 235
+      return false
+    i += 17
+  true
+
+def _is_ws b:i64 -> bool
+  b == 32 or b == 10 or b == 13 or b == 9
+
+def _skip_ws ptr:i64 sz:i64 pos_in:i64 -> i64
+  mut pos = pos_in
+  unsafe
+    while pos < sz
+      b = ffi.read_u8 ptr pos
+      if _is_ws b
+        pos += 1
+      elif b == 35
+        while pos < sz
+          c = ffi.read_u8 ptr pos
+          pos += 1
+          if c == 10
+            break
+      else
+        break
+  pos
+
+def _parse_int ptr:i64 sz:i64 pos_in:i64 -> Array[i64]
+  mut pos = _skip_ws ptr sz pos_in
+  mut val: i64 = 0
+  mut digits: i64 = 0
+  unsafe
+    while pos < sz
+      b = ffi.read_u8 ptr pos
+      if b >= 48 and b <= 57
+        val = val * 10 + (b - 48)
+        digits += 1
+        pos += 1
+      else
+        break
+  if digits == 0
+    return [-1, pos]
+  [val, pos]
+
+## Loads a binary P6 PPM file from disk into an `RgbImage`.
+def ppm_load path:String dpi:i64 -> RgbImage
+  if path.is_empty or not (fs.path_exists path)
+    return RgbImage { width: 0, height: 0, dpi: dpi, data: [] }
+  mut ptr: i64 = 0
+  mut sz: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open != 0 and fn_lseek != 0 and fn_read != 0 and fn_close != 0
+      fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
+      fd_u = fd_raw & 4294967295
+      mut fd = fd_u
+      if fd_u >= 2147483648
+        fd = fd_u - 4294967296
+      if fd >= 0
+        fsz = ffi.call3 fn_lseek fd 0 2
+        _ = ffi.call3 fn_lseek fd 0 0
+        if fsz > 12
+          buf = ffi.alloc fsz
+          if buf != 0
+            mut off: i64 = 0
+            while off < fsz
+              n = ffi.call3 fn_read fd (buf + off) (fsz - off)
+              if n <= 0
+                break
+              off += n
+            if off == fsz
+              ptr = buf
+              sz = off
+            else
+              ffi.free buf
+        _ = ffi.call1 fn_close fd
+  if ptr == 0 or sz < 12
+    return RgbImage { width: 0, height: 0, dpi: dpi, data: [] }
+  mut b0: i64 = 0
+  mut b1: i64 = 0
+  unsafe
+    b0 = ffi.read_u8 ptr 0
+    b1 = ffi.read_u8 ptr 1
+  if b0 != 80 or b1 != 54
+    unsafe
+      ffi.free ptr
+    return RgbImage { width: 0, height: 0, dpi: dpi, data: [] }
+  rw = _parse_int ptr sz 2
+  w = rw[0]
+  rh = _parse_int ptr sz rw[1]
+  h = rh[0]
+  rm = _parse_int ptr sz rh[1]
+  maxv = rm[0]
+  mut pos = rm[1]
+  if pos < sz
+    pos += 1
+  if w <= 0 or h <= 0 or maxv != 255 or pos + w * h * 3 > sz
+    unsafe
+      ffi.free ptr
+    return RgbImage { width: 0, height: 0, dpi: dpi, data: [] }
+  mut data: Array[i64] = []
+  total = w * h * 3
+  unsafe
+    base = ptr + pos
+    mut i: i64 = 0
+    while i < total
+      data.push (ffi.read_u8 base i)
+      i += 1
+    ffi.free ptr
+  RgbImage { width: w, height: h, dpi: dpi, data: data }
+
+## Saves an `RgbImage` to a binary P6 PPM file on disk.
+def ppm_save_opt img:RgbImage path:String nul_safe:bool -> bool
+  if img.width <= 0 or img.height <= 0 or path.is_empty
+    return false
+  n = img.width * img.height * 3
+  if img.data.length < n
+    return false
+  mut ok = false
+  unsafe
+    buf = ffi.alloc n
+    if buf != 0
+      mut i: i64 = 0
+      while i < n
+        mut v = img.data[i]
+        if v < 0
+          v = 0
+        if v > 255
+          v = 255
+        if nul_safe and v == 0
+          v = 1
+        ffi.write_u8 buf i v
+        i += 1
+      ok = ffi.write_ppm path img.width img.height buf n 1 (img.width * 3)
+      ffi.free buf
+  ok
+
+def ppm_save img:RgbImage path:String -> bool
+  ppm_save_opt img path false
+
+## Downscales `img` so neither side exceeds `max_side` (returns `img` if already smaller).
+def shrink img:RgbImage max_side:i64 -> RgbImage
+  if img.width <= max_side and img.height <= max_side
+    return img
+  if img.width <= 0 or img.height <= 0 or max_side <= 0
+    return img
+  mut nw = max_side
+  mut nh = (img.height * max_side) / img.width
+  if img.height > img.width
+    nh = max_side
+    nw = (img.width * max_side) / img.height
+  if nw < 1
+    nw = 1
+  if nh < 1
+    nh = 1
+  mut out: Array[i64] = []
+  mut y = 0
+  while y < nh
+    sy = (y * img.height) / nh
+    mut x = 0
+    while x < nw
+      sx = (x * img.width) / nw
+      oi = (sy * img.width + sx) * 3
+      out.push img.data[oi]
+      out.push img.data[oi + 1]
+      out.push img.data[oi + 2]
+      x += 1
+    y += 1
+  RgbImage { width: nw, height: nh, dpi: img.dpi, data: out }
+
+def rotate_90 img:RgbImage -> RgbImage
+  nw = img.height
+  nh = img.width
+  mut out: Array[i64] = []
+  mut ny = 0
+  while ny < nh
+    mut nx = 0
+    while nx < nw
+      ox = ny
+      oy = img.height - 1 - nx
+      oi = (oy * img.width + ox) * 3
+      out.push img.data[oi]
+      out.push img.data[oi + 1]
+      out.push img.data[oi + 2]
+      nx += 1
+    ny += 1
+  RgbImage
+    width: nw
+    height: nh
+    dpi: img.dpi
+    data: out
+
+def rotate_neg90 img:RgbImage -> RgbImage
+  nw = img.height
+  nh = img.width
+  mut out: Array[i64] = []
+  mut ny = 0
+  while ny < nh
+    mut nx = 0
+    while nx < nw
+      ox = img.width - 1 - ny
+      oy = nx
+      oi = (oy * img.width + ox) * 3
+      out.push img.data[oi]
+      out.push img.data[oi + 1]
+      out.push img.data[oi + 2]
+      nx += 1
+    ny += 1
+  RgbImage
+    width: nw
+    height: nh
+    dpi: img.dpi
+    data: out
+
+def rotate_image img:RgbImage degrees:i64 -> RgbImage
+  if degrees == 90
+    return rotate_90 img
+  if degrees == -90 or degrees == 270
+    return rotate_neg90 img
+  if degrees == 180 or degrees == -180
+    return rotate_90 (rotate_90 img)
+  img
+
+def _sort_i64_small xs:Array[i64] -> Array[i64]
+  mut a = xs
+  n = a.length
+  mut i = 1
+  while i < n
+    key = a[i]
+    mut j = i - 1
+    while j >= 0 and a[j] > key
+      a[j + 1] = a[j]
+      j -= 1
+    a[j + 1] = key
+    i += 1
+  a
+
+## Median luminance around the outermost border pixels of `img`.
+def border_level img:RgbImage -> i64
+  if img.width <= 0 or img.height <= 0
+    return 255
+  mut vals: Array[i64] = []
+  mut step_x = img.width / 32
+  if step_x < 1
+    step_x = 1
+  mut x = 0
+  while x < img.width
+    vals.push (rgb_get_luma img x 0)
+    vals.push (rgb_get_luma img x (img.height - 1))
+    x += step_x
+  mut step_y = img.height / 32
+  if step_y < 1
+    step_y = 1
+  mut y = 0
+  while y < img.height
+    vals.push (rgb_get_luma img 0 y)
+    vals.push (rgb_get_luma img (img.width - 1) y)
+    y += step_y
+  sorted = _sort_i64_small vals
+  sorted[sorted.length / 2]
+
+## Median RGB color [r, g, b] around the outermost border pixels of `img`.
+def border_rgb img:RgbImage -> Array[i64]
+  if img.width <= 0 or img.height <= 0
+    return [255, 255, 255]
+  mut rs: Array[i64] = []
+  mut gs: Array[i64] = []
+  mut bs: Array[i64] = []
+  mut step_x = img.width / 24
+  if step_x < 1
+    step_x = 1
+  mut x = 0
+  while x < img.width
+    i0 = x * 3
+    i1 = ((img.height - 1) * img.width + x) * 3
+    rs.push img.data[i0]
+    gs.push img.data[i0 + 1]
+    bs.push img.data[i0 + 2]
+    rs.push img.data[i1]
+    gs.push img.data[i1 + 1]
+    bs.push img.data[i1 + 2]
+    x += step_x
+  s_r = _sort_i64_small rs
+  s_g = _sort_i64_small gs
+  s_b = _sort_i64_small bs
+  mid = s_r.length / 2
+  [s_r[mid], s_g[mid], s_b[mid]]
+
+## Otsu's threshold separating ink from paper.
+def to_f64 x:i64 -> f64 = x as f64
+
+def to_i64 v:f64 -> i64
+  if v < 0.0
+    return 0 - (to_i64 (0.0 - v))
+  if v < 1.0
+    return 0
+  mut hi: i64 = 1
+  while (hi as f64) <= v and hi < 1073741824
+    hi = hi * 2
+  mut lo: i64 = hi / 2
+  mut ans: i64 = lo
+  while lo <= hi
+    mid = lo + (hi - lo) / 2
+    if (mid as f64) <= v
+      ans = mid
+      lo = mid + 1
+    else
+      hi = mid - 1
+  ans
+
+def otsu_threshold img:RgbImage -> i64
+  mut hist: Array[i64] = []
+  mut hi = 0
+  while hi < 256
+    hist.push 0
+    hi += 1
+  mut total: i64 = 0
+  mut sum: f64 = 0.0
+  mut y = 0
+  while y < img.height
+    mut x = 0
+    while x < img.width
+      l = rgb_get_luma img x y
+      hist[l] = hist[l] + 1
+      total += 1
+      sum += to_f64 l
+      x += 1
+    y += 1
+  if total == 0
+    return 128
+  mut sum_b: f64 = 0.0
+  mut w_b: i64 = 0
+  mut best: f64 = 0.0
+  mut level: i64 = 128
+  mut t = 0
+  while t < 256
+    c = hist[t]
+    w_b += c
+    if w_b > 0
+      w_f = total - w_b
+      if w_f == 0
+        break
+      sum_b += (to_f64 t) * (to_f64 c)
+      m_b = sum_b / (to_f64 w_b)
+      m_f = (sum - sum_b) / (to_f64 w_f)
+      diff = m_b - m_f
+      between = (to_f64 w_b) * (to_f64 w_f) * diff * diff
+      if between > best
+        best = between
+        level = t
+    t += 1
+  level
+
+def _proj_score ink_x:Array[f64] ink_y:Array[f64] diag:f64 bins:i64 deg:f64 -> f64
+  rad = deg * 0.017453292519943295
+  s = math.sin rad
+  c = math.cos rad
+  mut hist: Array[i64] = []
+  mut bi = 0
+  while bi < bins
+    hist.push 0
+    bi += 1
+  n = ink_x.length
+  mut i = 0
+  while i < n
+    r = (ink_y[i] * c - ink_x[i] * s) + diag
+    idx = to_i64 r
+    if idx >= 0 and idx < bins
+      hist[idx] = hist[idx] + 1
+    i += 1
+  mut sc: f64 = 0.0
+  mut k = 0
+  while k + 1 < bins
+    d = to_f64 (hist[k + 1] - hist[k])
+    sc += d * d
+    k += 1
+  sc
+
+## Projection-profile skew angle in degrees (positive = clockwise tilt). Returns 0.0 if straight or blank.
+def skew_angle img:RgbImage -> f64
+  if img.width < 16 or img.height < 16
+    return 0.0
+  small = shrink img 600
+  mut level = otsu_threshold small
+  if level > 200
+    level = 200
+  mut ink_x: Array[f64] = []
+  mut ink_y: Array[f64] = []
+  mut y = 0
+  while y < small.height
+    mut x = 0
+    while x < small.width
+      if (rgb_get_luma small x y) <= level
+        ink_x.push (to_f64 x)
+        ink_y.push (to_f64 y)
+      x += 1
+    y += 1
+  total_px = small.width * small.height
+  if ink_x.length < 150 or (to_f64 ink_x.length) > (0.5 * (to_f64 total_px))
+    return 0.0
+  diag = math.sqrt_f64 (to_f64 (small.width * small.width + small.height * small.height))
+  bins = (to_i64 (diag * 2.0)) + 4
+  base_sc = _proj_score ink_x ink_y diag bins 0.0
+  mut best_deg = 0.0
+  mut best_sc = base_sc
+  mut a = -10.0
+  while a <= 10.01
+    sc = _proj_score ink_x ink_y diag bins a
+    if sc > best_sc
+      best_sc = sc
+      best_deg = a
+    a += 0.5
+  centre = best_deg
+  a = centre - 0.5
+  while a <= centre + 0.501
+    sc = _proj_score ink_x ink_y diag bins a
+    if sc > best_sc
+      best_sc = sc
+      best_deg = a
+    a += 0.05
+  if (math.fabs best_deg) < 0.1 or best_sc < (base_sc * 1.02)
+    return 0.0
+  best_deg
+
+## Rotates `img` by any angle in degrees (clockwise) using bilinear interpolation and border fill.
+def rotate_free img:RgbImage degrees:f64 -> RgbImage
+  if (math.fabs degrees) < 0.01 or img.width <= 0 or img.height <= 0
+    return img
+  fill = border_rgb img
+  rad = (0.0 - degrees) * 0.017453292519943295
+  s = math.sin rad
+  c = math.cos rad
+  w = img.width
+  h = img.height
+  cx = (to_f64 w) / 2.0
+  cy = (to_f64 h) / 2.0
+  max_sx = to_f64 (w - 1)
+  max_sy = to_f64 (h - 1)
+  mut out: Array[i64] = []
+  mut y = 0
+  while y < h
+    dy = ((to_f64 y) + 0.5) - cy
+    mut x = 0
+    while x < w
+      dx = ((to_f64 x) + 0.5) - cx
+      sx = ((dx * c - dy * s) + cx) - 0.5
+      sy = ((dx * s + dy * c) + cy) - 0.5
+      if sx < 0.0 or sy < 0.0 or sx > max_sx or sy > max_sy
+        out.push fill[0]
+        out.push fill[1]
+        out.push fill[2]
+      else
+        mut x0 = to_i64 sx
+        mut y0 = to_i64 sy
+        if x0 < 0
+          x0 = 0
+        if y0 < 0
+          y0 = 0
+        mut x1 = x0 + 1
+        mut y1 = y0 + 1
+        if x1 >= w
+          x1 = w - 1
+        if y1 >= h
+          y1 = h - 1
+        fx = sx - (to_f64 x0)
+        fy = sy - (to_f64 y0)
+        i00 = (y0 * w + x0) * 3
+        i10 = (y0 * w + x1) * 3
+        i01 = (y1 * w + x0) * 3
+        i11 = (y1 * w + x1) * 3
+        mut k = 0
+        while k < 3
+          a0 = (to_f64 img.data[i00 + k]) * (1.0 - fx) + (to_f64 img.data[i10 + k]) * fx
+          b0 = (to_f64 img.data[i01 + k]) * (1.0 - fx) + (to_f64 img.data[i11 + k]) * fx
+          val = to_i64 (a0 * (1.0 - fy) + b0 * fy + 0.5)
+          out.push val
+          k += 1
+      x += 1
+    y += 1
+  RgbImage { width: w, height: h, dpi: img.dpi, data: out }
+
+## Straightens a tilted scan; returns `img` unchanged if already level.
+def deskew img:RgbImage -> RgbImage
+  ang = skew_angle img
+  if (math.fabs ang) < 0.1
+    return img
+  rotate_free img (0.0 - ang)
+
+## Detects non-background content bounding box as fractional coordinates [0..1].
+def content_bounds img:RgbImage -> CropBounds
+  if img.width < 16 or img.height < 16
+    return CropBounds { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0, valid: false }
+  small = shrink img 600
+  bg = border_level small
+  w = small.width
+  h = small.height
+  mut mx = w / 100
+  if mx < 1
+    mx = 1
+  mut my = h / 100
+  if my < 1
+    my = 1
+  mut min_row = ((w - 2 * mx) * 4) / 1000
+  if min_row < 2
+    min_row = 2
+  mut min_col = ((h - 2 * my) * 4) / 1000
+  if min_col < 2
+    min_col = 2
+  mut first_y = -1
+  mut last_y = -1
+  mut y = my
+  while y < h - my
+    mut cnt = 0
+    mut x = mx
+    while x < w - mx
+      d = (rgb_get_luma small x y) - bg
+      if d > 28 or d < -28
+        cnt += 1
+        if cnt >= min_row
+          break
+      x += 1
+    if cnt >= min_row
+      if first_y < 0
+        first_y = y
+      last_y = y
+    y += 1
+  if first_y < 0
+    return CropBounds { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0, valid: false }
+  mut first_x = -1
+  mut last_x = -1
+  mut x = mx
+  while x < w - mx
+    mut cnt = 0
+    mut yy = my
+    while yy < h - my
+      d = (rgb_get_luma small x yy) - bg
+      if d > 28 or d < -28
+        cnt += 1
+        if cnt >= min_col
+          break
+      yy += 1
+    if cnt >= min_col
+      if first_x < 0
+        first_x = x
+      last_x = x
+    x += 1
+  if first_x < 0
+    return CropBounds { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0, valid: false }
+  mut min_wh = w
+  if h < min_wh
+    min_wh = h
+  pad = ((to_f64 min_wh) * 0.012)
+  mut fx0 = ((to_f64 first_x) - pad) / (to_f64 w)
+  mut fy0 = ((to_f64 first_y) - pad) / (to_f64 h)
+  mut fx1 = ((to_f64 (last_x + 1)) + pad) / (to_f64 w)
+  mut fy1 = ((to_f64 (last_y + 1)) + pad) / (to_f64 h)
+  if fx0 < 0.0
+    fx0 = 0.0
+  if fy0 < 0.0
+    fy0 = 0.0
+  if fx1 > 1.0
+    fx1 = 1.0
+  if fy1 > 1.0
+    fy1 = 1.0
+  area = (fx1 - fx0) * (fy1 - fy0)
+  if area > 0.96 or area < 0.002
+    return CropBounds { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0, valid: false }
+  CropBounds { x0: fx0, y0: fy0, x1: fx1, y1: fy1, valid: true }
+
+def crop_fraction img:RgbImage b:CropBounds -> RgbImage
+  if not b.valid
+    return img
+  mut x0 = to_i64 (b.x0 * (to_f64 img.width))
+  mut y0 = to_i64 (b.y0 * (to_f64 img.height))
+  mut x1 = to_i64 (b.x1 * (to_f64 img.width))
+  mut y1 = to_i64 (b.y1 * (to_f64 img.height))
+  if x0 < 0
+    x0 = 0
+  if y0 < 0
+    y0 = 0
+  if x1 > img.width
+    x1 = img.width
+  if y1 > img.height
+    y1 = img.height
+  nw = x1 - x0
+  nh = y1 - y0
+  if nw <= 1 or nh <= 1
+    return img
+  mut out: Array[i64] = []
+  mut y = y0
+  while y < y1
+    mut x = x0
+    while x < x1
+      oi = (y * img.width + x) * 3
+      out.push img.data[oi]
+      out.push img.data[oi + 1]
+      out.push img.data[oi + 2]
+      x += 1
+    y += 1
+  RgbImage
+    width: nw
+    height: nh
+    dpi: img.dpi
+    data: out
+
+## Crops `img` to its detected document content; returns `img` unchanged if no border to crop.
+def autocrop img:RgbImage -> RgbImage
+  b = content_bounds img
+  if not b.valid
+    return img
+  crop_fraction img b

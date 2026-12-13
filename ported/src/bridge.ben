@@ -1,0 +1,197 @@
+## Auto-ported from bridge.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The Rust <-> C++/QML boundary: the `Sheaf` controller QML talks to.
+## 
+## Nothing here waits on the scanner, the disk or another program: scanner
+## work goes to the scanner thread (scanner.rs) and everything else to a
+## short-lived thread, answering through properties and signals
+## (`asyncReply(key, json)`; qml/Async.qml matches the key to its
+## callback).
+# @attr [cxx_qt ::bridge ]
+# --- mod ffi (rs:bridge.rs:10) ---
+# macro include!(...)
+# type QString = String
+# macro include!(...)
+# rs:bridge.rs:18
+def sheaf_create_app -> i64
+  0
+
+# rs:bridge.rs:19
+def sheaf_run url:String import_path:String -> i64
+  0
+
+# rs:bridge.rs:20
+def sheaf_set_icon_theme dark:bool -> i64
+  0
+
+# rs:bridge.rs:21
+def sheaf_grab_windows path:String -> i64
+  0
+
+# @attr [qobject ]
+## [x0, y0, x1, y1]) as JSON, "" when not found.
+# type Sheaf = SheafRust
+# --- impl Sheaf (rs:bridge.rs:56) ---
+## The answer to a background call (key, JSON).
+# @attr [qsignal ]
+# rs:bridge.rs:62
+def async_reply self:Any key:String json:String -> i64
+  0
+
+## A new page came in (pages::PageInfo JSON).
+# @attr [qsignal ]
+# rs:bridge.rs:65
+def page_scanned self:Any json:String -> i64
+  0
+
+## A scan ended: {ok, pages, message, cancelled}.
+# @attr [qsignal ]
+# rs:bridge.rs:68
+def scan_finished self:Any json:String -> i64
+  0
+
+## Something to tell the user in plain words. level: info, error.
+# @attr [qsignal ]
+# rs:bridge.rs:71
+def notify self:Any level:String message:String -> i64
+  0
+
+## Saving: pages done of total.
+# @attr [qsignal ]
+# rs:bridge.rs:74
+def save_progress self:Any done:i64 total:i64 -> i64
+  0
+
+## Start the scanner thread and look for scanners.
+# @attr [qinvokable ]
+# rs:bridge.rs:78
+def start self:Any -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:80
+def refresh_devices self:Any -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:82
+def open_device self:Any name:String -> i64
+  0
+
+## Change a scanner option (value as JSON).
+# @attr [qinvokable ]
+# rs:bridge.rs:85
+def set_option self:Any name:String value_json:String -> i64
+  0
+
+## A quick low-resolution scan of the whole glass.
+# @attr [qinvokable ]
+# rs:bridge.rs:88
+def preview self:Any -> i64
+  0
+
+## Scan pages: {area: [x0,y0,x1,y1] | null, straighten, crop}.
+# @attr [qinvokable ]
+# rs:bridge.rs:91
+def scan self:Any json:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:93
+def cancel self:Any -> i64
+  0
+
+## Change a page (op: rotate:90, straighten, autocrop,
+## crop:x0,y0,x1,y1). Answers the new PageInfo or {unchanged}.
+# @attr [qinvokable ]
+# rs:bridge.rs:98
+def edit_page self:Any key:String page_json:String op:String -> i64
+  0
+
+## Save pages: {pages: [PageInfo], folder, name, format, quality,
+## ocr, language}. Answers {files: [...]} or {error}.
+# @attr [qinvokable ]
+# rs:bridge.rs:102
+def save self:Any key:String json:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:104
+def cancel_save self:Any -> i64
+  0
+
+## Show a file selected in grove (or the desktop's file manager).
+# @attr [qinvokable ]
+# rs:bridge.rs:107
+def show_in_file_manager self:Any path:String -> i64
+  0
+
+## Open a file in its default app.
+# @attr [qinvokable ]
+# rs:bridge.rs:110
+def open_file self:Any path:String -> i64
+  0
+
+## The desktop's folder chooser. Answers {folder} or {error}.
+# @attr [qinvokable ]
+# rs:bridge.rs:113
+def choose_folder self:Any key:String current:String -> i64
+  0
+
+## The text-recognition languages installed: ["eng", ...].
+# @attr [qinvokable ]
+# rs:bridge.rs:116
+def ocr_languages self:Any -> String
+  0
+
+## Folders to offer for saving: [{name, path}].
+# @attr [qinvokable ]
+# rs:bridge.rs:119
+def user_folders self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:121
+def save_settings self:Any json:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:123
+def set_icon_theme self:Any dark:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:125
+def env self:Any name:String -> String
+  0
+
+## Test hook: save the windows to `path`.
+# @attr [qinvokable ]
+# rs:bridge.rs:128
+def grab_windows self:Any path:String -> i64
+  0
+
+## Remove this session's page files (at quit).
+# @attr [qinvokable ]
+# rs:bridge.rs:131
+def clear_session self:Any -> i64
+  0
+
+## Keep the page list (JSON) for the next start.
+# @attr [qinvokable ]
+# rs:bridge.rs:134
+def keep_pages self:Any json:String -> i64
+  0
+
+## The page list kept by the last session ("{}" if none), as an async reply.
+# @attr [qinvokable ]
+# rs:bridge.rs:137
+def recovered_pages self:Any key:String -> i64
+  0
+
+# use crate::controller::SheafRust

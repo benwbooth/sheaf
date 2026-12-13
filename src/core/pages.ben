@@ -1,0 +1,463 @@
+## Direct 1-to-1 port of sheaf/core/src/pages.rs
+## Session page store (~/.cache/sheaf/session-ben/pages.json) with revisioned edits, undo, & recovery.
+import fs
+import json
+import string
+import settings
+import imgproc
+
+struct PageInfo
+  id: i64
+  rev: i64
+  path: String
+  thumb: String
+  width: i64
+  height: i64
+  dpi: i64
+  selected: bool
+
+struct UndoOp
+  kind: String
+  page_id: i64
+  from_idx: i64
+  saved_pages: Array[PageInfo]
+  pids: Array[i64]
+
+struct PageStore
+  dir: String
+  next_id: i64
+  pages: Array[PageInfo]
+  undo_stack: Array[UndoOp]
+  current: i64
+  dirty: bool
+
+def page_store_new -> PageStore
+  empty_p: Array[PageInfo] = []
+  empty_u: Array[UndoOp] = []
+  dir = "${settings.cache_home}/sheaf/session-ben"
+  _ = fs.mkdir_p dir
+  PageStore
+    dir: dir
+    next_id: 1
+    pages: empty_p
+    undo_stack: empty_u
+    current: -1
+    dirty: false
+
+def page_info_to_json p:PageInfo -> String
+  mut f: Array[String] = []
+  f.push (json.kv_int "id" p.id)
+  f.push (json.kv_int "rev" p.rev)
+  f.push (json.kv "path" p.path)
+  f.push (json.kv "thumb" p.thumb)
+  f.push (json.kv_int "width" p.width)
+  f.push (json.kv_int "height" p.height)
+  f.push (json.kv_int "dpi" p.dpi)
+  json.obj f
+
+def page_store_keep store:PageStore -> ()
+  mut items: Array[String] = []
+  for p in store.pages
+    items.push (page_info_to_json p)
+  mut f: Array[String] = []
+  f.push "\"pages\":${json.arr items}"
+  f.push (json.kv_int "current" store.current)
+  f.push (json.kv_bool "dirty" store.dirty)
+  _ = fs.mkdir_p store.dir
+  _ = fs.write_text "${store.dir}/pages.json" (json.obj f)
+
+def page_store_clear_disk store:PageStore -> ()
+  p = "${store.dir}/pages.json"
+  if fs.path_exists p
+    _ = fs.remove_file p
+  ()
+
+def _split_top_objects raw:String -> Array[String]
+  mut out: Array[String] = []
+  n = raw.length
+  mut i: i64 = 0
+  mut in_str = false
+  mut esc = false
+  mut depth: i64 = 0
+  mut start: i64 = -1
+  while i < n
+    b = str_byte_at raw i
+    if esc
+      esc = false
+      i += 1
+      continue
+    if b == 92 and in_str
+      esc = true
+      i += 1
+      continue
+    if b == 34
+      in_str = not in_str
+      i += 1
+      continue
+    if not in_str
+      if b == 123
+        if depth == 0
+          start = i
+        depth += 1
+      elif b == 125
+        depth -= 1
+        if depth == 0 and start >= 0
+          out.push raw[start:(i + 1)]
+          start = -1
+    i += 1
+  out
+
+## Recovers unsaved pages from `${store.dir}/pages.json` if present on disk. Returns count recovered.
+def page_store_recover inout store:PageStore -> i64
+  jpath = "${store.dir}/pages.json"
+  if not (fs.path_exists jpath)
+    return 0
+  raw = (fs.read_text jpath) ?? ""
+  if raw.trim.is_empty
+    return 0
+  j = json.parse raw
+  arr_s = (j.get "pages").as_str ?? ""
+  mut recovered: Array[PageInfo] = []
+  mut highest_id: i64 = 0
+  mut highest_rev: i64 = 0
+  if arr_s.contains "{"
+    objs = _split_top_objects arr_s
+    for obj_s in objs
+      pj = json.parse obj_s
+      pid = (pj.get "id").as_i64 ?? 0
+      rev = (pj.get "rev").as_i64 ?? 1
+      ppath = (pj.get "path").as_str ?? ""
+      tpath = (pj.get "thumb").as_str ?? ""
+      pw = (pj.get "width").as_i64 ?? 0
+      ph = (pj.get "height").as_i64 ?? 0
+      pdpi = (pj.get "dpi").as_i64 ?? 300
+      if pid > 0 and not ppath.is_empty and (fs.path_exists ppath)
+        mut use_t = tpath
+        if use_t.is_empty or not (fs.path_exists use_t)
+          use_t = ppath
+        recovered.push (PageInfo { id: pid, rev: rev, path: ppath, thumb: use_t, width: pw, height: ph, dpi: pdpi, selected: false })
+        if pid > highest_id
+          highest_id = pid
+        if rev > highest_rev
+          highest_rev = rev
+  if recovered.is_empty
+    return 0
+  store.pages = recovered
+  mut cur = (j.get "current").as_i64 ?? 0
+  if cur < 0
+    cur = 0
+  if cur >= recovered.length
+    cur = recovered.length - 1
+  store.current = cur
+  store.dirty = (j.get "dirty").as_bool ?? true
+  mut nxt = highest_id + 1
+  if highest_rev + 1 > nxt
+    nxt = highest_rev + 1
+  if nxt > store.next_id
+    store.next_id = nxt
+  recovered.length
+
+def _write_thumb src_path:String dst_thumb:String dpi:i64 -> String
+  img = imgproc.ppm_load src_path dpi
+  if img.width <= 0 or img.height <= 0
+    return src_path
+  dst_disp = string.replace dst_thumb "-thumb.ppm" "-disp.ppm"
+  disp_img = imgproc.shrink img 1600
+  _ = imgproc.ppm_save_opt disp_img dst_disp true
+  sm = imgproc.shrink img 220
+  if imgproc.ppm_save_opt sm dst_thumb true
+    return dst_thumb
+  src_path
+
+def page_display_path p:PageInfo -> String
+  if not p.thumb.is_empty
+    dp = string.replace p.thumb "-thumb.ppm" "-disp.ppm"
+    if dp != p.thumb and (fs.path_exists dp)
+      return dp
+    return p.thumb
+  p.path
+
+def page_store_add inout store:PageStore path:String w:i64 h:i64 dpi:i64 -> i64
+  id = store.next_id
+  store.next_id += 1
+  thumb_cand = "${store.dir}/page-${id}-r1-thumb.ppm"
+  thumb = _write_thumb path thumb_cand dpi
+  p = PageInfo { id: id, rev: 1, path: path, thumb: thumb, width: w, height: h, dpi: dpi, selected: false }
+  store.pages.push p
+  store.current = store.pages.length - 1
+  store.dirty = true
+  empty_sp: Array[PageInfo] = []
+  op = UndoOp { kind: "add", page_id: id, from_idx: store.current, saved_pages: empty_sp, pids: [id] }
+  store.undo_stack.push op
+  page_store_keep store
+  id
+
+def page_store_add_batch inout store:PageStore paths:Array[String] ws:Array[i64] hs:Array[i64] dpi:i64 -> i64
+  if paths.is_empty
+    return 0
+  mut added_pids: Array[i64] = []
+  mut i: i64 = 0
+  while i < paths.length
+    id = store.next_id
+    store.next_id += 1
+    p_path = paths[i]
+    w = ws[i]
+    h = hs[i]
+    thumb_cand = "${store.dir}/page-${id}-r1-thumb.ppm"
+    thumb = _write_thumb p_path thumb_cand dpi
+    p = PageInfo { id: id, rev: 1, path: p_path, thumb: thumb, width: w, height: h, dpi: dpi, selected: false }
+    store.pages.push p
+    added_pids.push id
+    i += 1
+  store.current = store.pages.length - 1
+  store.dirty = true
+  empty_sp: Array[PageInfo] = []
+  op = UndoOp { kind: "add", page_id: added_pids[0], from_idx: store.current, saved_pages: empty_sp, pids: added_pids }
+  store.undo_stack.push op
+  page_store_keep store
+  added_pids.length
+
+def _parse_f64_part s:String -> f64
+  import_s = s.trim
+  if import_s.is_empty
+    return 0.0
+  parts = import_s.split "."
+  whole = parts[0].to_i64 ?? 0
+  if parts.length == 1
+    return (whole as f64)
+  mut fs_str = parts[1]
+  if fs_str.length > 4
+    fs_str = fs_str[0:4]
+  mut den = 1.0
+  mut k = 0
+  while k < fs_str.length
+    den = den * 10.0
+    k += 1
+  frac = fs_str.to_i64 ?? 0
+  (whole as f64) + ((frac as f64) / den)
+
+## Edits page at `idx` ("rotate:90", "rotate:-90", "straighten", "autocrop", "crop:x0,y0,x1,y1"),
+## writing a new revision PPM and pushing an Undo entry. Returns status message or "" if unchanged.
+def page_store_edit inout store:PageStore idx:i64 op:String -> String
+  if idx < 0 or idx >= store.pages.length
+    return ""
+  old_p = store.pages[idx]
+  img = imgproc.ppm_load old_p.path old_p.dpi
+  if img.width <= 0 or img.height <= 0
+    return "Couldn't read the page"
+  mut out = img
+  mut changed = false
+  if op == "rotate:90"
+    out = imgproc.rotate_image img 90
+    changed = true
+  elif op == "rotate:-90" or op == "rotate:270"
+    out = imgproc.rotate_image img -90
+    changed = true
+  elif op == "rotate:180"
+    out = imgproc.rotate_image img 180
+    changed = true
+  elif op == "straighten"
+    ang = imgproc.skew_angle img
+    if ang >= 0.1 or ang <= -0.1
+      out = imgproc.rotate_free img (0.0 - ang)
+      changed = true
+    else
+      return "The page already looks straight."
+  elif op == "autocrop"
+    b = imgproc.content_bounds img
+    if b.valid
+      out = imgproc.crop_fraction img b
+      if out.width != img.width or out.height != img.height
+        changed = true
+    if not changed
+      return "There's no empty border to crop."
+  elif op.starts_with "crop:"
+    coords = op[5:].split ","
+    if coords.length == 4
+      cb = CropBounds { x0: _parse_f64_part coords[0], y0: _parse_f64_part coords[1], x1: _parse_f64_part coords[2], y1: _parse_f64_part coords[3], valid: true }
+      out = imgproc.crop_fraction img cb
+      if out.width != img.width or out.height != img.height
+        changed = true
+  if not changed
+    return ""
+  new_rev = store.next_id
+  store.next_id += 1
+  new_path = "${store.dir}/page-${old_p.id}-r${new_rev}.ppm"
+  if not (imgproc.ppm_save out new_path)
+    return "Couldn't write edited page"
+  new_thumb_cand = "${store.dir}/page-${old_p.id}-r${new_rev}-thumb.ppm"
+  new_thumb = _write_thumb new_path new_thumb_cand old_p.dpi
+  np = PageInfo { id: old_p.id, rev: new_rev, path: new_path, thumb: new_thumb, width: out.width, height: out.height, dpi: old_p.dpi, selected: old_p.selected }
+  store.pages[idx] = np
+  store.dirty = true
+  empty_pids: Array[i64] = []
+  store.undo_stack.push (UndoOp { kind: "edit", page_id: old_p.id, from_idx: idx, saved_pages: [old_p], pids: empty_pids })
+  page_store_keep store
+  "Updated page ${idx + 1}"
+
+def page_store_delete_targets inout store:PageStore -> i64
+  if store.pages.is_empty
+    return 0
+  mut del_indices: Array[i64] = []
+  mut i = 0
+  while i < store.pages.length
+    if store.pages[i].selected
+      del_indices.push i
+    i += 1
+  if del_indices.is_empty and store.current >= 0 and store.current < store.pages.length
+    del_indices.push store.current
+  if del_indices.is_empty
+    return 0
+  mut saved: Array[PageInfo] = []
+  mut pids: Array[i64] = []
+  mut next: Array[PageInfo] = []
+  i = 0
+  while i < store.pages.length
+    mut is_del = false
+    for di in del_indices
+      if di == i
+        is_del = true
+        break
+    if is_del
+      saved.push store.pages[i]
+      pids.push i
+    else
+      next.push store.pages[i]
+    i += 1
+  store.pages = next
+  if store.current >= store.pages.length
+    store.current = store.pages.length - 1
+  if store.pages.is_empty
+    store.dirty = false
+  else
+    store.dirty = true
+  store.undo_stack.push (UndoOp { kind: "delete", page_id: saved[0].id, from_idx: pids[0], saved_pages: saved, pids: pids })
+  page_store_keep store
+  saved.length
+
+def page_store_move inout store:PageStore delta:i64 -> bool
+  i = store.current
+  j = i + delta
+  if i < 0 or j < 0 or j >= store.pages.length
+    return false
+  p = store.pages[i]
+  store.pages[i] = store.pages[j]
+  store.pages[j] = p
+  store.current = j
+  store.dirty = true
+  empty_sp: Array[PageInfo] = []
+  empty_pids: Array[i64] = []
+  store.undo_stack.push (UndoOp { kind: "move", page_id: p.id, from_idx: i, saved_pages: empty_sp, pids: empty_pids })
+  page_store_keep store
+  true
+
+def page_store_clear inout store:PageStore -> ()
+  if not store.pages.is_empty
+    mut empty_pids: Array[i64] = []
+    store.undo_stack.push (UndoOp { kind: "clear", page_id: 0, from_idx: store.current, saved_pages: store.pages, pids: empty_pids })
+  empty_p: Array[PageInfo] = []
+  store.pages = empty_p
+  store.current = -1
+  store.dirty = false
+  page_store_keep store
+
+def page_store_undo inout store:PageStore -> String
+  if store.undo_stack.is_empty
+    return ""
+  top_idx = store.undo_stack.length - 1
+  op = store.undo_stack[top_idx]
+  mut next_u: Array[UndoOp] = []
+  mut ui = 0
+  while ui < top_idx
+    next_u.push store.undo_stack[ui]
+    ui += 1
+  store.undo_stack = next_u
+
+  mut msg = "Undone"
+  if op.kind == "add"
+    mut next_p: Array[PageInfo] = []
+    for p in store.pages
+      mut rm = false
+      for pid in op.pids
+        if p.id == pid
+          rm = true
+          break
+      if not rm
+        next_p.push p
+    store.pages = next_p
+    msg = "Undid scan"
+  elif op.kind == "edit"
+    if not op.saved_pages.is_empty
+      old_p = op.saved_pages[0]
+      mut i = 0
+      while i < store.pages.length
+        if store.pages[i].id == old_p.id
+          mut restored = old_p
+          restored.selected = store.pages[i].selected
+          store.pages[i] = restored
+          break
+        i += 1
+    msg = "Undid page change"
+  elif op.kind == "delete"
+    mut restored_list = store.pages
+    mut k = 0
+    while k < op.saved_pages.length
+      sp = op.saved_pages[k]
+      mut ins_at = op.from_idx + k
+      if ins_at < 0
+        ins_at = 0
+      if ins_at > restored_list.length
+        ins_at = restored_list.length
+      mut next_l: Array[PageInfo] = []
+      mut pos = 0
+      while pos < ins_at
+        next_l.push restored_list[pos]
+        pos += 1
+      next_l.push sp
+      while pos < restored_list.length
+        next_l.push restored_list[pos]
+        pos += 1
+      restored_list = next_l
+      k += 1
+    store.pages = restored_list
+    msg = "Undid delete"
+  elif op.kind == "move"
+    mut cur_i = -1
+    mut i = 0
+    while i < store.pages.length
+      if store.pages[i].id == op.page_id
+        cur_i = i
+        break
+      i += 1
+    if cur_i >= 0 and op.from_idx >= 0 and op.from_idx < store.pages.length
+      moved = store.pages[cur_i]
+      mut without: Array[PageInfo] = []
+      i = 0
+      while i < store.pages.length
+        if i != cur_i
+          without.push store.pages[i]
+        i += 1
+      mut final_p: Array[PageInfo] = []
+      i = 0
+      while i < op.from_idx and i < without.length
+        final_p.push without[i]
+        i += 1
+      final_p.push moved
+      while i < without.length
+        final_p.push without[i]
+        i += 1
+      store.pages = final_p
+      store.current = op.from_idx
+    msg = "Undid move"
+  elif op.kind == "clear"
+    store.pages = op.saved_pages
+    store.current = op.from_idx
+    msg = "Restored pages"
+
+  if store.current >= store.pages.length
+    store.current = store.pages.length - 1
+  if store.current < 0 and not store.pages.is_empty
+    store.current = 0
+  store.dirty = not store.pages.is_empty
+  page_store_keep store
+  msg

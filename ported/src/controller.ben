@@ -1,0 +1,307 @@
+## Auto-ported from controller.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The `Sheaf` controller's invokables (declared in bridge.rs).
+# use crate::bridge::ffi
+# use crate::desktop
+# use crate::scanner::{self,Cmd,Scanner}
+# use cxx_qt::{CxxQtType,Threading}
+# use cxx_qt_lib::QString
+# use serde_json::{json,Value}
+# use sheaf_core::export::{self,Format,Options,PageSrc}
+# use sheaf_core::pages::{PageInfo,Store}
+# use sheaf_core::settings::{user_dir,Settings}
+# use std::path::PathBuf
+# use std::pin::Pin
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use std::sync::{Arc,OnceLock}
+# rs:controller.rs:17
+def qs s:String -> String
+  QString_from s
+
+## The session's pages (shared by the scanner thread and page edits).
+# rs:controller.rs:22
+def store -> Store
+  # rs:controller.rs:23
+  S = OnceLock_new
+  S.get_or_init (fn () = Arc_new (Store_new.expect "can't make sheaf's cache folder"))
+
+# rs:controller.rs:27
+def SAVE_CANCEL -> AtomicBool
+  rs_compat.atomic_new false
+# rs:controller.rs:29
+struct SheafRust
+  devices_json: String
+  searching: bool
+  device: String
+  opening: bool
+  options_json: String
+  busy: bool
+  busy_kind: String
+  progress: f64
+  status: String
+  live_url: String
+  preview_url: String
+  preview_bounds: String
+  settings_json: String
+  settings: Settings
+  scanner: Option[Scanner]
+
+def SheafRust_default -> SheafRust
+  SheafRust
+    devices_json: ""
+    searching: false
+    device: ""
+    opening: false
+    options_json: ""
+    busy: false
+    busy_kind: ""
+    progress: 0.0
+    status: ""
+    live_url: ""
+    preview_url: ""
+    preview_bounds: ""
+    settings_json: ""
+    scanner: None
+
+# --- impl SheafRust (rs:controller.rs:47) ---
+# rs:controller.rs:48
+def SheafRust_default -> SheafRust
+  mut settings = Settings_load
+  SheafRust
+    devices_json: (qs "[]")
+    searching: false
+    device: QString_default
+    opening: false
+    options_json: (qs "[]")
+    busy: false
+    busy_kind: QString_default
+    progress: 0.0
+    status: QString_default
+    live_url: QString_default
+    preview_url: QString_default
+    preview_bounds: QString_default
+    settings_json: (qs (serde_json_to_string settings).unwrap_or_default)
+    settings: settings
+    scanner: None
+
+# rs:controller.rs:70
+def save_settings_bg s:Settings -> i64
+  spawn fn ()
+    match s.save
+      Err e ->
+        print "sheaf: couldn't save settings: $e"
+      _ -> 0
+
+# --- impl Sheaf (rs:controller.rs:78) ---
+# rs:controller.rs:79
+def Sheaf_answer self:Sheaf key:String f:Any -> i64
+
+# rs:controller.rs:88
+def send self:Any c:Cmd -> i64
+  _if0 = self.rust.scanner
+  if _if0.is_some
+    mut s = _if0.unwrap
+    s.send c
+
+# rs:controller.rs:94
+def start inout self:Any -> i64
+  if self.rust.scanner.is_some
+    return 0
+  mut qt = self.qt_thread
+  mut sc = scanner_spawn qt store
+  sc.send Cmd.Refresh
+  self.as_mut.rust_mut.scanner = Some sc
+
+# rs:controller.rs:104
+def refresh_devices self:Any -> i64
+  self.send Cmd.Refresh
+
+# rs:controller.rs:108
+def open_device inout self:Any name:String -> i64
+  mut name = name
+  mut saved = ((self.rust.settings.device_options.get name).and_then (fn (v) = v.as_object)).unwrap_or_default
+  if self.rust.settings.last_device != name
+    self.as_mut.rust_mut.settings.last_device = name
+    save_settings_bg self.rust.settings
+  self.send (Cmd.Open { name: name, saved: saved })
+
+# rs:controller.rs:118
+def set_option inout self:Any name:String value_json:String -> i64
+  mut name = name
+  mut value = (serde_json_from_str value_json) ?? Value.Null
+  mut dev = self.rust.device
+  if not dev.is_empty
+    mut s = self.rust.settings
+    mut e = (s.device_options.entry dev).or_insert_with (fn () = json_macro 0)
+    _if1 = e.as_object_mut
+    if _if1.is_some
+      mut o = _if1.unwrap
+      o.insert name value
+    self.as_mut.rust_mut.settings = s
+    save_settings_bg s
+  self.send (Cmd.Set { name: name, value: value })
+
+# rs:controller.rs:135
+def preview self:Any -> i64
+  self.send Cmd.Preview
+
+# rs:controller.rs:139
+def scan self:Any json:String -> i64
+  mut v = (serde_json_from_str json).unwrap_or_default
+  mut area = (v["area"].as_array |> filter (fn (a) = a.length == 4)) |> map fn (a)
+    mut f = fn (i) = a[i].as_f64 ?? rs_compat.if_else (i < 2) 0.0 1.0
+    [f 0, f 1, f 2, f 3]
+  self.send (Cmd.Scan { area: area, straighten: (v["straighten"].as_bool ?? false), crop: (v["crop"].as_bool ?? false) })
+
+# rs:controller.rs:148
+def cancel self:Any -> i64
+  _if2 = self.rust.scanner
+  if _if2.is_some
+    mut s = _if2.unwrap
+    s.cancel.store true 0
+
+# rs:controller.rs:154
+def edit_page self:Any key:String page_json:String op:String -> i64
+  mut page = parse_page (serde_json_from_str page_json).unwrap_or_default
+  mut op = op
+  self.answer key fn ()
+    _opt3 = page
+    if _opt3.is_none
+      return json_macro "That page is gone."
+    mut page = _opt3.unwrap
+    _m4 = store.edit page op
+    match _m4
+      Ok ->
+        mut p = _m4.unwrap
+        (serde_json_to_value p).unwrap_or_default
+      Ok ->
+        mut None = _m4.unwrap
+        json_macro true
+      Err ->
+        mut e = _m4.unwrap
+        json_macro e
+
+# rs:controller.rs:167
+def save self:Any key:String json:String -> i64
+  mut v = (serde_json_from_str json).unwrap_or_default
+  mut qt = self.qt_thread
+  SAVE_CANCEL.store false 0
+  self.answer key fn ()
+    mut pages = (v["pages"].as_array |> map (fn (a) = (a |> filter_map parse_page) |> map (fn (p) = PageSrc { path: (Path p.path), dpi: p.dpi }))).unwrap_or_default
+    mut folder = Path v["folder"].unwrap_or_default
+    mut name = v["name"] ?? "Scan"
+    mut format = Format_parse (v["format"] ?? "pdf")
+    mut ocr = ((format == Format.Pdf) and v["ocr"].as_bool ?? false).then (fn () = (v["language"] |> filter (fn (l) = not l.is_empty)) ?? "eng")
+    mut opts = Options
+      format: format
+      quality: ((v["quality"].as_u64 ?? 85).rs_compat.clamp_i64 1 100)
+      ocr: ocr
+      title: name
+    mut r = export_save pages folder name opts SAVE_CANCEL (fn (done, total) = qt.queue (fn (s) = s.save_progress done total))
+    _m5 = r
+    match _m5
+      Ok ->
+        mut files = _m5.unwrap
+        json_macro files
+      Err ->
+        mut e = _m5.unwrap
+        if e == "cancelled"
+          json_macro true
+      Err ->
+        mut e = _m5.unwrap
+        json_macro "$e"
+
+# rs:controller.rs:192
+def cancel_save self:Any -> i64
+  SAVE_CANCEL.store true 0
+
+# rs:controller.rs:196
+def show_in_file_manager self:Any path:String -> i64
+  mut p = path
+  spawn (fn () = desktop_show_in_file_manager p)
+
+# rs:controller.rs:201
+def open_file self:Any path:String -> i64
+  mut p = path
+  spawn (fn () = desktop_open_file p)
+
+# rs:controller.rs:206
+def choose_folder self:Any key:String current:String -> i64
+  mut cur = current
+  self.answer key (fn () = match_expr (desktop_choose_folder cur))
+
+# rs:controller.rs:215
+def ocr_languages self:Any -> String
+  qs ((serde_json_to_string export_ocr_languages).unwrap_or_else (fn (_) = "[]"))
+
+# rs:controller.rs:221
+def user_folders self:Any -> String
+  mut v = [["Documents", "DOCUMENTS"], ["Pictures", "PICTURES"], ["Desktop", "DESKTOP"], ["Downloads", "DOWNLOAD"]] |> map (fn (n, k) = json_macro (user_dir k))
+  qs (Value.Array v)
+
+# rs:controller.rs:229
+def save_settings inout self:Any json:String -> i64
+  _opt6 = serde_json_from_str json
+  if _opt6.is_none
+    return 0
+  mut s = _opt6.unwrap
+  s.device_options = self.rust.settings.device_options
+  self.as_mut.rust_mut.settings = s
+  mut j = (serde_json_to_string s).unwrap_or_default
+  self.as_mut.set_settings_json (qs j)
+  save_settings_bg s
+
+# rs:controller.rs:239
+def set_icon_theme self:Any dark:bool -> i64
+  ffi_sheaf_set_icon_theme dark
+
+# rs:controller.rs:243
+def env self:Any name:String -> String
+  qs (var name).unwrap_or_default
+
+# rs:controller.rs:247
+def grab_windows self:Any path:String -> i64
+  ffi_sheaf_grab_windows path
+
+# rs:controller.rs:251
+def clear_session self:Any -> i64
+  store.clear
+
+# rs:controller.rs:255
+def keep_pages self:Any json:String -> i64
+  # rs:controller.rs:258
+  PENDING = rs_compat.default_new None
+  # rs:controller.rs:259
+  WRITE = rs_compat.default_new 
+  PENDING.lock.unwrap_or_else (fn (e) = e.into_inner) = Some json
+  spawn fn ()
+    mut _g = WRITE.lock.unwrap_or_else (fn (e) = e.into_inner)
+    _opt7 = (PENDING.lock.unwrap_or_else (fn (e) = e.into_inner)).take
+    if _opt7.is_none
+      return 0
+    mut json = _opt7.unwrap
+    match store.keep json
+      Err e ->
+        print "sheaf: couldn't keep the page list: $e"
+      _ -> 0
+
+# rs:controller.rs:272
+def recovered_pages self:Any key:String -> i64
+  self.answer key (fn () = (serde_json_from_str store.recovered) ?? Value.Null)
+
+# rs:controller.rs:277
+def parse_page v:Value -> Option[PageInfo]
+  Some (PageInfo
+    id: v["id"].as_u64?
+    rev: (v["rev"].as_u64 ?? 1)
+    path: v["path"]?
+    thumb: v["thumb"].unwrap_or_default
+    width: (v["width"].as_u64 ?? 0)
+    height: (v["height"].as_u64 ?? 0)
+    dpi: (v["dpi"].as_f64 ?? 300.0))
+

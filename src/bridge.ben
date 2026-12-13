@@ -1,0 +1,377 @@
+## Direct 1-to-1 port of sheaf/src/bridge.rs
+## Dispatches all 28+ UI actions from UI_PARITY_SPEC.md to `SheafController`.
+import controller
+import sane
+import pages
+import settings
+import desktop
+from export import ocr_languages
+
+def _step_option inout ctl:SheafController oname:String dir:i64 -> ()
+  for o in ctl.scanner.options
+    if o.name == oname
+      if not o.choices.is_empty
+        mut cur_idx: i64 = 0
+        mut k: i64 = 0
+        while k < o.choices.length
+          if o.choices[k] == o.value
+            cur_idx = k
+            break
+          k += 1
+        mut nxt = (cur_idx + dir) % o.choices.length
+        if nxt < 0
+          nxt += o.choices.length
+        ctl.scanner.set_option oname o.choices[nxt]
+        return ()
+      elif o.has_range
+        mut step = o.step_val
+        if step <= 0.0
+          if o.kind == "int"
+            step = 1.0
+          else
+            step = (o.max_val - o.min_val) / 20.0
+            if step <= 0.0
+              step = 0.5
+        cur_f = sane.parse_f64_simple o.value o.min_val
+        mut nf = cur_f + (dir as f64) * step
+        if nf < o.min_val
+          nf = o.min_val
+        if nf > o.max_val
+          nf = o.max_val
+        if o.kind == "int"
+          ni = sane.to_i64 (nf + 0.5)
+          ctl.scanner.set_option oname "$ni"
+        else
+          nt = sane.to_i64 (nf * 10.0 + 0.5)
+          ctl.scanner.set_option oname "${nt / 10}.${nt % 10}"
+        return ()
+
+def dispatch inout ctl:SheafController act:String -> ()
+  if act.is_empty
+    return ()
+  if act == "popup:close" or act == "menu:close"
+    ctl.open_menu = ""
+    ctl.open_submenu = ""
+    return ()
+  if act == "menu:toggle_app"
+    if ctl.open_menu == "app"
+      ctl.open_menu = ""
+      ctl.open_submenu = ""
+    else
+      ctl.open_menu = "app"
+      ctl.open_submenu = ""
+    return ()
+  if act.starts_with "menu:cat:"
+    cat = act[9:]
+    if ctl.open_menu != "app"
+      ctl.open_menu = "app"
+    ctl.open_submenu = cat
+    return ()
+  if act.starts_with "opt:menu:"
+    oname = act[9:]
+    key = "opt:$oname"
+    if ctl.open_menu == key
+      ctl.open_menu = ""
+    else
+      ctl.open_menu = key
+    ctl.open_submenu = ""
+    return ()
+  if act.starts_with "combo:"
+    key = act[6:]
+    if ctl.open_menu == key
+      ctl.open_menu = ""
+    else
+      ctl.open_menu = key
+    ctl.open_submenu = ""
+    return ()
+  ctl.open_menu = ""
+  ctl.open_submenu = ""
+
+  if act == "window:close" or act == "quit"
+    if ctl.store.dirty and not ctl.store.pages.is_empty and not ctl.really_close
+      ctl.open_sheet "close"
+    else
+      ctl.should_quit = true
+  elif act == "close:confirm"
+    ctl.really_close = true
+    ctl.active_sheet = ""
+    pages.page_store_clear_disk ctl.store
+    ctl.should_quit = true
+  elif act == "action:close"
+    if ctl.store.dirty and not ctl.store.pages.is_empty and not ctl.really_close
+      ctl.open_sheet "close"
+    else
+      ctl.should_quit = true
+  elif act == "save:from_close"
+    ctl.after_save_quit = true
+    ctl.open_sheet "save"
+  elif act == "toggle:sidebar"
+    ctl.sidebar_shown = not ctl.sidebar_shown
+  elif act == "tab:scanner"
+    ctl.view_tab = 0
+  elif act == "tab:pages"
+    if not ctl.store.pages.is_empty
+      if ctl.store.current < 0
+        ctl.store.current = 0
+      ctl.view_tab = 1
+  elif act == "toggle:straighten"
+    ctl.toggle_straighten
+  elif act == "toggle:crop"
+    ctl.toggle_crop
+  elif act == "toggle:advanced"
+    ctl.toggle_advanced
+  elif act == "toggle:duplex"
+    nxt = not ctl.scanner.duplex_val
+    mut val_s = "false"
+    if nxt
+      val_s = "true"
+    mut dname = ctl.scanner.duplex_opt_name
+    if dname.is_empty
+      dname = "duplex"
+    ctl.scanner.set_option dname val_s
+  elif act == "refresh:scanners"
+    ctl.scanner.refresh
+  elif act == "action:overview"
+    ctl.do_preview
+  elif act == "action:scan"
+    ctl.do_scan
+  elif act == "action:stop"
+    sane.cancel_scan
+    ctl.scanner.busy = false
+    ctl.scanner.busy_kind = ""
+    ctl.show_toast "Scan stopped." false ""
+  elif act == "action:detect"
+    if ctl.scanner.preview_bounds_set
+      ctl.scanner.set_area ctl.scanner.pb_x0 ctl.scanner.pb_y0 ctl.scanner.pb_x1 ctl.scanner.pb_y1
+    elif not ctl.scanner.preview_path.is_empty
+      ctl.scanner.set_area 0.08 0.08 0.92 0.92
+  elif act == "action:wholearea"
+    ctl.scanner.clear_area
+  elif act == "action:save"
+    if not ctl.store.pages.is_empty
+      ctl.open_sheet "save"
+  elif act == "save:confirm"
+    ctl.save_pages ctl.save_name
+  elif act.starts_with "save:format:"
+    fmt = act[12:]
+    ctl.save_format = fmt
+    ctl.settings.format = fmt
+    settings.settings_save ctl.settings
+  elif act == "save:ocr"
+    ctl.save_ocr = not ctl.save_ocr
+    ctl.settings.ocr = ctl.save_ocr
+    settings.settings_save ctl.settings
+  elif act == "save:quality:up"
+    mut q = ctl.save_quality + 5
+    if q > 100
+      q = 100
+    ctl.save_quality = q
+    ctl.settings.jpeg_quality = q
+    settings.settings_save ctl.settings
+  elif act == "save:quality:down"
+    mut q = ctl.save_quality - 5
+    if q < 30
+      q = 30
+    ctl.save_quality = q
+    ctl.settings.jpeg_quality = q
+    settings.settings_save ctl.settings
+  elif act == "save:browse"
+    picked = desktop.choose_folder ctl.save_folder
+    if not picked.is_empty
+      ctl.save_folder = picked
+      ctl.settings.save_folder = picked
+      settings.settings_save ctl.settings
+  elif act.starts_with "save:folder:"
+    fld = act[12:]
+    ctl.save_folder = fld
+    ctl.settings.save_folder = fld
+    settings.settings_save ctl.settings
+  elif act.starts_with "settings:appearance:"
+    ap = act[20:]
+    ctl.settings.appearance = ap
+    settings.settings_save ctl.settings
+  elif act.starts_with "settings:after:"
+    af = act[15:]
+    ctl.settings.after_save = af
+    settings.settings_save ctl.settings
+  elif act == "settings:ocr"
+    ctl.settings.ocr = not ctl.settings.ocr
+    settings.settings_save ctl.settings
+  elif act == "settings:quality_up"
+    mut q = ctl.settings.jpeg_quality + 5
+    if q > 100
+      q = 100
+    ctl.settings.jpeg_quality = q
+    settings.settings_save ctl.settings
+  elif act == "settings:quality_down"
+    mut q = ctl.settings.jpeg_quality - 5
+    if q < 30
+      q = 30
+    ctl.settings.jpeg_quality = q
+    settings.settings_save ctl.settings
+  elif act == "settings:lang_next"
+    langs = ocr_languages
+    if not langs.is_empty
+      mut idx: i64 = 0
+      mut k: i64 = 0
+      while k < langs.length
+        if langs[k] == ctl.settings.ocr_language
+          idx = k
+          break
+        k += 1
+      nxt = (idx + 1) % langs.length
+      ctl.settings.ocr_language = langs[nxt]
+      settings.settings_save ctl.settings
+  elif act == "settings:browse"
+    picked = desktop.choose_folder ctl.settings.save_folder
+    if not picked.is_empty
+      ctl.settings.save_folder = picked
+      settings.settings_save ctl.settings
+  elif act == "action:startover"
+    if not ctl.store.pages.is_empty
+      ctl.open_sheet "startover"
+  elif act == "startover:confirm"
+    if not ctl.store.pages.is_empty
+      pages.page_store_clear ctl.store
+      ctl.view_tab = 0
+      ctl.active_sheet = ""
+  elif act == "action:more"
+    ctl.open_sheet "options"
+  elif act == "action:help"
+    ctl.open_sheet "help"
+  elif act == "action:shortcutlist"
+    ctl.open_sheet "shortcuts"
+  elif act == "action:settings"
+    ctl.open_sheet "settings"
+  elif act == "action:about"
+    ctl.open_sheet "about"
+  elif act == "action:welcome"
+    ctl.open_sheet "welcome"
+  elif act == "welcome:next"
+    if ctl.welcome_step < 3
+      ctl.welcome_step += 1
+    else
+      ctl.close_sheet
+  elif act == "welcome:back"
+    if ctl.welcome_step > 0
+      ctl.welcome_step -= 1
+  elif act == "welcome:skip"
+    ctl.close_sheet
+  elif act == "help:clear_search"
+    ctl.help_search = ""
+    ctl.focused_field = "help_search"
+  elif act.starts_with "field:"
+    ctl.focused_field = act[6:]
+  elif act == "sheet:close"
+    ctl.close_sheet
+  elif act == "toast:dismiss"
+    ctl.clear_toast
+  elif act == "toast:open"
+    f = ctl.toast_file
+    ctl.clear_toast
+    if not f.is_empty
+      desktop.open_file f
+  elif act == "toast:grove"
+    f = ctl.toast_file
+    ctl.clear_toast
+    if not f.is_empty
+      desktop.show_in_file_manager f
+  elif act == "action:undo"
+    ctl.undo
+  elif act == "action:selectall"
+    ctl.select_all_pages
+  elif act == "page:delete"
+    ctl.delete_current_page
+  elif act == "page:rotleft"
+    ctl.edit_current_page "rotate:-90"
+  elif act == "page:rotright"
+    ctl.edit_current_page "rotate:90"
+  elif act == "page:straighten"
+    ctl.edit_current_page "straighten"
+  elif act == "page:autocrop"
+    ctl.edit_current_page "autocrop"
+  elif act == "page:crop_toggle"
+    ctl.cropping = not ctl.cropping
+  elif act == "page:crop_apply"
+    ctl.edit_current_page "crop:${ctl.crop_x0},${ctl.crop_y0},${ctl.crop_x1},${ctl.crop_y1}"
+  elif act == "page:crop_cancel"
+    ctl.cropping = false
+  elif act == "page:moveup"
+    ctl.move_current_page -1
+  elif act == "page:movedown"
+    ctl.move_current_page 1
+  elif act == "page:prev"
+    if ctl.store.current > 0
+      ctl.store.current -= 1
+  elif act == "page:next"
+    if ctl.store.current + 1 < ctl.store.pages.length
+      ctl.store.current += 1
+  elif act.starts_with "page:rotleft_at:"
+    idx = act[16:].to_i64 ?? -1
+    ctl.edit_page_at idx "rotate:-90"
+  elif act.starts_with "page:rotright_at:"
+    idx = act[17:].to_i64 ?? -1
+    ctl.edit_page_at idx "rotate:90"
+  elif act.starts_with "page:delete_at:"
+    idx = act[15:].to_i64 ?? -1
+    if idx >= 0 and idx < ctl.store.pages.length
+      ctl.store.current = idx
+      ctl.delete_current_page
+  elif act.starts_with "page:select:"
+    idx = act[12:].to_i64 ?? -1
+    if idx >= 0 and idx < ctl.store.pages.length
+      mut k = 0
+      while k < ctl.store.pages.length
+        mut p = ctl.store.pages[k]
+        p.selected = (k == idx)
+        ctl.store.pages[k] = p
+        k += 1
+      ctl.store.current = idx
+  elif act.starts_with "page:open:"
+    idx = act[10:].to_i64 ?? -1
+    if idx >= 0 and idx < ctl.store.pages.length
+      mut k = 0
+      while k < ctl.store.pages.length
+        mut p = ctl.store.pages[k]
+        p.selected = (k == idx)
+        ctl.store.pages[k] = p
+        k += 1
+      ctl.store.current = idx
+      ctl.view_tab = 1
+  elif act == "selbox:shrink"
+    ctl.scanner.set_area 0.12 0.12 0.88 0.88
+  elif act == "selbox:expand"
+    ctl.scanner.set_area 0.04 0.04 0.96 0.96
+  elif act == "selbox:clear"
+    ctl.scanner.clear_area
+  elif act.starts_with "device:"
+    idx = act[7:].to_i64 ?? -1
+    ctl.select_device idx
+  elif act.starts_with "set:source:"
+    ctl.scanner.set_option "source" act[11:]
+  elif act.starts_with "set:mode:"
+    ctl.scanner.set_option "mode" act[9:]
+  elif act.starts_with "set:resolution:"
+    ctl.scanner.set_option "resolution" act[15:]
+  elif act.starts_with "set:size:"
+    ctl.scanner.set_option "size" act[9:]
+  elif act.starts_with "opt:toggle:"
+    oname = act[11:]
+    cur = ctl.scanner.opt_value oname "false"
+    mut nv = "true"
+    if cur == "true"
+      nv = "false"
+    ctl.scanner.set_option oname nv
+  elif act.starts_with "opt:cycle:"
+    _step_option ctl act[10:] 1
+  elif act.starts_with "opt:inc:"
+    _step_option ctl act[8:] 1
+  elif act.starts_with "opt:dec:"
+    _step_option ctl act[8:] -1
+  elif act.starts_with "opt:btn:"
+    ctl.scanner.set_option act[8:] "true"
+  elif act.starts_with "opt:set:"
+    rest = act[8:]
+    col = str_index_of rest ":"
+    if col >= 0
+      ctl.scanner.set_option rest[0:col] rest[(col + 1):]

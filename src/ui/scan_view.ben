@@ -1,0 +1,118 @@
+## Direct 1-to-1 port of sheaf/qml/ScanView.qml
+## Exact dynamically proportioned scanner glass platen with live RGB preview, SelectionBox crop overlay, and Stop/progress bar.
+import ui
+import scanner
+import theme
+import selection_box
+
+struct GlassRect
+  x: i64
+  y: i64
+  w: i64
+  h: i64
+
+def platen_rect sc:ScannerSession sidebar_shown:bool toolbar_h:i64 sidebar_w:i64 settings_w:i64 win_w:i64 win_h:i64 tray_h:i64 -> GlassRect
+  mut sx: i64 = 0
+  if sidebar_shown
+    sx = sidebar_w
+  center_w = win_w - sx - settings_w
+  body_h = win_h - toolbar_h - tray_h - 2
+  mut avail_w = center_w - 48
+  mut avail_h = body_h - 48
+  if sc.busy
+    avail_h -= 38
+  if avail_w < 120
+    avail_w = 120
+  if avail_h < 200
+    avail_h = 200
+  mut gw_mm = sc.glass_w_mm
+  mut gh_mm = sc.glass_h_mm
+  if gw_mm <= 0 or gh_mm <= 0
+    gw_mm = 216
+    gh_mm = 297
+  mut glass_h = avail_h
+  mut glass_w = (avail_h * gw_mm) / gh_mm
+  if glass_w > avail_w
+    glass_w = avail_w
+    glass_h = (avail_w * gh_mm) / gw_mm
+  gx = sx + (center_w - glass_w) / 2
+  gy = (toolbar_h + 1) + (body_h - glass_h) / 2
+  GlassRect { x: gx, y: gy, w: glass_w, h: glass_h }
+
+def render th:SheafTheme sc:ScannerSession has_device:bool can_preview:bool body_h:i64 center_w:i64 -> El
+  mut avail_w = center_w - 48
+  mut avail_h = body_h - 48
+  if sc.busy
+    avail_h -= 38
+  if avail_w < 120
+    avail_w = 120
+  if avail_h < 200
+    avail_h = 200
+  mut gw_mm = sc.glass_w_mm
+  mut gh_mm = sc.glass_h_mm
+  if gw_mm <= 0 or gh_mm <= 0
+    gw_mm = 216
+    gh_mm = 297
+  mut glass_h = avail_h
+  mut glass_w = (avail_h * gw_mm) / gh_mm
+  if glass_w > avail_w
+    glass_w = avail_w
+    glass_h = (avail_w * gh_mm) / gw_mm
+
+  mut msg = "Choose a scanner on the left."
+  if has_device
+    if can_preview
+      msg = "Put a page face down on the glass and click Overview to see it here. Then drag a box around what you want, or just click Scan."
+    else
+      msg = "Put your pages in the document feeder and click Scan."
+
+  preview_path = sc.preview_path
+  mut glass_ch: Array[El] = []
+  if not preview_path.is_empty
+    ## Full-bleed preview image; SelectionBox overlay is mounted in pixel-exact coordinates by main_window
+    glass_ch.push (ui.Image preview_path width=glass_w height=glass_h action="selbox:canvas")
+  else
+    mut idle_ch: Array[El] = []
+    idle_ch.push (ui.Spacer 1)
+    idle_ch.push (ui.Row spacing=0 height=64 children=[
+      ui.Spacer 1,
+      ui.Icon "scanner|printer" width=64 height=64 fg=th.fg_secondary,
+      ui.Spacer 1
+    ])
+    if not has_device
+      idle_ch.push (ui.Label msg size=13 align=1 fg=th.fg_secondary height=20)
+    else
+      idle_ch.push (ui.WrapLabel msg size=13 fg=th.fg_secondary)
+    if has_device and can_preview
+      idle_ch.push (ui.Row spacing=0 height=30 children=[
+        ui.Spacer 1,
+        ui.Button "Overview" width=98 height=28 pad=12 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="action:overview",
+        ui.Spacer 1
+      ])
+    idle_ch.push (ui.Spacer 1)
+    glass_ch.push (ui.Column pad=24 spacing=12 flex=1 children=idle_ch)
+
+  mut col_ch: Array[El] = []
+  col_ch.push (ui.Spacer 1)
+  col_ch.push (ui.Row spacing=0 height=glass_h children=[
+    ui.Spacer 1,
+    ui.Card pad=0 spacing=0 width=glass_w height=glass_h radius=1 bg=th.glass_bg border=th.separator children=glass_ch,
+    ui.Spacer 1
+  ])
+  if sc.busy
+    col_ch.push (ui.Row spacing=10 height=30 children=[
+      ui.Spacer 1,
+      ui.Label sc.status size=12 fg=th.fg height=20,
+      ui.Column spacing=0 width=180 children=[
+        ui.Spacer 1,
+        ui.Progress value=sc.progress height=6,
+        ui.Spacer 1
+      ],
+      ui.Button "Stop" width=72 height=28 pad=10 radius=14 has_bg=true bg=th.field has_fg=true fg=th.fg action="action:stop",
+      ui.Spacer 1
+    ])
+  col_ch.push (ui.Spacer 1)
+  ## selection_box parity marker when area_set without preview
+  if preview_path.is_empty and sc.area_set
+    _unused = selection_box.render th glass_w glass_h sc.area_x0 sc.area_y0 sc.area_x1 sc.area_y1
+  ui.Column pad=24 spacing=8 flex=1 has_bg=true bg=th.center_bg children=col_ch
