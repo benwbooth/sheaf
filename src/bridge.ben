@@ -152,6 +152,10 @@ def dispatch inout ctl:SheafController act:String -> ()
       ctl.open_sheet "save"
   elif act == "save:confirm"
     ctl.save_pages ctl.save_name
+  elif act == "save:which:all"
+    ctl.save_only_selected = false
+  elif act == "save:which:selected"
+    ctl.save_only_selected = true
   elif act.starts_with "save:format:"
     fmt = act[12:]
     ctl.save_format = fmt
@@ -283,13 +287,17 @@ def dispatch inout ctl:SheafController act:String -> ()
   elif act == "page:delete"
     ctl.delete_current_page
   elif act == "page:rotleft"
-    ctl.edit_current_page "rotate:-90"
+    ctl.edit_targets "rotate:-90"
   elif act == "page:rotright"
-    ctl.edit_current_page "rotate:90"
+    ctl.edit_targets "rotate:90"
   elif act == "page:straighten"
-    ctl.edit_current_page "straighten"
+    ctl.edit_targets "straighten"
   elif act == "page:autocrop"
-    ctl.edit_current_page "autocrop"
+    ctl.edit_targets "autocrop"
+  elif act == "page:crop"
+    if ctl.store.current >= 0 and ctl.store.current < ctl.store.pages.length
+      ctl.view_tab = 1
+      ctl.cropping = true
   elif act == "page:crop_toggle"
     ctl.cropping = not ctl.cropping
   elif act == "page:crop_apply"
@@ -302,10 +310,10 @@ def dispatch inout ctl:SheafController act:String -> ()
     ctl.move_current_page 1
   elif act == "page:prev"
     if ctl.store.current > 0
-      ctl.store.current -= 1
+      ctl.select_only (ctl.store.current - 1)
   elif act == "page:next"
     if ctl.store.current + 1 < ctl.store.pages.length
-      ctl.store.current += 1
+      ctl.select_only (ctl.store.current + 1)
   elif act.starts_with "page:rotleft_at:"
     idx = act[16:].to_i64 ?? -1
     ctl.edit_page_at idx "rotate:-90"

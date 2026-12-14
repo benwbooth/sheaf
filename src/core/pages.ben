@@ -461,3 +461,24 @@ def page_store_undo inout store:PageStore -> String
   store.dirty = not store.pages.is_empty
   page_store_keep store
   msg
+
+def page_store_selected_count store:PageStore -> i64
+  mut cnt: i64 = 0
+  for p in store.pages
+    if p.selected
+      cnt += 1
+  cnt
+
+def page_store_undo_text store:PageStore -> String
+  if store.undo_stack.is_empty
+    return "Undo"
+  k = store.undo_stack[store.undo_stack.length - 1].kind
+  if k == "edit"
+    return "Undo Page Change"
+  if k == "delete"
+    return "Undo Delete"
+  if k == "move"
+    return "Undo Move"
+  if k == "clear"
+    return "Undo Remove All"
+  "Undo Scan"

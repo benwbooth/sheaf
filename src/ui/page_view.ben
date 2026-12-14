@@ -108,10 +108,13 @@ def render th:SheafTheme page_list:Array[PageInfo] current_idx:i64 cropping:bool
   col_ch.push (ui.Row spacing=6 height=32 children=bar_ch)
   col_ch.push (ui.Spacer 1)
   if not img_path.is_empty
+    mut img_act = ""
+    if cropping
+      img_act = "pagecrop:canvas"
     col_ch.push (ui.Row spacing=0 height=(img_h + 2) children=[
       ui.Spacer 1,
       ui.Card pad=1 spacing=0 width=(img_w + 2) height=(img_h + 2) radius=1 bg=(ui.rgba 0 0 0 0) border=th.separator children=[
-        ui.Image img_path width=img_w height=img_h action="page:crop_canvas"
+        ui.Image img_path width=img_w height=img_h action=img_act
       ],
       ui.Spacer 1
     ])

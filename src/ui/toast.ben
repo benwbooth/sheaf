@@ -17,7 +17,7 @@ def render th:SheafTheme msg:String is_err:bool file_path:String -> El
   if not file_path.is_empty
     row_ch.push (ui.Button "Open" width=64 height=26 pad=8 radius=13 has_bg=true bg=th.field has_fg=true fg=th.fg action="toast:open")
     row_ch.push (ui.Button "Show in Grove" width=116 height=26 pad=8 radius=13 has_bg=true bg=th.field has_fg=true fg=th.fg action="toast:grove")
-  row_ch.push (ui.Button "✕" width=24 height=24 pad=0 radius=12 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg_secondary action="toast:dismiss")
+  row_ch.push (ui.Button "×" width=24 height=24 pad=0 radius=12 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg_secondary action="toast:dismiss")
   ui.Card pad=10 spacing=0 radius=12 bg=th.glass_menu border=border_c children=[
     ui.Row spacing=10 height=26 children=row_ch
   ]

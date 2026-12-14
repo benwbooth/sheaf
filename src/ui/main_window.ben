@@ -3,6 +3,7 @@
 ## 7-category cascading AppMenu, SelectionBox overlay, hover PageTray actions, floating Toast, and modal ui.Sheet dialogs.
 import ui
 import controller
+import pages
 import desktop
 import theme
 import segmented
@@ -97,7 +98,8 @@ def _build_sheet th:SheafTheme ctl:SheafController win_h:i64 -> El
   if ctl.active_sheet == "options"
     return options_sheet.render th ctl.scanner.options ctl.settings.show_advanced ctl.sheet_scroll max_h
   if ctl.active_sheet == "save"
-    return save_sheet.render th ctl.settings ctl.store.pages.length ctl.save_name ctl.save_format ctl.save_ocr ctl.save_quality ctl.save_folder ctl.focused_field
+    sel_cnt = pages.page_store_selected_count ctl.store
+    return save_sheet.render th ctl.settings ctl.store.pages.length sel_cnt ctl.save_only_selected ctl.save_name ctl.save_format ctl.save_ocr ctl.save_quality ctl.save_folder ctl.focused_field
   if ctl.active_sheet == "settings"
     return settings_sheet.render th ctl.settings ctl.sheet_scroll max_h ctl.focused_field
   if ctl.active_sheet == "welcome"
@@ -117,64 +119,96 @@ def _dpi_label r:i64 -> String
     return "600 dpi — photos, small print"
   "$r dpi"
 
-def _submenu_items ctl:SheafController cat:String -> Array[El]
+def _menu_box th:SheafTheme mx:i64 my:i64 mw:i64 items:Array[El] -> El
+  ui.Popup mx my width=mw dismiss_action="menu:close" children=[
+    ui.Card pad=6 spacing=2 width=mw radius=12 bg=th.glass_menu border=th.separator children=items
+  ]
+
+def _menu_item th:SheafTheme label:String act:String en:bool chk:bool -> El
+  mut txt = "  $label"
+  if chk
+    txt = "✓ $label"
+  mut fg_c = th.fg
+  mut use_act = act
+  if not en
+    fg_c = th.fg_muted
+    use_act = ""
+  ui.Card pad=4 spacing=0 height=28 radius=7 bg=(ui.rgba 0 0 0 0) border=(ui.rgba 0 0 0 0) action=use_act children=[
+    ui.Label txt size=12 align=0 fg=fg_c height=20
+  ]
+
+def _chrome_buttons th:SheafTheme -> El
+  trans = ui.rgba 0 0 0 0
+  ui.Row spacing=6 pad=0 width=78 height=24 children=[
+    ui.Button "@icon:window-minimize-symbolic|go-down-symbolic" width=22 height=22 pad=4 radius=11 has_bg=true bg=trans has_fg=true fg=th.fg action="window:minimize",
+    ui.Button "@icon:window-maximize-symbolic|go-up-symbolic" width=22 height=22 pad=4 radius=11 has_bg=true bg=trans has_fg=true fg=th.fg action="window:maximize",
+    ui.Button "@icon:window-close-symbolic|window-close" width=22 height=22 pad=4 radius=11 has_bg=true bg=trans has_fg=true fg=th.fg action="window:close"
+  ]
+
+def _submenu_items th:SheafTheme ctl:SheafController cat:String -> Array[El]
+  has_dev = not ctl.scanner.device.is_empty
+  has_pages = not ctl.store.pages.is_empty
+  has_targets = (pages.page_store_selected_count ctl.store) > 0 or (ctl.store.current >= 0 and ctl.store.current < ctl.store.pages.length)
+  can_prev = has_dev and (not ctl.scanner.busy) and (not ctl.scanner.is_feeder)
+  can_undo = not ctl.store.undo_stack.is_empty
+  undo_lbl = pages.page_store_undo_text ctl.store
   if cat == "Sheaf"
     return [
-      ui.MenuItem "About Sheaf" action="action:about",
+      _menu_item th "About Sheaf" "action:about" true false,
       ui.MenuSeparator,
-      ui.MenuItem "Settings…  (Ctrl+,)" action="action:settings",
+      _menu_item th "Settings…  (Ctrl+,)" "action:settings" true false,
       ui.MenuSeparator,
-      ui.MenuItem "Quit Sheaf  (Ctrl+Q)" action="quit"
+      _menu_item th "Quit Sheaf  (Ctrl+Q)" "quit" true false
     ]
   if cat == "File"
     return [
-      ui.MenuItem "Save…  (Ctrl+S)" action="action:save",
+      _menu_item th "Save…  (Ctrl+S)" "action:save" (has_pages and not ctl.scanner.busy) false,
       ui.MenuSeparator,
-      ui.MenuItem "Start Over…  (Ctrl+Shift+N)" action="action:startover",
+      _menu_item th "Start Over…  (Ctrl+Shift+N)" "action:startover" has_pages false,
       ui.MenuSeparator,
-      ui.MenuItem "Close Window  (Ctrl+W)" action="action:close"
+      _menu_item th "Close Window  (Ctrl+W)" "action:close" true false
     ]
   if cat == "Edit"
     return [
-      ui.MenuItem "Undo  (Ctrl+Z)" action="action:undo",
+      _menu_item th "$undo_lbl  (Ctrl+Z)" "action:undo" can_undo false,
       ui.MenuSeparator,
-      ui.MenuItem "Select All Pages  (Ctrl+A)" action="action:selectall",
-      ui.MenuItem "Delete Pages  (Delete)" action="page:delete"
+      _menu_item th "Select All Pages  (Ctrl+A)" "action:selectall" has_pages false,
+      _menu_item th "Delete Pages  (Delete)" "page:delete" has_targets false
     ]
   if cat == "Scanner"
     return [
-      ui.MenuItem "Overview" action="action:overview",
-      ui.MenuItem "Scan  (Ctrl+Return)" action="action:scan",
-      ui.MenuItem "Stop  (Esc)" action="action:stop",
+      _menu_item th "Overview  (Ctrl+Shift+P)" "action:overview" can_prev false,
+      _menu_item th "Scan  (Ctrl+Return)" "action:scan" (has_dev and not ctl.scanner.busy) false,
+      _menu_item th "Stop  (Esc)" "action:stop" ctl.scanner.busy false,
       ui.MenuSeparator,
-      ui.MenuItem "Select the Document  (Ctrl+D)" action="action:detect",
-      ui.MenuItem "Whole Glass  (Ctrl+Shift+A)" action="action:wholearea",
+      _menu_item th "Select the Document  (Ctrl+D)" "action:detect" (ctl.scanner.preview_bounds_set and not ctl.scanner.busy) false,
+      _menu_item th "Whole Glass  (Ctrl+Shift+A)" "action:wholearea" ctl.scanner.area_set false,
       ui.MenuSeparator,
-      ui.MenuItem "More Options…  (Ctrl+Shift+O)" action="action:more",
-      ui.MenuItem "Look for Scanners Again  (F5)" action="refresh:scanners"
+      _menu_item th "More Options…  (Ctrl+Shift+O)" "action:more" (not ctl.scanner.options.is_empty) false,
+      _menu_item th "Look for Scanners Again  (F5)" "refresh:scanners" (not ctl.scanner.searching) false
     ]
   if cat == "Page"
     return [
-      ui.MenuItem "Rotate Left  (Ctrl+L)" action="page:rotleft",
-      ui.MenuItem "Rotate Right  (Ctrl+R)" action="page:rotright",
-      ui.MenuItem "Straighten  (Ctrl+T)" action="page:straighten",
-      ui.MenuItem "Crop to Content  (Ctrl+K)" action="page:autocrop",
+      _menu_item th "Rotate Left  (Ctrl+L)" "page:rotleft" has_targets false,
+      _menu_item th "Rotate Right  (Ctrl+R)" "page:rotright" has_targets false,
+      _menu_item th "Straighten  (Ctrl+T)" "page:straighten" has_targets false,
+      _menu_item th "Crop to Content  (Ctrl+K)" "page:autocrop" has_targets false,
       ui.MenuSeparator,
-      ui.MenuItem "Move Earlier  (Ctrl+Left)" action="page:moveup",
-      ui.MenuItem "Move Later  (Ctrl+Right)" action="page:movedown",
+      _menu_item th "Move Earlier  (Ctrl+Left)" "page:moveup" (ctl.store.current > 0) false,
+      _menu_item th "Move Later  (Ctrl+Right)" "page:movedown" (ctl.store.current >= 0 and ctl.store.current + 1 < ctl.store.pages.length) false,
       ui.MenuSeparator,
-      ui.MenuItem "Look at the Page  (Ctrl+2)" action="tab:pages",
-      ui.MenuItem "Back to the Scanner  (Ctrl+1)" action="tab:scanner"
+      _menu_item th "Look at the Page  (Ctrl+2)" "tab:pages" (ctl.store.current >= 0) false,
+      _menu_item th "Back to the Scanner  (Ctrl+1)" "tab:scanner" (ctl.view_tab != 0) false
     ]
   if cat == "View"
     return [
-      ui.MenuItem "Scanner List  (Ctrl+Alt+S)" checked=ctl.sidebar_shown action="toggle:sidebar"
+      _menu_item th "Scanner List  (Ctrl+Alt+S)" "toggle:sidebar" true ctl.sidebar_shown
     ]
   if cat == "Help"
     return [
-      ui.MenuItem "Sheaf Help  (F1)" action="action:help",
-      ui.MenuItem "Keyboard Shortcuts  (Ctrl+/)" action="action:shortcutlist",
-      ui.MenuItem "Welcome Tour" action="action:welcome"
+      _menu_item th "Sheaf Help  (F1)" "action:help" true false,
+      _menu_item th "Keyboard Shortcuts  (Ctrl+/)" "action:shortcutlist" true false,
+      _menu_item th "Welcome Tour" "action:welcome" true false
     ]
   []
 
@@ -193,54 +227,76 @@ def _submenu_y_off cat:String -> i64
     return 182
   0
 
+def _combo_y_for ctl:SheafController th:SheafTheme which:String -> i64
+  ## Exact vertical offset matching ScanSettings column (pad=14, spacing=6, header=18)
+  mut y: i64 = th.toolbar_height + 1 + 14 + 18 + 6
+  has_src = not ctl.scanner.avail_sources.is_empty or ctl.scanner.has_usable_opt "source"
+  if which == "source"
+    return y + 20 + 6 + 32 + 4
+  if has_src
+    y += 20 + 6 + 32 + 6
+  if ctl.scanner.has_duplex
+    y += 26 + 6
+  has_mode = not ctl.scanner.avail_modes.is_empty or ctl.scanner.has_usable_opt "mode"
+  if which == "mode"
+    return y + 20 + 6 + 32 + 4
+  if has_mode
+    y += 20 + 6 + 32 + 6
+  has_res = ctl.scanner.has_usable_opt "resolution" or not ctl.scanner.avail_resolutions.is_empty
+  if which == "resolution"
+    return y + 20 + 6 + 32 + 4
+  if has_res
+    y += 20 + 6 + 32 + 6
+  y + 20 + 6 + 32 + 4
+
 def _build_menu th:SheafTheme ctl:SheafController win_w:i64 win_h:i64 -> Array[El]
   if ctl.open_menu == "app"
     mut menus: Array[El] = [
-      ui.Menu (win_w - 300) (th.toolbar_height + 4) width=180 children=[
-        ui.MenuItem "Sheaf   ▸" action="menu:cat:Sheaf",
-        ui.MenuItem "File   ▸" action="menu:cat:File",
-        ui.MenuItem "Edit   ▸" action="menu:cat:Edit",
-        ui.MenuItem "Scanner   ▸" action="menu:cat:Scanner",
-        ui.MenuItem "Page   ▸" action="menu:cat:Page",
-        ui.MenuItem "View   ▸" action="menu:cat:View",
-        ui.MenuItem "Help   ▸" action="menu:cat:Help"
+      _menu_box th (win_w - 300) (th.toolbar_height + 4) 180 [
+        _menu_item th "Sheaf   ▸" "menu:cat:Sheaf" true false,
+        _menu_item th "File   ▸" "menu:cat:File" true false,
+        _menu_item th "Edit   ▸" "menu:cat:Edit" true false,
+        _menu_item th "Scanner   ▸" "menu:cat:Scanner" true false,
+        _menu_item th "Page   ▸" "menu:cat:Page" true false,
+        _menu_item th "View   ▸" "menu:cat:View" true false,
+        _menu_item th "Help   ▸" "menu:cat:Help" true false
       ]
     ]
     if not ctl.open_submenu.is_empty
-      sub_items = _submenu_items ctl ctl.open_submenu
+      sub_items = _submenu_items th ctl ctl.open_submenu
       if not sub_items.is_empty
         sy = th.toolbar_height + 4 + (_submenu_y_off ctl.open_submenu)
-        menus.push (ui.Menu (win_w - 554) sy width=248 children=sub_items)
+        menus.push (_menu_box th (win_w - 554) sy 248 sub_items)
     return menus
 
   if ctl.open_menu == "source"
     mut ch: Array[El] = []
     for s in ctl.scanner.avail_sources
-      ch.push (ui.MenuItem s checked=(ctl.scanner.source_val == s) action="set:source:$s")
+      ch.push (_menu_item th s "set:source:$s" true (ctl.scanner.source_val == s))
     if ch.is_empty
-      ch.push (ui.MenuItem "Flatbed (glass)" checked=(ctl.scanner.source_val == "Flatbed (glass)") action="set:source:Flatbed (glass)")
-    return [ui.Menu (win_w - 290) (th.toolbar_height + 76) width=276 children=ch]
+      ch.push (_menu_item th "Flatbed (glass)" "set:source:Flatbed (glass)" true (ctl.scanner.source_val == "Flatbed (glass)"))
+    return [_menu_box th (win_w - 290) (_combo_y_for ctl th "source") 276 ch]
 
   if ctl.open_menu == "mode"
     mut ch: Array[El] = []
     for m in ctl.scanner.avail_modes
-      ch.push (ui.MenuItem m checked=(ctl.scanner.mode_val == m) action="set:mode:$m")
+      ch.push (_menu_item th m "set:mode:$m" true (ctl.scanner.mode_val == m))
     if ch.is_empty
-      ch.push (ui.MenuItem "Colour" checked=(ctl.scanner.mode_val == "Colour") action="set:mode:Colour")
-    return [ui.Menu (win_w - 290) (th.toolbar_height + 132) width=276 children=ch]
+      ch.push (_menu_item th "Colour" "set:mode:Colour" true (ctl.scanner.mode_val == "Colour"))
+    return [_menu_box th (win_w - 290) (_combo_y_for ctl th "mode") 276 ch]
 
   if ctl.open_menu == "resolution"
     mut ch: Array[El] = []
     for r in ctl.scanner.avail_resolutions
       lbl = _dpi_label r
-      ch.push (ui.MenuItem lbl checked=(ctl.scanner.dpi_val == r) action="set:resolution:${r} dpi")
-    return [ui.Menu (win_w - 290) (th.toolbar_height + 188) width=276 children=ch]
+      ch.push (_menu_item th lbl "set:resolution:${r} dpi" true (ctl.scanner.dpi_val == r))
+    return [_menu_box th (win_w - 290) (_combo_y_for ctl th "resolution") 276 ch]
 
   if ctl.open_menu == "size"
     mut sch: Array[El] = []
     for sz in ctl.scanner.avail_sizes
-      sch.push (ui.MenuItem sz checked=(ctl.scanner.size_val == sz) action="set:size:$sz")
-    return [ui.Menu (win_w - 290) (th.toolbar_height + 244) width=276 children=sch]
+      sch.push (_menu_item th sz "set:size:$sz" true (ctl.scanner.size_val == sz))
+    return [_menu_box th (win_w - 290) (_combo_y_for ctl th "size") 276 sch]
 
   if ctl.open_menu.starts_with "opt:"
     oname = ctl.open_menu[4:]
@@ -248,11 +304,11 @@ def _build_menu th:SheafTheme ctl:SheafController win_w:i64 win_h:i64 -> Array[E
     for o in ctl.scanner.options
       if o.name == oname
         for c in o.choices
-          ch.push (ui.MenuItem c checked=(o.value == c) action="opt:set:${o.name}:$c")
+          ch.push (_menu_item th c "opt:set:${o.name}:$c" true (o.value == c))
     if not ch.is_empty
       mx = (win_w / 2) - 10
       my = (win_h / 2) - 80
-      return [ui.Menu mx my width=260 children=ch]
+      return [_menu_box th mx my 260 ch]
   []
 
 def render ctl:SheafController win_w:i64 win_h:i64 -> UiTree
@@ -303,7 +359,7 @@ def render ctl:SheafController win_w:i64 win_h:i64 -> UiTree
     ui.Button "Save…" width=76 height=30 pad=12 radius=15 enabled=has_pages has_bg=true bg=th.field has_fg=true fg=th.fg action="action:save",
     ui.Button "@icon:application-menu|open-menu" width=28 height=30 pad=6 radius=7 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg action="menu:toggle_app",
     ui.Button "@icon:help-contents|help-about" width=30 height=30 pad=6 radius=15 has_bg=true bg=(ui.rgba 0 0 0 0) has_fg=true fg=th.fg action="action:help",
-    ui.ChromeButtons
+    _chrome_buttons th
   ]
 
   mut root_ch: Array[El] = [

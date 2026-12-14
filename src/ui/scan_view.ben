@@ -14,8 +14,8 @@ struct GlassRect
 def platen_rect sc:ScannerSession sidebar_shown:bool toolbar_h:i64 sidebar_w:i64 settings_w:i64 win_w:i64 win_h:i64 tray_h:i64 -> GlassRect
   mut sx: i64 = 0
   if sidebar_shown
-    sx = sidebar_w
-  center_w = win_w - sx - settings_w
+    sx = sidebar_w + 1
+  center_w = win_w - sx - settings_w - 1
   body_h = win_h - toolbar_h - tray_h - 2
   mut avail_w = center_w - 48
   mut avail_h = body_h - 48

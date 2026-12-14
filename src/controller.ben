@@ -51,6 +51,7 @@ struct SheafController
   save_ocr: bool
   save_quality: i64
   save_folder: String
+  save_only_selected: bool
   tooltip_text: String
 
 def _pad2 n:i64 -> String
@@ -147,6 +148,7 @@ def _make_ctl cfg:Settings sc:ScannerSession st:PageStore -> SheafController
     save_ocr: cfg.ocr
     save_quality: q
     save_folder: fld
+    save_only_selected: false
     tooltip_text: ""
 
 def new_fast -> SheafController
@@ -316,6 +318,68 @@ impl SheafController
   def edit_current_page inout self op:String -> ()
     self.edit_page_at self.store.current op
 
+  def edit_targets inout self op:String -> ()
+    mut idxs: Array[i64] = []
+    mut i: i64 = 0
+    while i < self.store.pages.length
+      if self.store.pages[i].selected
+        idxs.push i
+      i += 1
+    if idxs.is_empty and self.store.current >= 0 and self.store.current < self.store.pages.length
+      idxs.push self.store.current
+    if idxs.is_empty
+      return ()
+    mut changed_any = false
+    mut last_msg = ""
+    for ti in idxs
+      msg = pages.page_store_edit self.store ti op
+      if msg.starts_with "Updated"
+        changed_any = true
+      elif not msg.is_empty
+        last_msg = msg
+    if not changed_any and not last_msg.is_empty
+      if last_msg.starts_with "Couldn't"
+        self.show_toast last_msg true ""
+      elif op == "straighten" or op == "autocrop"
+        self.show_toast last_msg false ""
+    self.cropping = false
+
+  def select_only inout self idx:i64 -> ()
+    if idx < 0 or idx >= self.store.pages.length
+      return ()
+    mut k: i64 = 0
+    while k < self.store.pages.length
+      mut p = self.store.pages[k]
+      p.selected = (k == idx)
+      self.store.pages[k] = p
+      k += 1
+    self.store.current = idx
+
+  def tray_click inout self idx:i64 ctrl:bool shift:bool -> ()
+    if idx < 0 or idx >= self.store.pages.length
+      return ()
+    if ctrl
+      mut p = self.store.pages[idx]
+      p.selected = not p.selected
+      self.store.pages[idx] = p
+      self.store.current = idx
+    elif shift and self.store.current >= 0
+      mut a = self.store.current
+      mut b = idx
+      if a > b
+        tmp = a
+        a = b
+        b = tmp
+      mut k: i64 = 0
+      while k < self.store.pages.length
+        mut p = self.store.pages[k]
+        p.selected = (k >= a and k <= b)
+        self.store.pages[k] = p
+        k += 1
+      self.store.current = idx
+    else
+      self.select_only idx
+
   def delete_current_page inout self -> ()
     n = pages.page_store_delete_targets self.store
     if n > 0 and self.store.pages.is_empty
@@ -351,15 +415,17 @@ impl SheafController
     if use_dir.is_empty
       use_dir = self.settings.save_folder
     mut list_to_save: Array[PageInfo] = []
-    for p in self.store.pages
-      if p.selected
-        list_to_save.push p
+    if self.save_only_selected
+      for p in self.store.pages
+        if p.selected
+          list_to_save.push p
     if list_to_save.is_empty
       list_to_save = self.store.pages
     opts = ExportOptions { format: use_fmt, jpeg_quality: self.save_quality, ocr: self.save_ocr, ocr_language: self.settings.ocr_language }
     dest = export_save list_to_save use_dir use_name opts
     if not dest.is_empty
-      self.store.dirty = false
+      if not self.save_only_selected
+        self.store.dirty = false
       pages.page_store_keep self.store
       self.active_sheet = ""
       self.focused_field = ""
@@ -394,6 +460,7 @@ impl SheafController
       if self.save_folder.is_empty
         self.save_folder = settings.user_dir "DOCUMENTS"
       self.save_name = format_suggested_name self.settings.name_pattern
+      self.save_only_selected = false
       self.focused_field = "save_name"
     elif sheet_name == "help"
       self.help_tab = 0

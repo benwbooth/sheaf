@@ -1,6 +1,7 @@
 ## Direct 1-to-1 port of sheaf/src/main.rs
 ## Wires the full modular Sheaf port: core/* + desktop + scanner + controller + bridge + ui/*
 import ui
+import wayland
 import env
 import ffi
 import fs
@@ -70,10 +71,16 @@ def global_menu_spec ctl:SheafController -> String
 def tooltip_for_action act:String -> String
   if act == "toggle:sidebar"
     return "Show or hide the scanner list  (Ctrl+Alt+S)"
+  if act == "tab:scanner"
+    return "The scanner's glass: overview, selection and settings  (Ctrl+1)"
+  if act == "tab:pages"
+    return "Look at the selected page up close and fix it  (Ctrl+2)"
   if act == "action:overview"
     return "A quick, rough scan of the whole glass  (Ctrl+Shift+P)"
   if act == "action:scan"
     return "Scan  (Ctrl+Return)"
+  if act == "action:stop"
+    return "Stop scanning  (Esc)"
   if act == "action:save"
     return "Save the pages as a PDF or as pictures  (Ctrl+S)"
   if act == "menu:toggle_app"
@@ -82,6 +89,12 @@ def tooltip_for_action act:String -> String
     return "Sheaf Help  (F1)"
   if act == "refresh:scanners"
     return "Look for scanners again  (F5)"
+  if act == "action:detect"
+    return "Select the document found on the overview  (Ctrl+D)"
+  if act == "action:wholearea"
+    return "Scan the whole glass (clear the selection)  (Ctrl+Shift+A)"
+  if act == "action:more"
+    return "More scanner options  (Ctrl+Shift+O)"
   if act == "page:rotleft"
     return "Rotate left  (Ctrl+L)"
   if act == "page:rotright"
@@ -90,6 +103,14 @@ def tooltip_for_action act:String -> String
     return "Level a tilted page  (Ctrl+T)"
   if act == "page:autocrop"
     return "Trim the empty border  (Ctrl+K)"
+  if act == "page:crop_toggle"
+    return "Crop by hand (drag a box, then Crop)  (Ctrl+Shift+K)"
+  if act == "page:delete"
+    return "Delete the selected pages  (Delete)"
+  if act == "page:prev"
+    return "Previous page  (Left)"
+  if act == "page:next"
+    return "Next page  (Right)"
   ""
 
 def save_shot_to canvas:i64 tree:UiTree out_path:String -> bool
@@ -283,6 +304,15 @@ def run_test_steps inout ctl:SheafController canvas:i64 win_w:i64 win_h:i64 shot
       ctl.view_tab = arg.to_i64 ?? 0
     elif cmd == "act"
       bridge.dispatch ctl arg
+    elif cmd == "key"
+      kp = arg.split ","
+      if kp.length >= 2
+        kc = kp[0].to_i64 ?? 0
+        km = kp[1].to_i64 ?? 0
+        _ = handle_key ctl kc "" km
+      elif kp.length == 1
+        kc = kp[0].to_i64 ?? 0
+        _ = handle_key ctl kc "" 0
     elif cmd == "sheet"
       ctl.open_sheet arg
     elif cmd == "save"
@@ -305,7 +335,10 @@ def run_test_steps inout ctl:SheafController canvas:i64 win_w:i64 win_h:i64 shot
         _ = save_shot_to canvas tree sub_p
   ()
 
-def handle_key inout ctl:SheafController key_code:i64 ch:String -> bool
+def handle_key inout ctl:SheafController key_code:i64 ch:String mods:i64 -> bool
+  shift = (mods & 1) != 0
+  ctrl = (mods & 4) != 0
+  alt = (mods & 8) != 0
   if key_code == 1
     ## KEY_ESC
     if not ctl.drag_mode.is_empty
@@ -348,6 +381,100 @@ def handle_key inout ctl:SheafController key_code:i64 ch:String -> bool
       ctl.sheet_scroll = 0
       return true
     return false
+  if ctrl and alt and key_code == 31
+    ## Ctrl+Alt+S -> toggle sidebar
+    bridge.dispatch ctl "toggle:sidebar"
+    return true
+  if ctrl and shift
+    if key_code == 25
+      ## Ctrl+Shift+P -> Overview
+      bridge.dispatch ctl "action:overview"
+      return true
+    if key_code == 30
+      ## Ctrl+Shift+A -> Whole Glass
+      bridge.dispatch ctl "action:wholearea"
+      return true
+    if key_code == 24
+      ## Ctrl+Shift+O -> More Options
+      bridge.dispatch ctl "action:more"
+      return true
+    if key_code == 37
+      ## Ctrl+Shift+K -> Crop by hand
+      bridge.dispatch ctl "page:crop"
+      return true
+    if key_code == 49
+      ## Ctrl+Shift+N -> Start Over
+      bridge.dispatch ctl "action:startover"
+      return true
+  if ctrl and not alt
+    if key_code == 28
+      ## Ctrl+Return -> Scan
+      bridge.dispatch ctl "action:scan"
+      return true
+    if key_code == 31
+      ## Ctrl+S -> Save
+      bridge.dispatch ctl "action:save"
+      return true
+    if key_code == 32
+      ## Ctrl+D -> Select Document
+      bridge.dispatch ctl "action:detect"
+      return true
+    if key_code == 38
+      ## Ctrl+L -> Rotate Left
+      bridge.dispatch ctl "page:rotleft"
+      return true
+    if key_code == 19
+      ## Ctrl+R -> Rotate Right
+      bridge.dispatch ctl "page:rotright"
+      return true
+    if key_code == 20
+      ## Ctrl+T -> Straighten
+      bridge.dispatch ctl "page:straighten"
+      return true
+    if key_code == 37
+      ## Ctrl+K -> Crop to Content
+      bridge.dispatch ctl "page:autocrop"
+      return true
+    if key_code == 105
+      ## Ctrl+Left -> Move Earlier
+      bridge.dispatch ctl "page:moveup"
+      return true
+    if key_code == 106
+      ## Ctrl+Right -> Move Later
+      bridge.dispatch ctl "page:movedown"
+      return true
+    if key_code == 30
+      ## Ctrl+A -> Select All Pages
+      bridge.dispatch ctl "action:selectall"
+      return true
+    if key_code == 44
+      ## Ctrl+Z -> Undo
+      bridge.dispatch ctl "action:undo"
+      return true
+    if key_code == 2
+      ## Ctrl+1 -> Scanner view
+      bridge.dispatch ctl "tab:scanner"
+      return true
+    if key_code == 3
+      ## Ctrl+2 -> Pages view
+      bridge.dispatch ctl "tab:pages"
+      return true
+    if key_code == 51
+      ## Ctrl+, -> Settings
+      bridge.dispatch ctl "action:settings"
+      return true
+    if key_code == 53
+      ## Ctrl+/ -> Keyboard Shortcuts
+      bridge.dispatch ctl "action:shortcutlist"
+      return true
+    if key_code == 17
+      ## Ctrl+W -> Close Window
+      bridge.dispatch ctl "action:close"
+      return true
+    if key_code == 16
+      ## Ctrl+Q -> Quit
+      bridge.dispatch ctl "quit"
+      return true
   if key_code == 59
     ## KEY_F1
     bridge.dispatch ctl "action:help"
@@ -356,7 +483,7 @@ def handle_key inout ctl:SheafController key_code:i64 ch:String -> bool
     ## KEY_F5
     bridge.dispatch ctl "refresh:scanners"
     return true
-  if key_code == 111 or key_code == 14
+  if (key_code == 111 or key_code == 14) and not ctl.cropping
     ## KEY_DELETE / KEY_BACKSPACE
     bridge.dispatch ctl "page:delete"
     return true
@@ -368,12 +495,12 @@ def handle_key inout ctl:SheafController key_code:i64 ch:String -> bool
   if key_code == 105
     ## KEY_LEFT
     if ctl.store.current > 0
-      ctl.store.current -= 1
+      ctl.select_only (ctl.store.current - 1)
       return true
   if key_code == 106
     ## KEY_RIGHT
     if ctl.store.current + 1 < ctl.store.pages.length
-      ctl.store.current += 1
+      ctl.select_only (ctl.store.current + 1)
       return true
   false
 
@@ -450,6 +577,16 @@ def run_app -> i64
     bridge.dispatch ctl "set:resolution:600 dpi"
     print "dpi after 600 select  = ${ctl.scanner.dpi_val}"
     print "pixels_text           = ${ctl.scanner.pixels_text}"
+    _ = handle_key ctl 31 "" 12
+    print "sidebar after C-A-S   = ${ctl.sidebar_shown}"
+    _ = handle_key ctl 31 "" 12
+    _ = handle_key ctl 51 "" 4
+    print "sheet after Ctrl+,    = ${ctl.active_sheet}"
+    _ = handle_key ctl 1 "" 0
+    print "sheet after Esc       = ${ctl.active_sheet}"
+    _ = handle_key ctl 53 "" 4
+    print "sheet after Ctrl+/    = ${ctl.active_sheet}"
+    _ = handle_key ctl 1 "" 0
     return 0
 
   if want_bench
@@ -479,10 +616,16 @@ def run_app -> i64
   test_spec = env.get "SHEAF_TEST" ?? ""
 
   mut ctl = controller.new_fast
-  mut win_w: i64 = 1180
-  mut win_h: i64 = 820
+  mut win_w: i64 = ctl.settings.win_width
+  mut win_h: i64 = ctl.settings.win_height
+  if win_w < 760
+    win_w = 1180
+  if win_h < 560
+    win_h = 820
 
   if not env_shot.is_empty or not test_spec.is_empty
+    win_w = 1180
+    win_h = 820
     canvas = ui.canvas_new win_w win_h
     if not test_spec.is_empty
       ctl.scanner.refresh
@@ -507,6 +650,8 @@ def run_app -> i64
         ffi.write_i64 disc_flag 0 1
       ui.ui_wake_ui
       devs
+    if ctl.settings.win_maximized
+      ui.window_toggle_maximize
     init_w = ui.window_width
     init_h = ui.window_height
     if init_w >= 640 and init_h >= 480
@@ -580,20 +725,36 @@ def run_app -> i64
           dirty = true
         elif not act.is_empty
           now_c = os_monotonic_ms ()
-          mut eff_act = act
-          if (act.starts_with "page:select:") and act == last_click_act and (now_c - last_click_ms) <= 450
-            eff_act = "page:open:${act[12:]}"
-          last_click_act = act
-          last_click_ms = now_c
-          bridge.dispatch ctl eff_act
-          dirty = true
+          mods = wayland.sget wayland.wl_state 36
+          m_shift = (mods & 1) != 0
+          m_ctrl = (mods & 4) != 0
+          if (act.starts_with "page:select:") and (m_ctrl or m_shift)
+            pidx = act[12:].to_i64 ?? -1
+            ctl.tray_click pidx m_ctrl m_shift
+            last_click_act = act
+            last_click_ms = now_c
+            dirty = true
+          else
+            mut eff_act = act
+            if (act.starts_with "page:select:") and act == last_click_act and (now_c - last_click_ms) <= 450
+              eff_act = "page:open:${act[12:]}"
+            last_click_act = act
+            last_click_ms = now_c
+            bridge.dispatch ctl eff_act
+            dirty = true
       elif ev == 2
         nw = ui.window_width
         nh = ui.window_height
+        is_max = (wayland.sget wayland.wl_state 39) != 0
         if nw >= 640 and nh >= 480
           win_w = nw
           win_h = nh
           ui.canvas_resize canvas win_w win_h
+          ctl.settings.win_maximized = is_max
+          if not is_max
+            ctl.settings.win_width = win_w
+            ctl.settings.win_height = win_h
+          settings.settings_save ctl.settings
           dirty = true
       elif ev == 3
         if not ctl.active_sheet.is_empty
@@ -603,7 +764,8 @@ def run_app -> i64
             ctl.sheet_scroll = 0
           dirty = true
       elif ev == 4
-        if handle_key ctl ui.key_code ui.key_char
+        mods = wayland.sget wayland.wl_state 36
+        if handle_key ctl ui.key_code ui.key_char mods
           dirty = true
       elif ev == 5
         if not ctl.drag_mode.is_empty

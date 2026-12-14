@@ -51,6 +51,9 @@ struct Settings
   auto_crop: bool = false
   show_advanced: bool = false
   welcomed: bool = false
+  win_width: i64 = 1180
+  win_height: i64 = 820
+  win_maximized: bool = false
 
 def settings_default -> Settings
   Settings
@@ -67,6 +70,9 @@ def settings_default -> Settings
     auto_crop: false
     show_advanced: false
     welcomed: false
+    win_width: 1180
+    win_height: 820
+    win_maximized: false
 
 def settings_path -> String
   "${config_home}/sheaf/settings.json"
@@ -86,6 +92,9 @@ def settings_to_json s:Settings -> String
   f.push (json.kv_bool "auto_crop" s.auto_crop)
   f.push (json.kv_bool "show_advanced" s.show_advanced)
   f.push (json.kv_bool "welcomed" s.welcomed)
+  f.push (json.kv_int "win_width" s.win_width)
+  f.push (json.kv_int "win_height" s.win_height)
+  f.push (json.kv_bool "win_maximized" s.win_maximized)
   json.obj f
 
 def settings_load -> Settings
@@ -108,6 +117,9 @@ def settings_load -> Settings
     auto_crop: (j.get "auto_crop").as_bool ?? d.auto_crop
     show_advanced: (j.get "show_advanced").as_bool ?? d.show_advanced
     welcomed: (j.get "welcomed").as_bool ?? d.welcomed
+    win_width: (j.get "win_width").as_i64 ?? d.win_width
+    win_height: (j.get "win_height").as_i64 ?? d.win_height
+    win_maximized: (j.get "win_maximized").as_bool ?? d.win_maximized
 
 def settings_save s:Settings -> ()
   p = settings_path

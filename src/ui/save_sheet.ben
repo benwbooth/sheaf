@@ -31,16 +31,19 @@ def _slider_row th:SheafTheme pct:i64 dec_act:String inc_act:String -> El
     ui.Label "${pct}%" size=13 fg=th.fg width=42 height=20
   ]
 
-def render th:SheafTheme cfg:Settings page_count:i64 save_name:String save_fmt:String save_ocr:bool save_qual:i64 save_dir:String focused_field:String -> El
+def render th:SheafTheme cfg:Settings page_count:i64 selected_count:i64 only_selected:bool save_name:String save_fmt:String save_ocr:bool save_qual:i64 save_dir:String focused_field:String -> El
   docs_dir = settings.user_dir "DOCUMENTS"
   pics_dir = settings.user_dir "PICTURES"
   langs = ocr_languages
   has_ocr = not langs.is_empty
+  show_which = selected_count > 0 and selected_count < page_count
   mut card_h: i64 = 382
   if save_fmt == "pdf"
     card_h += 32
   if save_fmt != "png"
     card_h += 36
+  if show_which
+    card_h += 40
 
   mut ch: Array[El] = [
     ui.Label "Save Scans" size=17 bold=true fg=th.fg height=24,
@@ -72,6 +75,12 @@ def render th:SheafTheme cfg:Settings page_count:i64 save_name:String save_fmt:S
     ch.push (ui.Checkbox ocr_lbl checked=save_ocr width=460 action="save:ocr")
   if save_fmt != "png"
     ch.push (_slider_row th save_qual "save:quality:down" "save:quality:up")
+  if show_which
+    ch.push (ui.Row spacing=8 height=30 children=[
+      ui.Button "All $page_count pages" width=150 height=28 pad=10 radius=14 primary=(not only_selected) has_bg=only_selected bg=th.field has_fg=only_selected fg=th.fg action="save:which:all",
+      ui.Button "The $selected_count selected" width=164 height=28 pad=10 radius=14 primary=only_selected has_bg=(not only_selected) bg=th.field has_fg=(not only_selected) fg=th.fg action="save:which:selected",
+      ui.Spacer 1
+    ])
   ch.push (ui.Spacer 1)
   ch.push (ui.Row spacing=10 height=30 children=[
     ui.Spacer 1,
