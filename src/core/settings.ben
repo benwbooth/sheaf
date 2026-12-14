@@ -37,9 +37,15 @@ def user_dir key:String -> String
     "DOWNLOAD" -> "$h/Downloads"
     _ -> "$h/Documents"
 
+struct DeviceOptEntry
+  device: String
+  opt_name: String
+  opt_value: String
+
 struct Settings
   appearance: String = "auto"
   last_device: String = ""
+  device_options: Array[DeviceOptEntry]
   format: String = "pdf"
   jpeg_quality: i64 = 85
   ocr: bool = false
@@ -56,9 +62,11 @@ struct Settings
   win_maximized: bool = false
 
 def settings_default -> Settings
+  empty_opts: Array[DeviceOptEntry] = []
   Settings
     appearance: "auto"
     last_device: ""
+    device_options: empty_opts
     format: "pdf"
     jpeg_quality: 85
     ocr: false
@@ -77,10 +85,153 @@ def settings_default -> Settings
 def settings_path -> String
   "${config_home}/sheaf/settings.json"
 
+def settings_get_device_opts s:Settings dev:String -> Array[DeviceOptEntry]
+  mut out: Array[DeviceOptEntry] = []
+  if dev.is_empty
+    return out
+  for e in s.device_options
+    if e.device == dev
+      out.push e
+  out
+
+def settings_set_device_opt inout s:Settings dev:String opt_name:String opt_value:String -> ()
+  if dev.is_empty or opt_name.is_empty
+    return ()
+  mut i: i64 = 0
+  while i < s.device_options.length
+    e = s.device_options[i]
+    if e.device == dev and e.opt_name == opt_name
+      s.device_options[i] = DeviceOptEntry { device: dev, opt_name: opt_name, opt_value: opt_value }
+      return ()
+    i += 1
+  s.device_options.push (DeviceOptEntry { device: dev, opt_name: opt_name, opt_value: opt_value })
+
+def _json_esc s:String -> String
+  mut r = string.replace s "\\" "\\\\"
+  r = string.replace r "\"" "\\\""
+  r
+
+def _device_options_to_json opts:Array[DeviceOptEntry] -> String
+  mut devs: Array[String] = []
+  for e in opts
+    mut seen = false
+    for d in devs
+      if d == e.device
+        seen = true
+        break
+    if not seen
+      devs.push e.device
+  mut dev_fields: Array[String] = []
+  for d in devs
+    mut kvs: Array[String] = []
+    for e in opts
+      if e.device == d
+        kvs.push (json.kv e.opt_name e.opt_value)
+    dev_fields.push "\"${_json_esc d}\":${json.obj kvs}"
+  json.obj dev_fields
+
+def _parse_json_string_at raw:String pos_in:i64 -> Array[String]
+  n = raw.length
+  mut i = pos_in
+  if i >= n or (str_byte_at raw i) != 34
+    return ["", "$i"]
+  i += 1
+  mut out = ""
+  while i < n
+    b = str_byte_at raw i
+    if b == 92 and i + 1 < n
+      nb = str_byte_at raw (i + 1)
+      if nb == 110
+        out = "$out\n"
+      elif nb == 116
+        out = "$out\t"
+      elif nb == 34
+        out = "$out\""
+      elif nb == 92
+        out = "$out\\"
+      else
+        out = "$out${raw[(i + 1):(i + 2)]}"
+      i += 2
+    elif b == 34
+      return [out, "${i + 1}"]
+    else
+      out = "$out${raw[i:(i + 1)]}"
+      i += 1
+  [out, "$i"]
+
+def _skip_ws raw:String pos_in:i64 -> i64
+  n = raw.length
+  mut i = pos_in
+  while i < n
+    b = str_byte_at raw i
+    if b == 32 or b == 10 or b == 13 or b == 9
+      i += 1
+    else
+      break
+  i
+
+def _parse_device_options_json obj_s:String -> Array[DeviceOptEntry]
+  mut out: Array[DeviceOptEntry] = []
+  t = obj_s.trim
+  if not (t.starts_with "{")
+    return out
+  n = t.length
+  mut i = _skip_ws t 1
+  while i < n
+    if (str_byte_at t i) == 125
+      break
+    if (str_byte_at t i) == 44
+      i = _skip_ws t (i + 1)
+      continue
+    if (str_byte_at t i) != 34
+      break
+    dk = _parse_json_string_at t i
+    dev_name = dk[0]
+    i = _skip_ws t (dk[1].to_i64 ?? n)
+    if i >= n or (str_byte_at t i) != 58
+      break
+    i = _skip_ws t (i + 1)
+    if i >= n or (str_byte_at t i) != 123
+      break
+    i = _skip_ws t (i + 1)
+    while i < n
+      if (str_byte_at t i) == 125
+        i = _skip_ws t (i + 1)
+        break
+      if (str_byte_at t i) == 44
+        i = _skip_ws t (i + 1)
+        continue
+      if (str_byte_at t i) != 34
+        break
+      ok = _parse_json_string_at t i
+      oname = ok[0]
+      i = _skip_ws t (ok[1].to_i64 ?? n)
+      if i >= n or (str_byte_at t i) != 58
+        break
+      i = _skip_ws t (i + 1)
+      if i < n and (str_byte_at t i) == 34
+        ov = _parse_json_string_at t i
+        oval = ov[0]
+        i = _skip_ws t (ov[1].to_i64 ?? n)
+        out.push (DeviceOptEntry { device: dev_name, opt_name: oname, opt_value: oval })
+      else
+        mut vs = i
+        while i < n
+          b = str_byte_at t i
+          if b == 44 or b == 125
+            break
+          i += 1
+        oval = t[vs:i].trim
+        if not oval.is_empty
+          out.push (DeviceOptEntry { device: dev_name, opt_name: oname, opt_value: oval })
+        i = _skip_ws t i
+  out
+
 def settings_to_json s:Settings -> String
   mut f: Array[String] = []
   f.push (json.kv "appearance" s.appearance)
   f.push (json.kv "last_device" s.last_device)
+  f.push "\"device_options\":${_device_options_to_json s.device_options}"
   f.push (json.kv_int "jpeg_quality" s.jpeg_quality)
   f.push (json.kv "format" s.format)
   f.push (json.kv_bool "ocr" s.ocr)
@@ -97,15 +248,49 @@ def settings_to_json s:Settings -> String
   f.push (json.kv_bool "win_maximized" s.win_maximized)
   json.obj f
 
+def _extract_json_obj raw:String key:String -> String
+  needle = "\"$key\":"
+  idx = str_index_of raw needle
+  if idx < 0
+    return ""
+  n = raw.length
+  mut i = _skip_ws raw (idx + needle.length)
+  if i >= n or (str_byte_at raw i) != 123
+    return ""
+  start = i
+  mut depth: i64 = 0
+  mut in_str = false
+  mut esc = false
+  while i < n
+    b = str_byte_at raw i
+    if esc
+      esc = false
+    elif b == 92 and in_str
+      esc = true
+    elif b == 34
+      in_str = not in_str
+    elif not in_str
+      if b == 123
+        depth += 1
+      elif b == 125
+        depth -= 1
+        if depth == 0
+          return raw[start:(i + 1)]
+    i += 1
+  ""
+
 def settings_load -> Settings
   d = settings_default
   raw = (fs.read_text settings_path) ?? ""
   if raw.is_empty
     return d
   j = json.parse raw
+  dev_opts_raw = _extract_json_obj raw "device_options"
+  parsed_dev_opts = _parse_device_options_json dev_opts_raw
   Settings
     appearance: (j.get "appearance").as_str ?? d.appearance
     last_device: (j.get "last_device").as_str ?? d.last_device
+    device_options: parsed_dev_opts
     format: (j.get "format").as_str ?? d.format
     jpeg_quality: (j.get "jpeg_quality").as_i64 ?? d.jpeg_quality
     ocr: (j.get "ocr").as_bool ?? d.ocr

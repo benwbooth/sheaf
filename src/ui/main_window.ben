@@ -367,7 +367,7 @@ def render ctl:SheafController win_w:i64 win_h:i64 -> UiTree
     ui.Divider,
     _build_body th ctl has_dev can_preview body_h win_w,
     ui.Divider,
-    page_tray.render th ctl.store.pages ctl.store.current
+    page_tray.render th ctl.store.pages ctl.store.current ctl.tray_scroll_x win_w ctl.tray_drag_cur
   ]
 
   if ctl.active_sheet.is_empty
@@ -379,7 +379,7 @@ def render ctl:SheafController win_w:i64 win_h:i64 -> UiTree
       pr = page_view.image_rect ctl.store.pages[ctl.store.current] ctl.sidebar_shown th.toolbar_height th.sidebar_width win_w win_h th.tray_height
       for sp in (selection_box.overlay_popups th pr.x pr.y pr.w pr.h ctl.crop_x0 ctl.crop_y0 ctl.crop_x1 ctl.crop_y1 "pagecrop")
         root_ch.push sp
-    for hp in (page_tray.hover_popups th ctl.store.pages ctl.hover_action win_h)
+    for hp in (page_tray.hover_popups th ctl.store.pages ctl.hover_action ctl.tray_scroll_x win_w win_h ctl.tray_drag_cur)
       root_ch.push hp
 
   if not ctl.tooltip_text.is_empty and ctl.active_sheet.is_empty

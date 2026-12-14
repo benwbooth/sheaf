@@ -53,6 +53,13 @@ struct SheafController
   save_folder: String
   save_only_selected: bool
   tooltip_text: String
+  async_mode: bool
+  pending_scan_op: String
+  tray_scroll_x: i64
+  tray_drag_origin: i64
+  tray_drag_cur: i64
+  tray_drag_pid: i64
+  tray_drag_start_x: i64
 
 def _pad2 n:i64 -> String
   if n < 10
@@ -150,6 +157,13 @@ def _make_ctl cfg:Settings sc:ScannerSession st:PageStore -> SheafController
     save_folder: fld
     save_only_selected: false
     tooltip_text: ""
+    async_mode: false
+    pending_scan_op: ""
+    tray_scroll_x: 0
+    tray_drag_origin: -1
+    tray_drag_cur: -1
+    tray_drag_pid: 0
+    tray_drag_start_x: 0
 
 def new_fast -> SheafController
   cfg = settings.settings_load
@@ -208,22 +222,35 @@ impl SheafController
     self.settings.show_advanced = not self.settings.show_advanced
     settings.settings_save self.settings
 
+  def open_device_and_restore inout self name:String -> ()
+    self.scanner.open_device name
+    saved = settings.settings_get_device_opts self.settings name
+    for e in saved
+      self.scanner.set_option e.opt_name e.opt_value
+
+  def set_scanner_option inout self opt_name:String val:String -> ()
+    self.scanner.set_option opt_name val
+    if not self.scanner.device.is_empty and opt_name != "size"
+      settings.settings_set_device_opt self.settings self.scanner.device opt_name val
+      settings.settings_save self.settings
+
   def select_device inout self idx:i64 -> ()
     if idx >= 0 and idx < self.scanner.devices.length
       d = self.scanner.devices[idx]
-      self.scanner.open_device d.name
+      self.open_device_and_restore d.name
       self.settings.last_device = d.name
       settings.settings_save self.settings
 
-  def do_preview inout self -> ()
-    if self.scanner.device.is_empty or self.scanner.busy
-      return ()
+  def begin_preview inout self -> ()
     self.scanner.busy = true
     self.scanner.busy_kind = "preview"
+    self.scanner.progress = 20
     self.scanner.status = "Making an overview…"
-    res = sane.scan_with_options self.scanner.device "Flatbed (glass)" self.scanner.mode_val 75 0.0 0.0 1.0 1.0 (self.scanner.glass_w_mm as f64) (self.scanner.glass_h_mm as f64) "/tmp" "sheaf_ben_preview" false self.scanner.options
+
+  def finish_preview inout self res:String -> ()
     self.scanner.busy = false
     self.scanner.busy_kind = ""
+    self.scanner.progress = 0
     if self.scanner.is_feeder
       self.scanner.status = "Document feeder"
     else
@@ -249,18 +276,27 @@ impl SheafController
             self.scanner.pb_y1 = cb.y1
           else
             self.scanner.preview_bounds_set = false
-    else
+    elif not (res.contains "cancelled")
       self.show_toast "The overview failed: ${res}" true ""
 
-  def do_scan inout self -> ()
+  def do_preview inout self -> ()
     if self.scanner.device.is_empty or self.scanner.busy
       return ()
+    self.begin_preview
+    if self.async_mode
+      self.pending_scan_op = "preview"
+      return ()
+    res = sane.scan_with_options self.scanner.device "Flatbed (glass)" self.scanner.mode_val 75 0.0 0.0 1.0 1.0 (self.scanner.glass_w_mm as f64) (self.scanner.glass_h_mm as f64) "/tmp" "sheaf_ben_preview" false self.scanner.options
+    self.finish_preview res
+
+  def begin_scan inout self -> ()
     self.scanner.busy = true
     self.scanner.busy_kind = "scan"
-    self.scanner.progress = 50
+    self.scanner.progress = 15
     self.scanner.status = "Scanning…"
     _ = fs.mkdir_p self.store.dir
-    res = self.scanner.feeder_loop self.store.dir "scan_${self.store.next_id}"
+
+  def finish_scan inout self res:String -> ()
     self.scanner.busy = false
     self.scanner.busy_kind = ""
     self.scanner.progress = 0
@@ -303,8 +339,18 @@ impl SheafController
       added = pages.page_store_add_batch self.store p_paths p_ws p_hs self.scanner.dpi_val
       if added > 1
         self.show_toast "$added pages scanned." false ""
-    else
+    elif not (res.contains "cancelled")
       self.show_toast "Scan failed: ${res}" true ""
+
+  def do_scan inout self -> ()
+    if self.scanner.device.is_empty or self.scanner.busy
+      return ()
+    self.begin_scan
+    if self.async_mode
+      self.pending_scan_op = "scan"
+      return ()
+    res = self.scanner.feeder_loop self.store.dir "scan_${self.store.next_id}"
+    self.finish_scan res
 
   def edit_page_at inout self idx:i64 op:String -> ()
     msg = pages.page_store_edit self.store idx op

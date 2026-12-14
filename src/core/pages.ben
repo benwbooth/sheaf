@@ -351,6 +351,36 @@ def page_store_move inout store:PageStore delta:i64 -> bool
   page_store_keep store
   true
 
+def page_store_move_live inout store:PageStore from_idx:i64 to_idx:i64 -> bool
+  if from_idx < 0 or from_idx >= store.pages.length or to_idx < 0 or to_idx >= store.pages.length or from_idx == to_idx
+    return false
+  moved = store.pages[from_idx]
+  mut without: Array[PageInfo] = []
+  mut i: i64 = 0
+  while i < store.pages.length
+    if i != from_idx
+      without.push store.pages[i]
+    i += 1
+  mut next: Array[PageInfo] = []
+  i = 0
+  while i < to_idx and i < without.length
+    next.push without[i]
+    i += 1
+  next.push moved
+  while i < without.length
+    next.push without[i]
+    i += 1
+  store.pages = next
+  store.current = to_idx
+  true
+
+def page_store_commit_move inout store:PageStore pid:i64 orig_from:i64 -> ()
+  store.dirty = true
+  empty_sp: Array[PageInfo] = []
+  empty_pids: Array[i64] = []
+  store.undo_stack.push (UndoOp { kind: "move", page_id: pid, from_idx: orig_from, saved_pages: empty_sp, pids: empty_pids })
+  page_store_keep store
+
 def page_store_clear inout store:PageStore -> ()
   if not store.pages.is_empty
     mut empty_pids: Array[i64] = []

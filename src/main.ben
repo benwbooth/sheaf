@@ -16,6 +16,7 @@ import main_window
 import theme
 import scan_view
 import page_view
+import page_tray
 
 def bflag b:bool -> String
   if b
@@ -265,6 +266,15 @@ def _begin_drag inout ctl:SheafController act:String mx:i64 my:i64 win_w:i64 win
   else
     ctl.drag_mode = act
 
+def _finish_drag inout ctl:SheafController -> ()
+  if ctl.drag_mode == "tray:reorder" and ctl.tray_drag_cur != ctl.tray_drag_origin and ctl.tray_drag_pid > 0
+    pages.page_store_commit_move ctl.store ctl.tray_drag_pid ctl.tray_drag_origin
+  ctl.drag_mode = ""
+  ctl.tray_drag_origin = -1
+  ctl.tray_drag_cur = -1
+  ctl.tray_drag_pid = 0
+  ctl.tray_drag_start_x = 0
+
 def run_test_steps inout ctl:SheafController canvas:i64 win_w:i64 win_h:i64 shot_path:String spec:String -> ()
   if spec.is_empty
     return ()
@@ -282,11 +292,11 @@ def run_test_steps inout ctl:SheafController canvas:i64 win_w:i64 win_h:i64 shot
     if cmd == "device"
       if ctl.scanner.devices.is_empty
         ctl.scanner.refresh
-      ctl.scanner.open_device arg
+      ctl.open_device_and_restore arg
     elif cmd == "set"
       col = str_index_of arg ":"
       if col >= 0
-        ctl.scanner.set_option arg[0:col] arg[(col + 1):]
+        ctl.set_scanner_option arg[0:col] arg[(col + 1):]
     elif cmd == "preview"
       ctl.do_preview
     elif cmd == "select"
@@ -587,6 +597,29 @@ def run_app -> i64
     _ = handle_key ctl 53 "" 4
     print "sheet after Ctrl+/    = ${ctl.active_sheet}"
     _ = handle_key ctl 1 "" 0
+    ## Audit drag start -> update -> mouse-up release (ev == 9)
+    _begin_drag ctl "selbox:h:se" 600 400 1180 820
+    _update_drag ctl 700 500 1180 820
+    drag_active = not ctl.drag_mode.is_empty
+    _finish_drag ctl
+    print "drag_release_ok       = ${drag_active and ctl.drag_mode.is_empty}"
+    ## Audit async scan state + Esc cancel
+    ctl.async_mode = true
+    ctl.scanner.device = "test:0"
+    bridge.dispatch ctl "action:scan"
+    async_busy = ctl.scanner.busy and ctl.pending_scan_op == "scan"
+    _ = handle_key ctl 1 "" 0
+    print "async_scan_cancel_ok  = ${async_busy and (not ctl.scanner.busy)}"
+    ctl.async_mode = false
+    ctl.pending_scan_op = ""
+    ## Audit per-device option & window geometry persistence round-trip
+    ctl.settings.win_width = 1320
+    ctl.settings.win_height = 900
+    settings.settings_set_device_opt ctl.settings "test:0" "resolution" "300"
+    saved_json = settings.settings_to_json ctl.settings
+    has_dev_opt = (saved_json.contains "\"device_options\"") and (saved_json.contains "\"test:0\"") and (saved_json.contains "\"300\"")
+    has_win_sz = (saved_json.contains "\"win_width\":1320") and (saved_json.contains "\"win_height\":900")
+    print "persist_opts_win_ok   = ${has_dev_opt and has_win_sz}"
     return 0
 
   if want_bench
@@ -636,6 +669,7 @@ def run_app -> i64
     return 0
 
   if ui.window_open_app "Sheaf" "sheaf" true
+    ctl.async_mode = true
     ctl.recover_session
     if not ctl.settings.welcomed and ctl.store.pages.is_empty
       ctl.open_sheet "welcome"
@@ -650,13 +684,24 @@ def run_app -> i64
         ffi.write_i64 disc_flag 0 1
       ui.ui_wake_ui
       devs
+    scan_flag = unsafe
+      p = ffi.alloc 8
+      ffi.write_i64 p 0 0
+      p
+    mut scan_running = false
+    mut scan_kind = ""
+    mut scan_res_path = ""
     if ctl.settings.win_maximized
       ui.window_toggle_maximize
-    init_w = ui.window_width
-    init_h = ui.window_height
-    if init_w >= 640 and init_h >= 480
-      win_w = init_w
-      win_h = init_h
+      init_w = ui.window_width
+      init_h = ui.window_height
+      if init_w >= 640 and init_h >= 480
+        win_w = init_w
+        win_h = init_h
+    else
+      ## Restore saved non-maximized window dimensions into Wayland state & initial surface buffer
+      wayland.sset wayland.wl_state 29 win_w
+      wayland.sset wayland.wl_state 30 win_h
     canvas = ui.canvas_new win_w win_h
     mut dirty = true
     mut hovered = ""
@@ -679,13 +724,65 @@ def run_app -> i64
             if not ctl.settings.last_device.is_empty
               for d in devs
                 if d.name == ctl.settings.last_device
-                  ctl.scanner.open_device d.name
+                  ctl.open_device_and_restore d.name
                   matched = true
                   break
             if (not matched) and devs.length == 1
-              ctl.scanner.open_device devs[0].name
+              ctl.open_device_and_restore devs[0].name
             elif not matched
               ctl.scanner.status = "No scanner chosen"
+          dirty = true
+
+      if not ctl.pending_scan_op.is_empty and not scan_running
+        op_kind = ctl.pending_scan_op
+        ctl.pending_scan_op = ""
+        scan_running = true
+        scan_kind = op_kind
+        scan_res_path = "/tmp/sheaf_scan_res_${time_unix_millis % 1000000}.txt"
+        unsafe
+          ffi.write_i64 scan_flag 0 0
+        w_dev = ctl.scanner.device
+        w_src = ctl.scanner.source_val
+        w_mode = ctl.scanner.mode_val
+        w_dpi = ctl.scanner.dpi_val
+        w_x0 = ctl.scanner.area_x0
+        w_y0 = ctl.scanner.area_y0
+        w_x1 = ctl.scanner.area_x1
+        w_y1 = ctl.scanner.area_y1
+        w_gw = (ctl.scanner.glass_w_mm as f64)
+        w_gh = (ctl.scanner.glass_h_mm as f64)
+        w_dir = ctl.store.dir
+        w_pfx = "scan_${ctl.store.next_id}"
+        w_adf = ctl.scanner.is_feeder
+        w_opts = ctl.scanner.options
+        w_out = scan_res_path
+        _ = spawn fn () -> ()
+          mut res = ""
+          if op_kind == "preview"
+            res = sane.scan_with_options w_dev "Flatbed (glass)" w_mode 75 0.0 0.0 1.0 1.0 w_gw w_gh "/tmp" "sheaf_ben_preview" false w_opts
+          else
+            res = sane.scan_with_options w_dev w_src w_mode w_dpi w_x0 w_y0 w_x1 w_y1 w_gw w_gh w_dir w_pfx w_adf w_opts
+          _ = fs.write_text w_out res
+          unsafe
+            ffi.write_i64 scan_flag 0 1
+          ui.ui_wake_ui
+          ()
+        dirty = true
+
+      if scan_running
+        s_rdy = unsafe
+          ffi.read_i64 scan_flag 0
+        if s_rdy == 1
+          scan_running = false
+          res = (fs.read_text scan_res_path) ?? ""
+          _ = fs.remove_file scan_res_path
+          if scan_kind == "preview"
+            ctl.finish_preview res
+          else
+            ctl.finish_scan res
+          dirty = true
+        elif ctl.scanner.busy
+          ctl.scanner.progress = ((ctl.scanner.progress + 7) % 85) + 10
           dirty = true
 
       if ctl.toast_until_ms > 0 and (os_monotonic_ms ()) >= ctl.toast_until_ms
@@ -699,7 +796,9 @@ def run_app -> i64
         dirty = false
 
       mut ev: i64 = 0
-      if ctl.toast_until_ms > 0
+      if scan_running
+        ev = ui.window_wait_event_timeout 120
+      elif ctl.toast_until_ms > 0
         ev = ui.window_wait_event_timeout 250
       else
         ev = ui.window_wait_event
@@ -707,7 +806,7 @@ def run_app -> i64
         ctl.should_quit = true
       elif ev == 1
         if not ctl.drag_mode.is_empty
-          ctl.drag_mode = ""
+          _finish_drag ctl
           dirty = true
           continue
         act = ui.hit_test tree ui.mouse_x ui.mouse_y
@@ -736,12 +835,26 @@ def run_app -> i64
             dirty = true
           else
             mut eff_act = act
-            if (act.starts_with "page:select:") and act == last_click_act and (now_c - last_click_ms) <= 450
+            is_dbl = (act.starts_with "page:select:") and act == last_click_act and (now_c - last_click_ms) <= 450
+            if is_dbl
               eff_act = "page:open:${act[12:]}"
             last_click_act = act
             last_click_ms = now_c
             bridge.dispatch ctl eff_act
+            if (act.starts_with "page:select:") and not is_dbl
+              pidx = act[12:].to_i64 ?? -1
+              if pidx >= 0 and pidx < ctl.store.pages.length
+                ctl.drag_mode = "tray:pending"
+                ctl.tray_drag_origin = pidx
+                ctl.tray_drag_cur = pidx
+                ctl.tray_drag_pid = ctl.store.pages[pidx].id
+                ctl.tray_drag_start_x = ui.mouse_x
             dirty = true
+      elif ev == 9
+        ## Mouse button released: terminate SelectionBox, PageCrop, or PageTray reorder drag
+        if not ctl.drag_mode.is_empty
+          _finish_drag ctl
+          dirty = true
       elif ev == 2
         nw = ui.window_width
         nh = ui.window_height
@@ -757,11 +870,20 @@ def run_app -> i64
           settings.settings_save ctl.settings
           dirty = true
       elif ev == 3
+        sd = ui.ui_scroll_dy
+        th_cur = theme.dark
         if not ctl.active_sheet.is_empty
-          sd = ui.ui_scroll_dy
           ctl.sheet_scroll += (sd * 12)
           if ctl.sheet_scroll < 0
             ctl.sheet_scroll = 0
+          dirty = true
+        elif ui.mouse_y >= (win_h - th_cur.tray_height) and not ctl.store.pages.is_empty
+          max_sc = page_tray.tray_max_scroll ctl.store.pages th_cur.tray_height win_w
+          ctl.tray_scroll_x += (sd * 48)
+          if ctl.tray_scroll_x < 0
+            ctl.tray_scroll_x = 0
+          if ctl.tray_scroll_x > max_sc
+            ctl.tray_scroll_x = max_sc
           dirty = true
       elif ev == 4
         mods = wayland.sget wayland.wl_state 36
@@ -769,8 +891,24 @@ def run_app -> i64
           dirty = true
       elif ev == 5
         if not ctl.drag_mode.is_empty
-          _update_drag ctl ui.mouse_x ui.mouse_y win_w win_h
-          dirty = true
+          if not ui.mouse_down
+            _finish_drag ctl
+            dirty = true
+          elif ctl.drag_mode == "tray:pending"
+            dx = ui.mouse_x - ctl.tray_drag_start_x
+            if dx > 8 or dx < -8
+              ctl.drag_mode = "tray:reorder"
+              dirty = true
+          elif ctl.drag_mode == "tray:reorder"
+            th_cur = theme.dark
+            tgt = page_tray.tray_index_at ctl.store.pages th_cur.tray_height ctl.tray_scroll_x ui.mouse_x
+            if tgt >= 0 and tgt != ctl.tray_drag_cur
+              if pages.page_store_move_live ctl.store ctl.tray_drag_cur tgt
+                ctl.tray_drag_cur = tgt
+                dirty = true
+          else
+            _update_drag ctl ui.mouse_x ui.mouse_y win_w win_h
+            dirty = true
         else
           nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
           if nhov != hovered

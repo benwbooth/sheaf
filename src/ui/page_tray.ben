@@ -1,5 +1,5 @@
 ## Direct 1-to-1 port of sheaf/qml/PageTray.qml
-## 169px bottom tray with scanned page thumbnails, selection highlight, and hover quick rotate/delete overlay.
+## 169px bottom tray with scanned page thumbnails, horizontal scrolling, drag-to-reorder, selection highlight, and hover quick rotate/delete overlay.
 import ui
 import pages
 import theme
@@ -14,42 +14,130 @@ def _thumb_w p:PageInfo card_h:i64 -> i64
       tw = 180
   tw
 
-def render th:SheafTheme pages:Array[PageInfo] current_idx:i64 -> El
+def tray_content_width pages:Array[PageInfo] tray_h:i64 -> i64
+  if pages.is_empty
+    return 0
+  card_h = tray_h - 46
+  mut total: i64 = 0
+  mut i: i64 = 0
+  for p in pages
+    if i > 0
+      total += 14
+    total += (_thumb_w p card_h) + 8
+    i += 1
+  total
+
+def tray_max_scroll pages:Array[PageInfo] tray_h:i64 win_w:i64 -> i64
+  total = tray_content_width pages tray_h
+  mut avail = win_w - 20
+  if avail < 200
+    avail = 200
+  if total <= avail
+    return 0
+  ## Reserve space for left/right scroll buttons when overflowing
+  mut avail_btn = win_w - 84
+  if avail_btn < 160
+    avail_btn = 160
+  mut m = total - avail_btn
+  if m < 0
+    m = 0
+  m
+
+def tray_index_at pages:Array[PageInfo] tray_h:i64 scroll_x:i64 mx:i64 -> i64
+  if pages.is_empty
+    return -1
+  card_h = tray_h - 46
+  mut start_x: i64 = 10
+  if scroll_x > 0
+    start_x = 42
+  target_x = (mx - start_x) + scroll_x
+  mut cx: i64 = 0
+  mut i: i64 = 0
+  for p in pages
+    cw = (_thumb_w p card_h) + 8
+    if target_x < cx + cw + 7
+      return i
+    cx += cw + 14
+    i += 1
+  pages.length - 1
+
+def render th:SheafTheme pages:Array[PageInfo] current_idx:i64 scroll_x:i64 win_w:i64 drag_cur:i64 -> El
   mut ch: Array[El] = []
   if pages.is_empty
     ch.push (ui.Spacer 1)
     ch.push (ui.Label "Scanned pages appear here. Drag them to put them in order." size=13 align=1 fg=th.fg_secondary height=24)
     ch.push (ui.Spacer 1)
   else
-    mut row_ch: Array[El] = []
-    mut i: i64 = 0
     card_h = th.tray_height - 46
-    for p in pages
-      is_sel = p.selected or (i == current_idx)
-      mut frame_bg = ui.rgba 0 0 0 0
-      mut frame_border = ui.rgba 0 0 0 0
-      mut lbl_fg = th.fg_secondary
-      if is_sel
-        frame_bg = ui.rgba 10 132 255 56
-        frame_border = th.accent
-        lbl_fg = th.accent
-      tw = _thumb_w p card_h
-      img_el = ui.Image p.thumb width=tw height=card_h action="page:select:$i"
-      inner_card = ui.Card pad=1 spacing=0 width=(tw + 2) height=(card_h + 2) radius=2 bg=(ui.rgb 255 255 255) border=th.separator action="page:select:$i" children=[img_el]
-      outer_card = ui.Card pad=3 spacing=0 width=(tw + 8) height=(card_h + 8) radius=6 bg=frame_bg border=frame_border action="page:select:$i" children=[inner_card]
-      row_ch.push (ui.Column spacing=4 width=(tw + 8) children=[
-        outer_card,
-        ui.Label "${i + 1}" size=11 align=1 bold=false fg=lbl_fg height=16
+    max_sc = tray_max_scroll pages th.tray_height win_w
+    mut sc = scroll_x
+    if sc < 0
+      sc = 0
+    if sc > max_sc
+      sc = max_sc
+    has_left = sc > 0
+    has_right = max_sc > 0 and sc < max_sc
+    mut avail_w = win_w - 20
+    if has_left
+      avail_w -= 32
+    if has_right
+      avail_w -= 32
+    if avail_w < 120
+      avail_w = 120
+
+    mut row_ch: Array[El] = []
+    if has_left
+      row_ch.push (ui.Column spacing=0 width=24 children=[
+        ui.Spacer 1,
+        ui.Button "‹" width=24 height=48 pad=0 radius=12 has_bg=true bg=th.field has_fg=true fg=th.fg action="tray:scroll:left",
+        ui.Spacer 1
       ])
+
+    mut cx: i64 = 0
+    mut used_w: i64 = 0
+    mut i: i64 = 0
+    for p in pages
+      tw = _thumb_w p card_h
+      cw = tw + 8
+      if cx + cw > sc and used_w < avail_w
+        is_sel = p.selected or (i == current_idx)
+        is_drag = (i == drag_cur)
+        mut frame_bg = ui.rgba 0 0 0 0
+        mut frame_border = ui.rgba 0 0 0 0
+        mut lbl_fg = th.fg_secondary
+        if is_drag
+          frame_bg = ui.rgba 10 132 255 96
+          frame_border = th.accent
+          lbl_fg = th.accent
+        elif is_sel
+          frame_bg = ui.rgba 10 132 255 56
+          frame_border = th.accent
+          lbl_fg = th.accent
+        img_el = ui.Image p.thumb width=tw height=card_h action="page:select:$i"
+        inner_card = ui.Card pad=1 spacing=0 width=(tw + 2) height=(card_h + 2) radius=2 bg=(ui.rgb 255 255 255) border=th.separator action="page:select:$i" children=[img_el]
+        outer_card = ui.Card pad=3 spacing=0 width=cw height=(card_h + 8) radius=6 bg=frame_bg border=frame_border action="page:select:$i" children=[inner_card]
+        row_ch.push (ui.Column spacing=4 width=cw children=[
+          outer_card,
+          ui.Label "${i + 1}" size=11 align=1 bold=is_drag fg=lbl_fg height=16
+        ])
+        used_w += cw + 14
+      cx += cw + 14
       i += 1
+
     row_ch.push (ui.Spacer 1)
+    if has_right
+      row_ch.push (ui.Column spacing=0 width=24 children=[
+        ui.Spacer 1,
+        ui.Button "›" width=24 height=48 pad=0 radius=12 has_bg=true bg=th.field has_fg=true fg=th.fg action="tray:scroll:right",
+        ui.Spacer 1
+      ])
     ch.push (ui.Row spacing=14 height=(th.tray_height - 18) children=row_ch)
   ui.Column pad=10 spacing=4 height=th.tray_height has_bg=true bg=th.window children=ch
 
 ## Hover quick-action glass bar overlaid at bottom center of the hovered thumbnail
-def hover_popups th:SheafTheme pages:Array[PageInfo] hover_act:String win_h:i64 -> Array[El]
+def hover_popups th:SheafTheme pages:Array[PageInfo] hover_act:String scroll_x:i64 win_w:i64 win_h:i64 drag_cur:i64 -> Array[El]
   mut out: Array[El] = []
-  if pages.is_empty or hover_act.is_empty
+  if pages.is_empty or hover_act.is_empty or drag_cur >= 0
     return out
   mut hov_idx: i64 = -1
   if hover_act.starts_with "page:select:"
@@ -63,22 +151,39 @@ def hover_popups th:SheafTheme pages:Array[PageInfo] hover_act:String win_h:i64 
   if hov_idx < 0 or hov_idx >= pages.length
     return out
   card_h = th.tray_height - 46
+  max_sc = tray_max_scroll pages th.tray_height win_w
+  mut sc = scroll_x
+  if sc < 0
+    sc = 0
+  if sc > max_sc
+    sc = max_sc
   mut cx: i64 = 10
+  if sc > 0
+    cx = 48
+  mut raw_x: i64 = 0
+  mut vis_x: i64 = cx
   mut k: i64 = 0
-  while k < hov_idx
-    cx += (_thumb_w pages[k] card_h) + 8 + 14
+  while k < pages.length
+    cw = (_thumb_w pages[k] card_h) + 8
+    if k == hov_idx
+      if raw_x + cw <= sc
+        return out
+      bar_w: i64 = 88
+      bar_x = vis_x + ((cw - bar_w) / 2)
+      bar_y = (win_h - th.tray_height) + 10 + card_h - 24
+      if bar_x >= 4 and bar_x + bar_w <= win_w - 4
+        out.push (ui.Popup bar_x bar_y width=bar_w dismiss_action="" children=[
+          ui.Card pad=2 spacing=0 width=bar_w height=28 radius=7 bg=th.glass_menu border=th.separator children=[
+            ui.Row spacing=2 height=24 children=[
+              ui.Icon "object-rotate-left" width=24 height=24 fg=th.fg action="page:rotleft_at:$hov_idx",
+              ui.Icon "object-rotate-right" width=24 height=24 fg=th.fg action="page:rotright_at:$hov_idx",
+              ui.Icon "edit-delete" width=24 height=24 fg=th.fg action="page:delete_at:$hov_idx"
+            ]
+          ]
+        ])
+      return out
+    if raw_x + cw > sc
+      vis_x += cw + 14
+    raw_x += cw + 14
     k += 1
-  tw = _thumb_w pages[hov_idx] card_h
-  bar_w: i64 = 88
-  bar_x = cx + ((tw + 8 - bar_w) / 2)
-  bar_y = (win_h - th.tray_height) + 10 + card_h - 24
-  out.push (ui.Popup bar_x bar_y width=bar_w dismiss_action="" children=[
-    ui.Card pad=2 spacing=0 width=bar_w height=28 radius=7 bg=th.glass_menu border=th.separator children=[
-      ui.Row spacing=2 height=24 children=[
-        ui.Icon "object-rotate-left" width=24 height=24 fg=th.fg action="page:rotleft_at:$hov_idx",
-        ui.Icon "object-rotate-right" width=24 height=24 fg=th.fg action="page:rotright_at:$hov_idx",
-        ui.Icon "edit-delete" width=24 height=24 fg=th.fg action="page:delete_at:$hov_idx"
-      ]
-    ]
-  ])
   out

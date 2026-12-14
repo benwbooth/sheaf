@@ -21,7 +21,7 @@ def _step_option inout ctl:SheafController oname:String dir:i64 -> ()
         mut nxt = (cur_idx + dir) % o.choices.length
         if nxt < 0
           nxt += o.choices.length
-        ctl.scanner.set_option oname o.choices[nxt]
+        ctl.set_scanner_option oname o.choices[nxt]
         return ()
       elif o.has_range
         mut step = o.step_val
@@ -40,10 +40,10 @@ def _step_option inout ctl:SheafController oname:String dir:i64 -> ()
           nf = o.max_val
         if o.kind == "int"
           ni = sane.to_i64 (nf + 0.5)
-          ctl.scanner.set_option oname "$ni"
+          ctl.set_scanner_option oname "$ni"
         else
           nt = sane.to_i64 (nf * 10.0 + 0.5)
-          ctl.scanner.set_option oname "${nt / 10}.${nt % 10}"
+          ctl.set_scanner_option oname "${nt / 10}.${nt % 10}"
         return ()
 
 def dispatch inout ctl:SheafController act:String -> ()
@@ -128,7 +128,7 @@ def dispatch inout ctl:SheafController act:String -> ()
     mut dname = ctl.scanner.duplex_opt_name
     if dname.is_empty
       dname = "duplex"
-    ctl.scanner.set_option dname val_s
+    ctl.set_scanner_option dname val_s
   elif act == "refresh:scanners"
     ctl.scanner.refresh
   elif act == "action:overview"
@@ -352,15 +352,21 @@ def dispatch inout ctl:SheafController act:String -> ()
     ctl.scanner.set_area 0.04 0.04 0.96 0.96
   elif act == "selbox:clear"
     ctl.scanner.clear_area
+  elif act == "tray:scroll:left"
+    ctl.tray_scroll_x -= 160
+    if ctl.tray_scroll_x < 0
+      ctl.tray_scroll_x = 0
+  elif act == "tray:scroll:right"
+    ctl.tray_scroll_x += 160
   elif act.starts_with "device:"
     idx = act[7:].to_i64 ?? -1
     ctl.select_device idx
   elif act.starts_with "set:source:"
-    ctl.scanner.set_option "source" act[11:]
+    ctl.set_scanner_option "source" act[11:]
   elif act.starts_with "set:mode:"
-    ctl.scanner.set_option "mode" act[9:]
+    ctl.set_scanner_option "mode" act[9:]
   elif act.starts_with "set:resolution:"
-    ctl.scanner.set_option "resolution" act[15:]
+    ctl.set_scanner_option "resolution" act[15:]
   elif act.starts_with "set:size:"
     ctl.scanner.set_option "size" act[9:]
   elif act.starts_with "opt:toggle:"
@@ -369,7 +375,7 @@ def dispatch inout ctl:SheafController act:String -> ()
     mut nv = "true"
     if cur == "true"
       nv = "false"
-    ctl.scanner.set_option oname nv
+    ctl.set_scanner_option oname nv
   elif act.starts_with "opt:cycle:"
     _step_option ctl act[10:] 1
   elif act.starts_with "opt:inc:"
@@ -377,9 +383,9 @@ def dispatch inout ctl:SheafController act:String -> ()
   elif act.starts_with "opt:dec:"
     _step_option ctl act[8:] -1
   elif act.starts_with "opt:btn:"
-    ctl.scanner.set_option act[8:] "true"
+    ctl.set_scanner_option act[8:] "true"
   elif act.starts_with "opt:set:"
     rest = act[8:]
     col = str_index_of rest ":"
     if col >= 0
-      ctl.scanner.set_option rest[0:col] rest[(col + 1):]
+      ctl.set_scanner_option rest[0:col] rest[(col + 1):]
