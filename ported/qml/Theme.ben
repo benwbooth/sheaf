@@ -1,4 +1,4 @@
-## Auto-ported from Theme.qml via ben-port (QML -> BenUI).
+## Auto-ported from Theme.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # pragma Singleton
@@ -14,10 +14,10 @@ ui.QtObject
     { if(!name) return "" const ns = name.split("|") return ns.map(n => n.endsWith("-symbolic") ? n : n + "-symbolic").concat(ns).join("|") }
   # qml:Theme.qml:23
   def iconUrl name:Any tint:Any -> Any
-    { if(!name) return "" const t = tint != = undefined and tint.a > 0 ? "&tint=" + tint.toString().replace("#", "") : "" return "image://icon/" + name + "?r=" +(dark ? "d" : "l") + t }
-  hearthDark: bool = { const m =(hearth or { }).mode or "dark" if(m == = "light") return false if(m == = "auto") { const h = new Date().getHours(); return h < 7 or h >= 19 } return true }
-  dark: bool = mode == = "dark" ? true : mode == = "light" ? false : hearthDark
-  pt: i64 = 1.125
+    { if(!name) return "" const t = tint != undefined and tint.a > 0 ? "&tint=" + tint.toString().replace("#", "") : "" return "image://icon/" + name + "?r=" +(dark ? "d" : "l") + t }
+  hearthDark: bool = { const m =(hearth or { }).mode or "dark" if(m == "light") return false if(m == "auto") { const h = new Date().getHours(); return h < 7 or h >= 19 } return true }
+  dark: bool = mode == "dark" ? true : mode == "light" ? false : hearthDark
+  pt: f64 = 1.125
   accent: String = (hearth or { }
   #0a84ff = "#007aff") readonly property color accentText : "#ffffff" readonly property color window : dark ? "#1e1e20" : "#ffffff" readonly property color content : dark ? "#1e1e20" : "#ffffff" readonly property color sidebar : dark ? Qt.rgba(0.20, 0.205, 0.22, 0.97
   ) = Qt.rgba(0.955, 0.955, 0.965, 0.98)
@@ -46,12 +46,12 @@ ui.QtObject
     { return families.indexOf(f) >= 0 }
   family: String = has("SF Pro") ? "SF Pro" : has("SF Pro Text") ? "SF Pro Text" : has("Inter") ?
   Inter = has("Inter Variable") ? "Inter Variable" : has("Noto Sans") ? "Noto Sans" : "sans-serif"
-  fontScale: i64 = family.indexOf("Inter") == = 0 ? 0.962 : 1.0
-  body: i64 = Math.round(13 * pt * fontScale * 10) / 10
-  small: i64 = Math.round(11 * pt * fontScale * 10) / 10
-  caption: i64 = Math.round(10 * pt * fontScale * 10) / 10
-  title: i64 = Math.round(15 * pt * fontScale * 10) / 10
-  large: i64 = Math.round(20 * pt * fontScale * 10) / 10
+  fontScale: f64 = family.indexOf("Inter") == 0 ? 0.962 : 1.0
+  body: f64 = Math.round(13 * pt * fontScale * 10) / 10
+  small: f64 = Math.round(11 * pt * fontScale * 10) / 10
+  caption: f64 = Math.round(10 * pt * fontScale * 10) / 10
+  title: f64 = Math.round(15 * pt * fontScale * 10) / 10
+  large: f64 = Math.round(20 * pt * fontScale * 10) / 10
   mono: String = has("JetBrains Mono") ? "JetBrains Mono" : has("SF Mono") ? "SF Mono" : "monospace"
   toolbarHeight: i64 = Math.round(52 * pt)
   controlHeight: i64 = Math.round(28 * pt)

@@ -1,4 +1,4 @@
-## Auto-ported from GSlider.qml via ben-port (QML -> BenUI).
+## Auto-ported from GSlider.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -37,5 +37,5 @@ ui.Slider
       border.width = 1
   # qml:GSlider.qml:26 (GTip)
   ui.GTip
-    visible = s.hovered and s.tip != = "" and !s.pressed
+    visible = s.hovered and s.tip != "" and !s.pressed
     text = s.tip

@@ -1,4 +1,4 @@
-## Auto-ported from ScanSettings.qml via ben-port (QML -> BenUI).
+## Auto-ported from ScanSettings.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -18,7 +18,7 @@ ui.Rect
   color = Theme.sidebar
   # qml:ScanSettings.qml:20
   def opt name:Any -> Any
-    { for(const o of options) if(o.name == = name) return o return null }
+    { for(const o of options) if(o.name == name) return o return null }
   # qml:ScanSettings.qml:24
   def usable o:Any -> Any
     { return o and o.active and o.settable }
@@ -28,17 +28,17 @@ ui.Rect
   source: Any = opt("source")
   mode: Any = opt("mode")
   resolution: Any = opt("resolution")
-  duplex: Any = { for(const o of options) if(o.type == = "bool" and(/ duplex / i.test(o.name) or / duplex | both sides / i.test(o.title))) return o return null }
-  glass: Any = { const x = opt("br-x"), y = opt("br-y") if(!x or !y or !x.range or !y.range or x.unit != = "mm") return null return { w : x.range.max - x.range.min, h : y.range.max - y.range.min } }
+  duplex: Any = { for(const o of options) if(o.type == "bool" and(/ duplex / i.test(o.name) or / duplex | both sides / i.test(o.title))) return o return null }
+  glass: Any = { const x = opt("br-x"), y = opt("br-y") if(!x or !y or !x.range or !y.range or x.unit != "mm") return null return { w : x.range.max - x.range.min, h : y.range.max - y.range.min } }
   # qml:ScanSettings.qml:42
   def modeLabel m:Any -> Any
-    { const s = String(m).toLowerCase() if(s.indexOf("color") >= 0 or s.indexOf("colour") >= 0) return "Colour" if(s.indexOf("gray") >= 0 or s.indexOf("grey") >= 0) return "Gray (black and white photo)" if(s.indexOf("lineart") >= 0 or s.indexOf("binary") >= 0 or s == = "black & white" or s.indexOf("black") >= 0) return "Text (pure black and white)" if(s.indexOf("halftone") >= 0) return "Halftone (dots)" return String(m) }
+    { const s = String(m).toLowerCase() if(s.indexOf("color") >= 0 or s.indexOf("colour") >= 0) return "Colour" if(s.indexOf("gray") >= 0 or s.indexOf("grey") >= 0) return "Gray (black and white photo)" if(s.indexOf("lineart") >= 0 or s.indexOf("binary") >= 0 or s == "black & white" or s.indexOf("black") >= 0) return "Text (pure black and white)" if(s.indexOf("halftone") >= 0) return "Halftone (dots)" return String(m) }
   # qml:ScanSettings.qml:50
   def sourceLabel s:Any -> Any
     { const l = String(s).toLowerCase() if(l.indexOf("duplex") >= 0) return "Document feeder, both sides" if(l.indexOf("adf") >= 0 or l.indexOf("feeder") >= 0 or l.indexOf("automatic") >= 0) return "Document feeder" if(l.indexOf("flatbed") >= 0 or l.indexOf("normal") >= 0) return "Flatbed (glass)" if(l.indexOf("transparen") >= 0 or l.indexOf("tpu") >= 0) return "Film / slides" return String(s) }
   resolutions: Any = { const r = resolution if(!r) return[] const common =[75, 100, 150, 200, 300, 400, 600, 1200, 2400, 4800] if(r.list) { let v = r.list.filter(x => x > 0) if(v.length > 12) v = v.filter(x => common.indexOf(x) >= 0) return v } if(r.range) return common.filter(x => x >= r.range.min and x <= r.range.max) return[] }
   sizes: Any = { const out =[{ text : "Whole glass", area : null }] if(area) out.push({ text : "My selection", area : area, current : true }) const g = glass if(g) { for(const p of[["A4", 210, 297],["US Letter", 215.9, 279.4],["US Legal", 215.9, 355.6],["A5", 148, 210],["Photo 4×6 in", 101.6, 152.4],["Photo 5×7 in", 127, 177.8],["Business card", 85, 55]]) { if(p[1] <= g.w + 0.5 and p[2] <= g.h + 0.5) out.push({ text : p[0], area :[0, 0, Math.min(1, p[1] / g.w), Math.min(1, p[2] / g.h)] }) } } return out }
-  pixelsText: String = { const g = glass, r = resolution if(!g or !r or typeof r.value != = "number") return "" const a = area or[0, 0, 1, 1] const w = Math.round((a[2] - a[0]) * g.w / 25.4 * r.value) const h = Math.round((a[3] - a[1]) * g.h / 25.4 * r.value) const mm = Math.round((a[2] - a[0]) * g.w) + " × " + Math.round((a[3] - a[1]) * g.h) + " mm" return w + " × " + h + " pixels (" + mm + ")" }
+  pixelsText: String = { const g = glass, r = resolution if(!g or !r or typeof r.value != "number") return "" const a = area or[0, 0, 1, 1] const w = Math.round((a[2] - a[0]) * g.w / 25.4 * r.value) const h = Math.round((a[3] - a[1]) * g.h / 25.4 * r.value) const mm = Math.round((a[2] - a[0]) * g.w) + " × " + Math.round((a[3] - a[1]) * g.h) + " mm" return w + " × " + h + " pixels (" + mm + ")" }
   # qml:ScanSettings.qml:93 (Flickable)
   ui.Scroll
     anchors.fill = parent
@@ -75,7 +75,7 @@ ui.Rect
         visible = ss.usable(ss.duplex)
         width = parent.width
         text = "Both sides of each sheet"
-        checked = ss.duplex ? ss.duplex.value == = true : false
+        checked = ss.duplex ? ss.duplex.value == true : false
         tip = "Scan the front and the back of each sheet in the feeder (duplex)."
         onToggled = ss.set(ss.duplex.name, checked)
       # qml:ScanSettings.qml:123 (GLabel)
@@ -100,19 +100,19 @@ ui.Rect
       ui.GCombo
         visible = ss.usable(ss.resolution) and ss.resolutions.length > 0
         width = parent.width
-        model = ss.resolutions.map(r => r + " dpi" +(r == = 150 ? " — screen, email" : r == = 300 ? " — documents" : r == = 600 ? " — photos, small print" : ""))
+        model = ss.resolutions.map(r => r + " dpi" +(r == 150 ? " — screen, email" : r == 300 ? " — documents" : r == 600 ? " — photos, small print" : ""))
         currentIndex = ss.resolution ? ss.resolutions.indexOf(Math.round(ss.resolution.value)) : - 1
         displayText = ss.resolution ? Math.round(ss.resolution.value) + " dpi" : ""
         tip = "Dots per inch. 300 dpi suits documents and text recognition; higher is slower and makes bigger files."
         onActivated = i => ss.set("resolution", ss.resolutions[i])
       # qml:ScanSettings.qml:144 (GLabel)
       ui.GLabel
-        visible = ss.glass != = null
+        visible = ss.glass != null
         text = "Size"
         topPadding = 6
       # qml:ScanSettings.qml:145 (GCombo)
       ui.GCombo
-        visible = ss.glass != = null
+        visible = ss.glass != null
         width = parent.width
         model = ss.sizes.map(s => s.text)
         currentIndex = ss.area ? 1 : 0
@@ -120,7 +120,7 @@ ui.Rect
         onActivated = i => ss.areaPicked(ss.sizes[i].area)
       # qml:ScanSettings.qml:153 (GLabel)
       ui.GLabel
-        visible = ss.pixelsText != = ""
+        visible = ss.pixelsText != ""
         width = parent.width
         text = ss.pixelsText
         font.pixelSize = Theme.caption

@@ -1,4 +1,4 @@
-## Auto-ported from SelectionBox.qml via ben-port (QML -> BenUI).
+## Auto-ported from SelectionBox.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -9,7 +9,7 @@ ui.Box
   mut editable: bool = true
   mut color: String = Theme.accent
   # signal edited(var area)
-  minSize: i64 = 12
+  minSize: f64 = 12
   # qml:SelectionBox.qml:15
   def clamp01 v:Any -> Any
     { return Math.max(0, Math.min(1, v)) }
@@ -18,7 +18,7 @@ ui.Box
     { if(!a) { area = null; edited(null); return } const x0 = clamp01(Math.min(a[0], a[2])), x1 = clamp01(Math.max(a[0], a[2])) const y0 = clamp01(Math.min(a[1], a[3])), y1 = clamp01(Math.max(a[1], a[3])) area =[x0, y0, x1, y1] edited(area) }
   # qml:SelectionBox.qml:25 (Rectangle)
   ui.Rect
-    visible = sb.area != = null
+    visible = sb.area != null
     color = Qt.rgba(0, 0, 0, 0.35)
     x = 0
     y = 0
@@ -26,7 +26,7 @@ ui.Box
     height = box.y
   # qml:SelectionBox.qml:26 (Rectangle)
   ui.Rect
-    visible = sb.area != = null
+    visible = sb.area != null
     color = Qt.rgba(0, 0, 0, 0.35)
     x = 0
     y = box.y + box.height
@@ -34,7 +34,7 @@ ui.Box
     height = parent.height - y
   # qml:SelectionBox.qml:27 (Rectangle)
   ui.Rect
-    visible = sb.area != = null
+    visible = sb.area != null
     color = Qt.rgba(0, 0, 0, 0.35)
     x = 0
     y = box.y
@@ -42,7 +42,7 @@ ui.Box
     height = box.height
   # qml:SelectionBox.qml:28 (Rectangle)
   ui.Rect
-    visible = sb.area != = null
+    visible = sb.area != null
     color = Qt.rgba(0, 0, 0, 0.35)
     x = box.x + box.width
     y = box.y
@@ -53,14 +53,14 @@ ui.Box
     anchors.fill = parent
     enabled = sb.editable
     cursorShape = Qt.CrossCursor
-    mut sx: i64 = 0
-    mut sy: i64 = 0
+    mut sx: f64 = 0
+    mut sy: f64 = 0
     onPressed = m => { sx = m.x; sy = m.y }
     onPositionChanged = m => { if(Math.abs(m.x - sx) < 4 and Math.abs(m.y - sy) < 4) return sb.setArea([sx / sb.width, sy / sb.height, m.x / sb.width, m.y / sb.height]) }
   # qml:SelectionBox.qml:44 (Rectangle)
   ui.Rect
     id = box
-    visible = sb.area != = null
+    visible = sb.area != null
     x = sb.area ? sb.area[0] * sb.width : 0
     y = sb.area ? sb.area[1] * sb.height : 0
     width = sb.area ?(sb.area[2] - sb.area[0]) * sb.width : 0
@@ -74,8 +74,8 @@ ui.Box
       anchors.margins = 8
       enabled = sb.editable
       cursorShape = pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-      mut px: i64 = 0
-      mut py: i64 = 0
+      mut px: f64 = 0
+      mut py: f64 = 0
       mut start: Any = null
       onPressed = m => { const p = mapToItem(sb, m.x, m.y); px = p.x; py = p.y; start = sb.area.slice() }
       onPositionChanged = m => { if(!start) return const p = mapToItem(sb, m.x, m.y) let dx =(p.x - px) / sb.width, dy =(p.y - py) / sb.height dx = Math.max(- start[0], Math.min(1 - start[2], dx)) dy = Math.max(- start[1], Math.min(1 - start[3], dy)) sb.setArea([start[0] + dx, start[1] + dy, start[2] + dx, start[3] + dy]) }
@@ -99,7 +99,7 @@ ui.Box
       ui.Rect
         id = h
         mut modelData: Any = None
-        visible = sb.area != = null and sb.editable
+        visible = sb.area != null and sb.editable
         width = 12
         height = 12
         radius = 6
@@ -112,6 +112,6 @@ ui.Box
         ui.MouseArea
           anchors.fill = parent
           anchors.margins = - 6
-          cursorShape = (h.modelData[0] == = 0.5) ? Qt.SizeVerCursor :(h.modelData[1] == = 0.5) ? Qt.SizeHorCursor :(h.modelData[0] == = h.modelData[1]) ?
+          cursorShape = (h.modelData[0] == 0.5) ? Qt.SizeVerCursor :(h.modelData[1] == 0.5) ? Qt.SizeHorCursor :(h.modelData[0] == h.modelData[1]) ?
           Qt.SizeFDiagCursor = Qt.SizeBDiagCursor
-          onPositionChanged = m => { const p = mapToItem(sb, m.x, m.y) const a = sb.area.slice() const fx = p.x / sb.width, fy = p.y / sb.height if(h.modelData[0] == = 0) a[0] = Math.min(fx, a[2] - sb.minSize / sb.width) if(h.modelData[0] == = 1) a[2] = Math.max(fx, a[0] + sb.minSize / sb.width) if(h.modelData[1] == = 0) a[1] = Math.min(fy, a[3] - sb.minSize / sb.height) if(h.modelData[1] == = 1) a[3] = Math.max(fy, a[1] + sb.minSize / sb.height) sb.setArea(a) }
+          onPositionChanged = m => { const p = mapToItem(sb, m.x, m.y) const a = sb.area.slice() const fx = p.x / sb.width, fy = p.y / sb.height if(h.modelData[0] == 0) a[0] = Math.min(fx, a[2] - sb.minSize / sb.width) if(h.modelData[0] == 1) a[2] = Math.max(fx, a[0] + sb.minSize / sb.width) if(h.modelData[1] == 0) a[1] = Math.min(fy, a[3] - sb.minSize / sb.height) if(h.modelData[1] == 1) a[3] = Math.max(fy, a[1] + sb.minSize / sb.height) sb.setArea(a) }

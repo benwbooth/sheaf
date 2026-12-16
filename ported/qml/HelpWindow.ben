@@ -1,4 +1,4 @@
-## Auto-ported from HelpWindow.qml via ben-port (QML -> BenUI).
+## Auto-ported from HelpWindow.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -13,8 +13,8 @@ ui.Sheet
   def openAt p:Any -> Any
     { page = p; search.text = ""; open(); search.forceActiveFocus() }
   q: String = search.text.trim().toLowerCase()
-  topics: Any = Help.topics.filter(t => q == = "" or(t.title + " " + t.body).toLowerCase().indexOf(q) >= 0)
-  keys: Any = Help.shortcuts.filter(s => q == = "" or(s.action + " " + s.keys.join(" ") + " " + s.group).toLowerCase().indexOf(q) >= 0)
+  topics: Any = Help.topics.filter(t => q == "" or(t.title + " " + t.body).toLowerCase().indexOf(q) >= 0)
+  keys: Any = Help.shortcuts.filter(s => q == "" or(s.action + " " + s.keys.join(" ") + " " + s.group).toLowerCase().indexOf(q) >= 0)
   # qml:HelpWindow.qml:17 (Row)
   ui.Row
     width = parent.width
@@ -22,8 +22,7 @@ ui.Sheet
     # qml:HelpWindow.qml:20 (Segmented)
     ui.Segmented
       model = [{ text : "Help", tip : "How to scan, fix and save pages" }
-      ,:
-        text = "Keyboard Shortcuts", tip : "Every shortcut"
+      ,.text = "Keyboard Shortcuts", tip : "Every shortcut"
       current = hw.page
       onPicked = i => hw.page = i
     # qml:HelpWindow.qml:25 (GField)
@@ -40,7 +39,7 @@ ui.Sheet
     height = Math.min(contentHeight,(hw.parent ? hw.parent.height : 700) - 220)
     clip = true
     spacing = 12
-    model = hw.page == = 0 ? hw.topics : hw.keys
+    model = hw.page == 0 ? hw.topics : hw.keys
     ScrollBar.vertical:
       # qml:HelpWindow.qml:40 (ScrollBar)
       ui.ScrollBar
@@ -50,11 +49,11 @@ ui.Sheet
       ui.Loader
         mut modelData: Any = None
         width = ListView.view.width - 12
-        sourceComponent = hw.page == = 0 ? topicC : keyC
+        sourceComponent = hw.page == 0 ? topicC : keyC
         mut d: Any = modelData
   # qml:HelpWindow.qml:48 (GLabel)
   ui.GLabel
-    visible = (hw.page == = 0 ? hw.topics : hw.keys).length == = 0
+    visible = (hw.page == 0 ? hw.topics : hw.keys).length == 0
     text = "Nothing matches “" + search.text + "”."
     color = Theme.fgSecondary
   # qml:HelpWindow.qml:53 (Component)

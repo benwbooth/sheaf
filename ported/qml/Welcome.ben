@@ -1,4 +1,4 @@
-## Auto-ported from Welcome.qml via ben-port (QML -> BenUI).
+## Auto-ported from Welcome.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -9,12 +9,9 @@ ui.Sheet
   mut step: i64 = 0
   # signal finished()
   steps: Any = [{ icon : "scanner", title : "Welcome to Sheaf", text : "Sheaf scans documents and photos from your scanner, USB or network, and saves them as PDFs or pictures." }
-  ,:
-    icon = "zoom-fit-best|view-preview", title : "1. Look, then choose", text : "Pick your scanner on the left. Put a page on the glass and click Overview for a quick look, then drag a box around what you want."
-  ,:
-    icon = "document-scan|scanner", title : "2. Scan", text : "Choose the kind of picture and the resolution on the right and click Scan. Scan as many pages as you like; with a document feeder, Scan does them all."
-  ,:
-    icon = "document-save", title : "3. Fix and save", text : "Drag pages in the tray to reorder them; hover for rotate and delete. Then Save… makes one PDF (searchable if you like) or a picture per page."
+  ,.icon = "zoom-fit-best|view-preview", title : "1. Look, then choose", text : "Pick your scanner on the left. Put a page on the glass and click Overview for a quick look, then drag a box around what you want."
+  ,.icon = "document-scan|scanner", title : "2. Scan", text : "Choose the kind of picture and the resolution on the right and click Scan. Scan as many pages as you like; with a document feeder, Scan does them all."
+  ,.icon = "document-save", title : "3. Fix and save", text : "Drag pages in the tray to reorder them; hover for rotate and delete. Then Save… makes one PDF (searchable if you like) or a picture per page."
   title = steps[step].title
   closePolicy = Popup.NoAutoClose
   onAboutToShow = step = 0

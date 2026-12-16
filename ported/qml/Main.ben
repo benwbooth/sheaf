@@ -1,4 +1,4 @@
-## Auto-ported from Main.qml via ben-port (QML -> BenUI).
+## Auto-ported from Main.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -11,7 +11,7 @@ import ui
 ui.Window
   id = win
   # qml:Main.qml:16 (QC.Settings)
-  ui.QC.Settings
+  ui.Settings
     id = windowPlace
     category = "window"
     location = QC.StandardPaths.writableLocation(QC.StandardPaths.AppConfigLocation) + "/window.ini"
@@ -22,7 +22,7 @@ ui.Window
     mut maximizeWhenShown: bool = false
     # qml:Main.qml:25
     def note -> Any
-      { if(!restored) return if(win.visibility == = Window.Maximized or win.visibility == = Window.FullScreen) maximized = true else if(win.visibility == = Window.Windowed) { maximized = false; width = win.width; height = win.height } }
+      { if(!restored) return if(win.visibility == Window.Maximized or win.visibility == Window.FullScreen) maximized = true else if(win.visibility == Window.Windowed) { maximized = false; width = win.width; height = win.height } }
     Component.onCompleted = { if(width >= win.minimumWidth and height >= win.minimumHeight) { win.width = width; win.height = height } if(maximized) { if(win.visible) win.showMaximized(); else maximizeWhenShown = true } restored = true }
   # qml:Main.qml:36 (Connections)
   ui.Connections
@@ -54,7 +54,7 @@ ui.Window
   devices: Any = JSON.parse(sheaf.devicesJson or "[]")
   options: Any = JSON.parse(sheaf.optionsJson or "[]")
   device: String = sheaf.device
-  deviceLabel: String = { for(const d of devices) if(d.name == = device) return d.label return device }
+  deviceLabel: String = { for(const d of devices) if(d.name == device) return d.label return device }
   mut sidebarShown: bool = true
   mut view: i64 = 0
   mut area: Any = null
@@ -69,9 +69,9 @@ ui.Window
   mut pagesRev: i64 = 0
   # qml:Main.qml:80
   def opt name:Any -> Any
-    { for(const o of options) if(o.name == = name) return o; return null }
+    { for(const o of options) if(o.name == name) return o; return null }
   feederSource: bool = { const s = opt("source"); return s and s.active ? / adf | feeder | duplex | automatic / i.test(String(s.value)) : false }
-  glassAspect: i64 = { const x = opt("br-x"), y = opt("br-y") if(x and y and x.range and y.range) return(x.range.max - x.range.min) / Math.max(1, y.range.max - y.range.min) return 8.5 / 11.7 }
+  glassAspect: f64 = { const x = opt("br-x"), y = opt("br-y") if(x and y and x.range and y.range) return(x.range.max - x.range.min) / Math.max(1, y.range.max - y.range.min) return 8.5 / 11.7 }
   # qml:Main.qml:88 (Binding)
   ui.Binding
     target = Theme
@@ -103,21 +103,21 @@ ui.Window
   onDirtyChanged = keepTimer.restart()
   # qml:Main.qml:117
   def recoverPages -> Any
-    { Async.call(sheaf, k => sheaf.recoveredPages(k), r => { const kept =(r and r.pages) or[] if(kept.length and pages.count == = 0) { for(const p of kept) pages.append(pageRow(p, false)) current = Math.min(Math.max(r.current or 0, 0), pages.count - 1) dirty = r.dirty != = false pagesRev + + toast.show(kept.length == = 1 ? "Your unsaved page from last time is back." : "Your " + kept.length + " unsaved pages from last time are back.") } recovering = false }) }
+    { Async.call(sheaf, k => sheaf.recoveredPages(k), r => { const kept =(r and r.pages) or[] if(kept.length and pages.count == 0) { for(const p of kept) pages.append(pageRow(p, false)) current = Math.min(Math.max(r.current or 0, 0), pages.count - 1) dirty = r.dirty != false pagesRev + + toast.show(kept.length == 1 ? "Your unsaved page from last time is back." : "Your " + kept.length + " unsaved pages from last time are back.") } recovering = false }) }
   # qml:Main.qml:131
   def putSettings s:Any -> Any
     { sheaf.saveSettings(JSON.stringify(s)) }
   # qml:Main.qml:132
   def putSetting k:Any v:Any -> Any
     { const s = Object.assign({ }, settings); s[k] = v; putSettings(s) }
-  onDevicesChanged = { if(autoOpened or device != = "" or devices.length == = 0) return const last = devices.find(d => d.name == = settings.last_device) if(last) { autoOpened = true; sheaf.openDevice(last.name) } else if(devices.length == = 1) { autoOpened = true; sheaf.openDevice(devices[0].name) } }
+  onDevicesChanged = { if(autoOpened or device != "" or devices.length == 0) return const last = devices.find(d => d.name == settings.last_device) if(last) { autoOpened = true; sheaf.openDevice(last.name) } else if(devices.length == 1) { autoOpened = true; sheaf.openDevice(devices[0].name) } }
   onDeviceChanged = area = null
   # qml:Main.qml:142
   def doPreview -> Any
     { if(device and !sheaf.busy) sheaf.preview() }
   # qml:Main.qml:143
   def doScan -> Any
-    { if(!device or sheaf.busy) return scanBatch =[] sheaf.scan(JSON.stringify({ area : area, straighten : settings.auto_straighten == = true, crop : settings.auto_crop == = true })) }
+    { if(!device or sheaf.busy) return scanBatch =[] sheaf.scan(JSON.stringify({ area : area, straighten : settings.auto_straighten == true, crop : settings.auto_crop == true })) }
   # qml:Main.qml:148 (Connections)
   ui.Connections
     target = sheaf
@@ -129,7 +129,7 @@ ui.Window
       { const r = JSON.parse(json) if(win.scanBatch.length) win.pushUndo({ kind : "add", pids : win.scanBatch.slice() }) if(!r.ok and r.message) toast.show(r.message,[], true) else if(r.pages > 1) toast.show(r.pages + " pages scanned.") }
     # qml:Main.qml:164
     def onNotify level:Any message:Any -> Any
-      { toast.show(message,[], level == = "error") }
+      { toast.show(message,[], level == "error") }
     # qml:Main.qml:165
     def onSaveProgress done:Any total:Any -> Any
       { saveSheet.saveProgress = total > 0 ? done / total : 0 }
@@ -138,19 +138,19 @@ ui.Window
     id = pages
   # qml:Main.qml:170
   def pageRow p:Any selected:Any -> Any
-    { return { pid : p.id, rev : p.rev, path : p.path, thumb : p.thumb, width : p.width, height : p.height, dpi : p.dpi, selected : selected == = true } }
+    { return { pid : p.id, rev : p.rev, path : p.path, thumb : p.thumb, width : p.width, height : p.height, dpi : p.dpi, selected : selected == true } }
   # qml:Main.qml:173
   def pageInfo i:Any -> Any
     { const r = pages.get(i) return { id : r.pid, rev : r.rev, path : r.path, thumb : r.thumb, width : r.width, height : r.height, dpi : r.dpi } }
   # qml:Main.qml:177
   def indexOfPid pid:Any -> Any
-    { for(let i = 0; i < pages.count; i + +) if(pages.get(i).pid == = pid) return i; return - 1 }
+    { for(let i = 0; i < pages.count; i + +) if(pages.get(i).pid == pid) return i; return - 1 }
   # qml:Main.qml:179
   def targets -> Any
     { const t =[] for(let i = 0; i < pages.count; i + +) if(pages.get(i).selected) t.push(i) if(!t.length and current >= 0 and current < pages.count) t.push(current) return t }
   # qml:Main.qml:185
   def selectOnly i:Any -> Any
-    { for(let k = 0; k < pages.count; k + +) pages.setProperty(k, "selected", k == = i) current = i pagesRev + + }
+    { for(let k = 0; k < pages.count; k + +) pages.setProperty(k, "selected", k == i) current = i pagesRev + + }
   # qml:Main.qml:190
   def trayClick i:Any mods:Any -> Any
     { if(mods & Qt.ControlModifier) { pages.setProperty(i, "selected", !pages.get(i).selected) current = i } else if((mods & Qt.ShiftModifier) and current >= 0) { const a = Math.min(current, i), b = Math.max(current, i) for(let k = 0; k < pages.count; k + +) pages.setProperty(k, "selected", k >= a and k <= b) } else { selectOnly(i) } pagesRev + + }
@@ -165,45 +165,42 @@ ui.Window
     { const u = undoStack.slice(); u.push(e); if(u.length > 100) u.shift(); undoStack = u }
   # qml:Main.qml:206
   def undo -> Any
-    { if(!undoStack.length) return const u = undoStack.slice() const e = u.pop() undoStack = u if(e.kind == = "edit") { const i = indexOfPid(e.before.id) if(i >= 0) { const sel = pages.get(i).selected; pages.set(i, pageRow(e.before, sel)) } } else if(e.kind == = "delete") { for(const it of e.items) pages.insert(Math.min(it.index, pages.count), pageRow(it.page, false)) } else if(e.kind == = "move") { const i = indexOfPid(e.pid) if(i >= 0) pages.move(i, e.from, 1) } else if(e.kind == = "add") { for(const pid of e.pids) { const i = indexOfPid(pid); if(i >= 0) pages.remove(i) } } if(current >= pages.count) current = pages.count - 1 dirty = pages.count > 0 pagesRev + + }
-  undoText: String = { if(!undoStack.length) return "Undo" const k = undoStack[undoStack.length - 1].kind return k == = "edit" ? "Undo Page Change" : k == = "delete" ? "Undo Delete" : k == = "move" ? "Undo Move" : "Undo Scan" }
+    { if(!undoStack.length) return const u = undoStack.slice() const e = u.pop() undoStack = u if(e.kind == "edit") { const i = indexOfPid(e.before.id) if(i >= 0) { const sel = pages.get(i).selected; pages.set(i, pageRow(e.before, sel)) } } else if(e.kind == "delete") { for(const it of e.items) pages.insert(Math.min(it.index, pages.count), pageRow(it.page, false)) } else if(e.kind == "move") { const i = indexOfPid(e.pid) if(i >= 0) pages.move(i, e.from, 1) } else if(e.kind == "add") { for(const pid of e.pids) { const i = indexOfPid(pid); if(i >= 0) pages.remove(i) } } if(current >= pages.count) current = pages.count - 1 dirty = pages.count > 0 pagesRev + + }
+  undoText: String = { if(!undoStack.length) return "Undo" const k = undoStack[undoStack.length - 1].kind return k == "edit" ? "Undo Page Change" : k == "delete" ? "Undo Delete" : k == "move" ? "Undo Move" : "Undo Scan" }
   # qml:Main.qml:232
   def editPages op:Any list:Any -> Any
-    { const t = list or targets() if(!t.length or pageWorking) return pageWorking = true let left = t.length, changed = 0 for(const i of t) { const before = pageInfo(i) Async.call(sheaf, k => sheaf.editPage(k, JSON.stringify(before), op), r => { if(r.error) toast.show(r.error,[], true) else if(!r.unchanged) { const j = indexOfPid(before.id) if(j >= 0) { const sel = pages.get(j).selected pages.set(j, pageRow(r, sel)) pushUndo({ kind : "edit", before : before }) changed + + dirty = true } } if(- - left == = 0) { pageWorking = false pagesRev + + if(changed == = 0 and(op == = "straighten" or op == = "autocrop")) toast.show(op == = "straighten" ? "The page already looks straight." : "There's no empty border to crop.") } }) } }
+    { const t = list or targets() if(!t.length or pageWorking) return pageWorking = true let left = t.length, changed = 0 for(const i of t) { const before = pageInfo(i) Async.call(sheaf, k => sheaf.editPage(k, JSON.stringify(before), op), r => { if(r.error) toast.show(r.error,[], true) else if(!r.unchanged) { const j = indexOfPid(before.id) if(j >= 0) { const sel = pages.get(j).selected pages.set(j, pageRow(r, sel)) pushUndo({ kind : "edit", before : before }) changed + + dirty = true } } if(- - left == 0) { pageWorking = false pagesRev + + if(changed == 0 and(op == "straighten" or op == "autocrop")) toast.show(op == "straighten" ? "The page already looks straight." : "There's no empty border to crop.") } }) } }
   # qml:Main.qml:260
   def deletePages list:Any -> Any
-    { const t =(list or targets()).slice().sort((a, b) => a - b) if(!t.length) return const items = t.map(i =>({ index : i, page : pageInfo(i) })) for(let k = t.length - 1; k >= 0; k - -) pages.remove(t[k]) pushUndo({ kind : "delete", items : items }) if(current >= pages.count) current = pages.count - 1 if(pages.count == = 0) { view = 0; dirty = false } pagesRev + + }
+    { const t =(list or targets()).slice().sort((a, b) => a - b) if(!t.length) return const items = t.map(i =>({ index : i, page : pageInfo(i) })) for(let k = t.length - 1; k >= 0; k - -) pages.remove(t[k]) pushUndo({ kind : "delete", items : items }) if(current >= pages.count) current = pages.count - 1 if(pages.count == 0) { view = 0; dirty = false } pagesRev + + }
   # qml:Main.qml:270
   def movePage delta:Any -> Any
     { const i = current const j = i + delta if(i < 0 or j < 0 or j >= pages.count) return pages.move(i, j, 1) pushUndo({ kind : "move", pid : pages.get(j).pid, from : i }) current = j dirty = true pagesRev + + }
   # qml:Main.qml:282
   def doSave req:Any -> Any
-    { const list =[] for(let i = 0; i < pages.count; i + +) if(!req.onlySelected or pages.get(i).selected) list.push(pageInfo(i)) const s = Object.assign({ }, settings) s.save_folder = req.folder s.format = req.format if(req.format == = "pdf") s.ocr = req.ocr s.jpeg_quality = req.quality putSettings(s) const body = { pages : list, folder : req.folder, name : req.name, format : req.format, quality : req.quality, ocr : req.ocr, language : settings.ocr_language or "eng" } Async.call(sheaf, k => sheaf.save(k, JSON.stringify(body)), r => { saveSheet.saving = false if(r.cancelled) return if(r.error) { toast.show("Couldn't save: " + r.error,[], true); return } saveSheet.close() if(!req.onlySelected) dirty = false const f = r.files[0] const name = f.split("/").pop() const msg = r.files.length > 1 ? "Saved " + r.files.length + " files in " + req.folder.split("/").pop() + "." : "Saved “" + name + "”." toast.show(msg,[{ text : "Open", tip : "Open it in its app", run :() => sheaf.openFile(f) }, { text : "Show in Grove", tip : "Show it in its folder", run :() => sheaf.showInFileManager(f) }]) if(settings.after_save == = "open") sheaf.openFile(f) else if((settings.after_save or "grove") == = "grove") sheaf.showInFileManager(f) if(afterSaveQuit) Qt.quit() }) }
+    { const list =[] for(let i = 0; i < pages.count; i + +) if(!req.onlySelected or pages.get(i).selected) list.push(pageInfo(i)) const s = Object.assign({ }, settings) s.save_folder = req.folder s.format = req.format if(req.format == "pdf") s.ocr = req.ocr s.jpeg_quality = req.quality putSettings(s) const body = { pages : list, folder : req.folder, name : req.name, format : req.format, quality : req.quality, ocr : req.ocr, language : settings.ocr_language or "eng" } Async.call(sheaf, k => sheaf.save(k, JSON.stringify(body)), r => { saveSheet.saving = false if(r.cancelled) return if(r.error) { toast.show("Couldn't save: " + r.error,[], true); return } saveSheet.close() if(!req.onlySelected) dirty = false const f = r.files[0] const name = f.split("/").pop() const msg = r.files.length > 1 ? "Saved " + r.files.length + " files in " + req.folder.split("/").pop() + "." : "Saved “" + name + "”." toast.show(msg,[{ text : "Open", tip : "Open it in its app", run :() => sheaf.openFile(f) }, { text : "Show in Grove", tip : "Show it in its folder", run :() => sheaf.showInFileManager(f) }]) if(settings.after_save == "open") sheaf.openFile(f) else if((settings.after_save or "grove") == "grove") sheaf.showInFileManager(f) if(afterSaveQuit) Qt.quit() }) }
   mut afterSaveQuit: bool = false
   mut reallyClose: bool = false
   onClosing = close => { if(dirty and pages.count > 0 and !reallyClose and !testing) { close.accepted = false; closeSheet.open() } }
   # qml:Main.qml:317
   def mk id:Any text:Any icon:Any enabled:Any -> Any
-    { return { id : id, text : text, icon : icon, enabled : enabled != = false, shortcut : Help.key(id) } }
+    { return { id : id, text : text, icon : icon, enabled : enabled != false, shortcut : Help.key(id) } }
   hasPages: bool = pages.count > 0
   hasTargets: bool = { pagesRev; return selectedCount > 0 or(current >= 0 and current < pages.count) }
   menuModel: Any = [{ title : "Sheaf", items :[mk("about", "About Sheaf", "help-about"), { separator : true }, mk("settings", "Settings…", "preferences-system|configure"), { separator : true }, mk("quit", "Quit Sheaf", "application-exit")] }
-  ,:
-    title = "File", items :[mk("save", "Save…", "document-save", hasPages and !sheaf.busy), { separator : true }
-    separator = true
+  ,.title = "File", items :[mk("save", "Save…", "document-save", hasPages and !sheaf.busy), { separator : true }
+  ,.separator = true
 # qml:Main.qml:334 (,)
 ui.,
   title = "Edit", items :[mk("undo", undoText, "edit-undo", undoStack.length > 0), { separator : true }
 # qml:Main.qml:340 (,)
 ui.,
-  title = "Scanner", items :[mk("overview", "Overview", "zoom-fit-best|view-preview", device != = "" and !sheaf.busy and !feederSource), mk("scan", "Scan", "document-scan|scanner", device != = "" and !sheaf.busy), mk("stop", "Stop", "process-stop", sheaf.busy), { separator : true }
-  ,:
-    separator = true
+  title = "Scanner", items :[mk("overview", "Overview", "zoom-fit-best|view-preview", device != "" and !sheaf.busy and !feederSource), mk("scan", "Scan", "document-scan|scanner", device != "" and !sheaf.busy), mk("stop", "Stop", "process-stop", sheaf.busy), { separator : true }
+  ,.separator = true
 # qml:Main.qml:351 (,)
 ui.,
   title = "Page", items :[mk("rotleft", "Rotate Left", "object-rotate-left", hasTargets and !pageWorking), mk("rotright", "Rotate Right", "object-rotate-right", hasTargets and !pageWorking), mk("straighten", "Straighten", "object-straighten|transform-rotate", hasTargets and !pageWorking), mk("autocrop", "Crop to Content", "transform-crop|image-crop", hasTargets and !pageWorking), { separator : true }
-  ,:
-    separator = true
+  ,.separator = true
 # qml:Main.qml:363 (,)
 ui.,
   title = "View", items :[Object.assign(mk("sidebar", "Scanner List", "sidebar-show|view-left-pane"), { checkable : true, checked : sidebarShown }
@@ -222,36 +219,35 @@ ui.(
 ui.id
 # qml:Main.qml:373 ())
 ui.)
-  ):
-    about = aboutSheet.open()
-    settings = settingsSheet.open()
-    quit = Qt.quit()
-    save = if(hasPages and !sheaf.busy) saveSheet.open()
-    startover = if(hasPages) startOverSheet.open()
-    close = win.close()
-    undo = undo()
-    selectall = selectAll()
-    delete = deletePages()
-    overview = if(!feederSource) doPreview()
-    scan = doScan()
-    stop = sheaf.cancel()
-    detect = if(sheaf.previewBounds) area = JSON.parse(sheaf.previewBounds)
-    wholearea = area = null
-    moreoptions = if(options.length) optionsSheet.open()
-    refresh = sheaf.refreshDevices()
-    rotleft = editPages("rotate:-90")
-    rotright = editPages("rotate:90")
-    straighten = editPages("straighten")
-    autocrop = editPages("autocrop")
-    crop = if(current >= 0) { view = 1; pageView.cropping = true }
-    moveup = movePage(- 1)
-    movedown = movePage(1)
-    pagesview = if(current >= 0) view = 1
-    backtoscanner = view = 0
-    sidebar = sidebarShown = !sidebarShown
-    help = helpWindow.openAt(0)
-    shortcutlist = helpWindow.openAt(1)
-    welcome = welcome.open()
+  ).about = aboutSheet.open()
+  ).settings = settingsSheet.open()
+  ).quit = Qt.quit()
+  ).save = if(hasPages and !sheaf.busy) saveSheet.open()
+  ).startover = if(hasPages) startOverSheet.open()
+  ).close = win.close()
+  ).undo = undo()
+  ).selectall = selectAll()
+  ).delete = deletePages()
+  ).overview = if(!feederSource) doPreview()
+  ).scan = doScan()
+  ).stop = sheaf.cancel()
+  ).detect = if(sheaf.previewBounds) area = JSON.parse(sheaf.previewBounds)
+  ).wholearea = area = null
+  ).moreoptions = if(options.length) optionsSheet.open()
+  ).refresh = sheaf.refreshDevices()
+  ).rotleft = editPages("rotate:-90")
+  ).rotright = editPages("rotate:90")
+  ).straighten = editPages("straighten")
+  ).autocrop = editPages("autocrop")
+  ).crop = if(current >= 0) { view = 1; pageView.cropping = true }
+  ).moveup = movePage(- 1)
+  ).movedown = movePage(1)
+  ).pagesview = if(current >= 0) view = 1
+  ).backtoscanner = view = 0
+  ).sidebar = sidebarShown = !sidebarShown
+  ).help = helpWindow.openAt(0)
+  ).shortcutlist = helpWindow.openAt(1)
+  ).welcome = welcome.open()
 # qml:Main.qml:406 (GlobalMenuBar)
 ui.GlobalMenuBar
   id = globalMenu
@@ -271,11 +267,11 @@ ui.visible
 # qml:Main.qml:407 ())
 ui.)
 # qml:Main.qml:407 (Qt.callLater)
-ui.Qt.callLater
+ui.callLater
 # qml:Main.qml:407 (()
 ui.(
 # qml:Main.qml:407 (globalMenu.attach)
-ui.globalMenu.attach
+ui.attach
 # qml:Main.qml:407 ())
 ui.)
 # qml:Main.qml:408 (AppMenu)
@@ -307,11 +303,11 @@ ui.Shortcut
 ui.Shortcut
   sequence = "Esc"
   enabled = !win.anySheet
-  onActivated = { if(pageView.cropping) pageView.cropping = false; else if(sheaf.busy) sheaf.cancel(); else if(win.view == = 1) win.view = 0 }
+  onActivated = { if(pageView.cropping) pageView.cropping = false; else if(sheaf.busy) sheaf.cancel(); else if(win.view == 1) win.view = 0 }
 # qml:Main.qml:433 (Shortcut)
 ui.Shortcut
   sequence = "Return"
-  enabled = !win.anySheet and win.view == = 0 and win.current >= 0
+  enabled = !win.anySheet and win.view == 0 and win.current >= 0
   onActivated = win.view = 1
 # qml:Main.qml:434 (Shortcut)
 ui.Shortcut
@@ -388,10 +384,9 @@ ui.Box
     ui.Segmented
       anchors.centerIn = parent
       model = [{ text : "Scanner", tip : Help.tip("The scanner's glass: overview, selection and settings", "backtoscanner") }
-      ,:
-        text = pages.count ? "Pages (" + pages.count + ")" : "Pages", tip : Help.tip("Look at the selected page up close and fix it", "pagesview")
+      ,.text = pages.count ? "Pages (" + pages.count + ")" : "Pages", tip : Help.tip("Look at the selected page up close and fix it", "pagesview")
       current = win.view
-      onPicked = i => { if(i == = 1 and win.current < 0 and pages.count) win.selectOnly(0); win.view =(i == = 1 and pages.count == = 0) ? 0 : i }
+      onPicked = i => { if(i == 1 and win.current < 0 and pages.count) win.selectOnly(0); win.view =(i == 1 and pages.count == 0) ? 0 : i }
     # qml:Main.qml:494 (Row)
     ui.Row
       anchors.right = winButtons.left
@@ -402,14 +397,14 @@ ui.Box
       ui.GButton
         text = "Overview"
         iconName = "zoom-fit-best|view-preview"
-        enabled = win.device != = "" and !sheaf.busy and !win.feederSource
+        enabled = win.device != "" and !sheaf.busy and !win.feederSource
         tip = win.feederSource ? "An overview needs the flatbed: choose it under Source." : Help.tip("A quick, rough scan of the whole glass, to see what's there and choose what to scan.", "overview")
         onClicked = win.doPreview()
       # qml:Main.qml:506 (PushButton)
       ui.PushButton
         primary = true
-        text = sheaf.busy and sheaf.busyKind == = "scan" ? "Scanning…" : "Scan"
-        enabled = win.device != = "" and !sheaf.busy
+        text = sheaf.busy and sheaf.busyKind == "scan" ? "Scanning…" : "Scan"
+        enabled = win.device != "" and !sheaf.busy
         tip = Help.tip(win.feederSource ? "Scan every page in the document feeder." : win.area ? "Scan the part of the glass inside the box." : "Scan the whole glass.", "scan")
         onClicked = win.doScan()
       # qml:Main.qml:513 (PushButton)
@@ -455,21 +450,21 @@ ui.Box
         color = Theme.separator
     # qml:Main.qml:553 (ScanView)
     ui.ScanView
-      visible = win.view == = 0
+      visible = win.view == 0
       anchors.left = deviceList.right
       anchors.right = scanSettings.left
       height = parent.height
       sheaf = sheaf
       area = win.area
       glassAspect = win.glassAspect
-      hasDevice = win.device != = "" and !sheaf.opening
+      hasDevice = win.device != "" and !sheaf.opening
       canPreview = !win.feederSource
       onAreaEdited = a => win.area = a
       onPreviewClicked = win.doPreview()
     # qml:Main.qml:566 (PageView)
     ui.PageView
       id = pageView
-      visible = win.view == = 1
+      visible = win.view == 1
       anchors.left = deviceList.right
       anchors.right = parent.right
       height = parent.height
@@ -484,16 +479,16 @@ ui.Box
     # qml:Main.qml:581 (ScanSettings)
     ui.ScanSettings
       id = scanSettings
-      visible = win.view == = 0
+      visible = win.view == 0
       anchors.right = parent.right
       width = visible ? Math.round(270 * Theme.pt) : 0
       height = parent.height
       sheaf = sheaf
       options = win.options
       area = win.area
-      straighten = win.settings.auto_straighten == = true
-      crop = win.settings.auto_crop == = true
-      enabled = !sheaf.busy and win.device != = ""
+      straighten = win.settings.auto_straighten == true
+      crop = win.settings.auto_crop == true
+      enabled = !sheaf.busy and win.device != ""
       onAreaPicked = a => win.area = a
       onStraightenToggled = on => win.putSetting("auto_straighten", on)
       onCropToggled = on => win.putSetting("auto_crop", on)
@@ -537,7 +532,7 @@ ui.OptionsSheet
   id = optionsSheet
   sheaf = sheaf
   options = win.options
-  showAdvanced = win.settings.show_advanced == = true
+  showAdvanced = win.settings.show_advanced == true
   onAdvancedToggled = on => win.putSetting("show_advanced", on)
 # qml:Main.qml:640 (SettingsSheet)
 ui.SettingsSheet
@@ -568,7 +563,7 @@ ui.Sheet
 ui.Sheet
   id = closeSheet
   title = "Save the scanned pages before closing?"
-  message = pages.count +(pages.count == = 1 ? " page hasn't" : " pages haven't") + " been saved. If you don't save, they're lost."
+  message = pages.count +(pages.count == 1 ? " page hasn't" : " pages haven't") + " been saved. If you don't save, they're lost."
   buttons = [PushButton { text : "Don't Save"; destructive : true; tip : "Close and lose the pages"; onClicked : { win.reallyClose = true; closeSheet.close(); win.close() } }
   # qml:Main.qml:665 (PushButton)
   ui.PushButton
@@ -584,7 +579,7 @@ ui.Sheet
 ui.Sheet
   id = startOverSheet
   title = "Remove every page?"
-  message = "The " + pages.count + " scanned " +(pages.count == = 1 ? "page goes" : "pages go") + " away (Undo brings them back)."
+  message = "The " + pages.count + " scanned " +(pages.count == 1 ? "page goes" : "pages go") + " away (Undo brings them back)."
   buttons = [PushButton { text : "Cancel"; onClicked : startOverSheet.close() }
   # qml:Main.qml:675 (PushButton)
   ui.PushButton
@@ -602,7 +597,7 @@ ui.testSpec
 # qml:Main.qml:690 (:)
 ui.:
 # qml:Main.qml:690 (sheaf.env)
-ui.sheaf.env
+ui.env
 # qml:Main.qml:690 (()
 ui.(
 # qml:Main.qml:690 (SHEAF_TEST)
@@ -620,7 +615,7 @@ ui.shotPath
 # qml:Main.qml:691 (:)
 ui.:
 # qml:Main.qml:691 (sheaf.env)
-ui.sheaf.env
+ui.env
 # qml:Main.qml:691 (()
 ui.(
 # qml:Main.qml:691 (SHEAF_SCREENSHOT)
@@ -639,20 +634,16 @@ ui.testing
 ui.:
 # qml:Main.qml:692 (testSpec)
 ui.testSpec
-# qml:Main.qml:692 (!=)
-ui.!=
-# qml:Main.qml:692 (=)
-ui.=
+# qml:Main.qml:692 (!==)
+ui.!==
 # qml:Main.qml:692 ()
 ui.
 # qml:Main.qml:692 (||)
 ui.||
 # qml:Main.qml:692 (shotPath)
 ui.shotPath
-# qml:Main.qml:692 (!=)
-ui.!=
-# qml:Main.qml:692 (=)
-ui.=
+# qml:Main.qml:692 (!==)
+ui.!==
 # qml:Main.qml:692 ()
 ui.
 # qml:Main.qml:693 (property)
@@ -668,13 +659,13 @@ ui.testSpec
 # qml:Main.qml:693 (?)
 ui.?
 # qml:Main.qml:693 (testSpec.split)
-ui.testSpec.split
+ui.split
 # qml:Main.qml:693 (()
 ui.(
 # qml:Main.qml:693 (;)
 ui.;
 # qml:Main.qml:693 ().filter)
-ui.).filter
+ui.filter
 # qml:Main.qml:693 (()
 ui.(
 # qml:Main.qml:693 (s)
@@ -706,7 +697,7 @@ ui.Timer
   id = testTimer
   interval = 250
   repeat = true
-  onTriggered = { if(win.testWait > 0) { win.testWait - -; return } if(sheaf.busy or sheaf.opening or sheaf.searching or win.pageWorking or saveSheet.saving) return if(!win.testSteps.length) { stop() if(win.shotPath) sheaf.grabWindows(win.shotPath) Qt.quit() return } const s = win.testSteps.shift() const[cmd, arg] =[s.split("=")[0], s.split("=").slice(1).join("=")] console.log("sheaf test:", s) win.testWait = 2 switch(cmd) { case "device" : sheaf.openDevice(arg); break case "set" : { const[n, v] = arg.split(":"); sheaf.setOption(n, isNaN(Number(v)) ? JSON.stringify(v) : v); break } case "preview" : win.doPreview(); break case "select" : win.area = arg.split(",").map(Number); break case "detect" : win.act("detect"); break case "scan" : win.doScan(); break case "page" : win.openPage(Number(arg)); break case "view" : win.view = Number(arg); break case "act" : win.act(arg); break case "wait" : win.testWait = Number(arg or 4); break case "shot" : sheaf.grabWindows(win.shotPath.replace(".png", "-" + arg + ".png")); break case "save" : { const[folder, format, ocr] = arg.split(",") win.doSave({ name : "Test", folder : folder, format : format or "pdf", ocr : ocr == = "ocr", quality : 85, onlySelected : false }) saveSheet.saving = true break } case "sheet" : { const m = { save : saveSheet, options : optionsSheet, settings : settingsSheet, help : helpWindow, welcome : welcome }; m[arg].open(); break } } }
+  onTriggered = { if(win.testWait > 0) { win.testWait - -; return } if(sheaf.busy or sheaf.opening or sheaf.searching or win.pageWorking or saveSheet.saving) return if(!win.testSteps.length) { stop() if(win.shotPath) sheaf.grabWindows(win.shotPath) Qt.quit() return } const s = win.testSteps.shift() const[cmd, arg] =[s.split("=")[0], s.split("=").slice(1).join("=")] console.log("sheaf test:", s) win.testWait = 2 switch(cmd) { case "device" : sheaf.openDevice(arg); break case "set" : { const[n, v] = arg.split(":"); sheaf.setOption(n, isNaN(Number(v)) ? JSON.stringify(v) : v); break } case "preview" : win.doPreview(); break case "select" : win.area = arg.split(",").map(Number); break case "detect" : win.act("detect"); break case "scan" : win.doScan(); break case "page" : win.openPage(Number(arg)); break case "view" : win.view = Number(arg); break case "act" : win.act(arg); break case "wait" : win.testWait = Number(arg or 4); break case "shot" : sheaf.grabWindows(win.shotPath.replace(".png", "-" + arg + ".png")); break case "save" : { const[folder, format, ocr] = arg.split(",") win.doSave({ name : "Test", folder : folder, format : format or "pdf", ocr : ocr == "ocr", quality : 85, onlySelected : false }) saveSheet.saving = true break } case "sheet" : { const m = { save : saveSheet, options : optionsSheet, settings : settingsSheet, help : helpWindow, welcome : welcome }; m[arg].open(); break } } }
 # qml:Main.qml:736 (ChromeResizeEdges)
 ui.ChromeResizeEdges
   anchors.fill = parent

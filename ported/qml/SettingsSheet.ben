@@ -1,4 +1,4 @@
-## Auto-ported from SettingsSheet.qml via ben-port (QML -> BenUI).
+## Auto-ported from SettingsSheet.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
 import ui
 
 # qml_import QtQuick
@@ -100,7 +100,7 @@ ui.Sheet
         ui.GCombo
           anchors.fill = parent
           model = st.folders.map(f => f.name)
-          currentIndex = st.folders.findIndex(f => f.path == = st.settings.save_folder)
+          currentIndex = st.folders.findIndex(f => f.path == st.settings.save_folder)
           displayText = st.settings.save_folder or ""
           tip = "The suggested folder."
           onActivated = i => st.put("save_folder", st.folders[i].path)
@@ -144,7 +144,7 @@ ui.Sheet
         ui.GSwitch
           anchors.fill = parent
           enabled = st.languages.length > 0
-          checked = st.settings.ocr == = true
+          checked = st.settings.ocr == true
           tip = "Text recognition (OCR) on by default in Save…"
           onToggled = st.put("ocr", checked)
       # qml:SettingsSheet.qml:140 (Setting)
@@ -166,7 +166,7 @@ ui.Sheet
         # qml:SettingsSheet.qml:155 (GSwitch)
         ui.GSwitch
           anchors.fill = parent
-          checked = st.settings.auto_straighten == = true
+          checked = st.settings.auto_straighten == true
           tip = "Straighten each new page automatically."
           onToggled = st.put("auto_straighten", checked)
       # qml:SettingsSheet.qml:162 (Setting)
@@ -176,7 +176,7 @@ ui.Sheet
         # qml:SettingsSheet.qml:165 (GSwitch)
         ui.GSwitch
           anchors.fill = parent
-          checked = st.settings.auto_crop == = true
+          checked = st.settings.auto_crop == true
           tip = "Crop each new page automatically."
           onToggled = st.put("auto_crop", checked)
       # qml:SettingsSheet.qml:172 (PushButton)
