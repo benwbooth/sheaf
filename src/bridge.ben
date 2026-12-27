@@ -1,391 +1,440 @@
-## Direct 1-to-1 port of sheaf/src/bridge.rs
-## Dispatches all 28+ UI actions from UI_PARITY_SPEC.md to `SheafController`.
+## Auto-ported from bridge.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import dbusmenu
+import env
+import json
+import string
+import sync
+import ui
 import controller
-import sane
-import pages
-import settings
-import desktop
-from export import ocr_languages
+import Main
+from controller import SheafController
+from controller import SheafRust
 
-def _step_option inout ctl:SheafController oname:String dir:i64 -> ()
-  for o in ctl.scanner.options
-    if o.name == oname
-      if not o.choices.is_empty
-        mut cur_idx: i64 = 0
-        mut k: i64 = 0
-        while k < o.choices.length
-          if o.choices[k] == o.value
-            cur_idx = k
-            break
-          k += 1
-        mut nxt = (cur_idx + dir) % o.choices.length
-        if nxt < 0
-          nxt += o.choices.length
-        ctl.set_scanner_option oname o.choices[nxt]
-        return ()
-      elif o.has_range
-        mut step = o.step_val
-        if step <= 0.0
-          if o.kind == "int"
-            step = 1.0
-          else
-            step = (o.max_val - o.min_val) / 20.0
-            if step <= 0.0
-              step = 0.5
-        cur_f = sane.parse_f64_simple o.value o.min_val
-        mut nf = cur_f + (dir as f64) * step
-        if nf < o.min_val
-          nf = o.min_val
-        if nf > o.max_val
-          nf = o.max_val
-        if o.kind == "int"
-          ni = sane.to_i64 (nf + 0.5)
-          ctl.set_scanner_option oname "$ni"
-        else
-          nt = sane.to_i64 (nf * 10.0 + 0.5)
-          ctl.set_scanner_option oname "${nt / 10}.${nt % 10}"
-        return ()
+pub def sheaf_create_app -> ()
+  ()
 
-def dispatch inout ctl:SheafController act:String -> ()
-  if act.is_empty
-    return ()
-  if act == "popup:close" or act == "menu:close"
-    ctl.open_menu = ""
-    ctl.open_submenu = ""
-    return ()
-  if act == "menu:toggle_app"
-    if ctl.open_menu == "app"
-      ctl.open_menu = ""
-      ctl.open_submenu = ""
-    else
-      ctl.open_menu = "app"
-      ctl.open_submenu = ""
-    return ()
-  if act.starts_with "menu:cat:"
-    cat = act[9:]
-    if ctl.open_menu != "app"
-      ctl.open_menu = "app"
-    ctl.open_submenu = cat
-    return ()
-  if act.starts_with "opt:menu:"
-    oname = act[9:]
-    key = "opt:$oname"
-    if ctl.open_menu == key
-      ctl.open_menu = ""
-    else
-      ctl.open_menu = key
-    ctl.open_submenu = ""
-    return ()
-  if act.starts_with "combo:"
-    key = act[6:]
-    if ctl.open_menu == key
-      ctl.open_menu = ""
-    else
-      ctl.open_menu = key
-    ctl.open_submenu = ""
-    return ()
-  ctl.open_menu = ""
-  ctl.open_submenu = ""
+pub def sheaf_set_icon_theme dark:bool -> ()
+  ()
 
-  if act == "window:close" or act == "quit"
-    if ctl.store.dirty and not ctl.store.pages.is_empty and not ctl.really_close
-      ctl.open_sheet "close"
-    else
-      ctl.should_quit = true
-  elif act == "close:confirm"
-    ctl.really_close = true
-    ctl.active_sheet = ""
-    pages.page_store_clear_disk ctl.store
-    ctl.should_quit = true
-  elif act == "action:close"
-    if ctl.store.dirty and not ctl.store.pages.is_empty and not ctl.really_close
-      ctl.open_sheet "close"
-    else
-      ctl.should_quit = true
-  elif act == "save:from_close"
-    ctl.after_save_quit = true
-    ctl.open_sheet "save"
-  elif act == "toggle:sidebar"
-    ctl.sidebar_shown = not ctl.sidebar_shown
-  elif act == "tab:scanner"
-    ctl.view_tab = 0
-  elif act == "tab:pages"
-    if not ctl.store.pages.is_empty
-      if ctl.store.current < 0
-        ctl.store.current = 0
-      ctl.view_tab = 1
-  elif act == "toggle:straighten"
-    ctl.toggle_straighten
-  elif act == "toggle:crop"
-    ctl.toggle_crop
-  elif act == "toggle:advanced"
-    ctl.toggle_advanced
-  elif act == "toggle:duplex"
-    nxt = not ctl.scanner.duplex_val
-    mut val_s = "false"
-    if nxt
-      val_s = "true"
-    mut dname = ctl.scanner.duplex_opt_name
-    if dname.is_empty
-      dname = "duplex"
-    ctl.set_scanner_option dname val_s
-  elif act == "refresh:scanners"
-    ctl.scanner.refresh
-  elif act == "action:overview"
-    ctl.do_preview
-  elif act == "action:scan"
-    ctl.do_scan
-  elif act == "action:stop"
-    sane.cancel_scan
-    ctl.scanner.busy = false
-    ctl.scanner.busy_kind = ""
-    ctl.show_toast "Scan stopped." false ""
-  elif act == "action:detect"
-    if ctl.scanner.preview_bounds_set
-      ctl.scanner.set_area ctl.scanner.pb_x0 ctl.scanner.pb_y0 ctl.scanner.pb_x1 ctl.scanner.pb_y1
-    elif not ctl.scanner.preview_path.is_empty
-      ctl.scanner.set_area 0.08 0.08 0.92 0.92
-  elif act == "action:wholearea"
-    ctl.scanner.clear_area
-  elif act == "action:save"
-    if not ctl.store.pages.is_empty
-      ctl.open_sheet "save"
-  elif act == "save:confirm"
-    ctl.save_pages ctl.save_name
-  elif act == "save:which:all"
-    ctl.save_only_selected = false
-  elif act == "save:which:selected"
-    ctl.save_only_selected = true
-  elif act.starts_with "save:format:"
-    fmt = act[12:]
-    ctl.save_format = fmt
-    ctl.settings.format = fmt
-    settings.settings_save ctl.settings
-  elif act == "save:ocr"
-    ctl.save_ocr = not ctl.save_ocr
-    ctl.settings.ocr = ctl.save_ocr
-    settings.settings_save ctl.settings
-  elif act == "save:quality:up"
-    mut q = ctl.save_quality + 5
-    if q > 100
-      q = 100
-    ctl.save_quality = q
-    ctl.settings.jpeg_quality = q
-    settings.settings_save ctl.settings
-  elif act == "save:quality:down"
-    mut q = ctl.save_quality - 5
-    if q < 30
-      q = 30
-    ctl.save_quality = q
-    ctl.settings.jpeg_quality = q
-    settings.settings_save ctl.settings
-  elif act == "save:browse"
-    picked = desktop.choose_folder ctl.save_folder
-    if not picked.is_empty
-      ctl.save_folder = picked
-      ctl.settings.save_folder = picked
-      settings.settings_save ctl.settings
-  elif act.starts_with "save:folder:"
-    fld = act[12:]
-    ctl.save_folder = fld
-    ctl.settings.save_folder = fld
-    settings.settings_save ctl.settings
-  elif act.starts_with "settings:appearance:"
-    ap = act[20:]
-    ctl.settings.appearance = ap
-    settings.settings_save ctl.settings
-  elif act.starts_with "settings:after:"
-    af = act[15:]
-    ctl.settings.after_save = af
-    settings.settings_save ctl.settings
-  elif act == "settings:ocr"
-    ctl.settings.ocr = not ctl.settings.ocr
-    settings.settings_save ctl.settings
-  elif act == "settings:quality_up"
-    mut q = ctl.settings.jpeg_quality + 5
-    if q > 100
-      q = 100
-    ctl.settings.jpeg_quality = q
-    settings.settings_save ctl.settings
-  elif act == "settings:quality_down"
-    mut q = ctl.settings.jpeg_quality - 5
-    if q < 30
-      q = 30
-    ctl.settings.jpeg_quality = q
-    settings.settings_save ctl.settings
-  elif act == "settings:lang_next"
-    langs = ocr_languages
-    if not langs.is_empty
-      mut idx: i64 = 0
-      mut k: i64 = 0
-      while k < langs.length
-        if langs[k] == ctl.settings.ocr_language
-          idx = k
-          break
-        k += 1
-      nxt = (idx + 1) % langs.length
-      ctl.settings.ocr_language = langs[nxt]
-      settings.settings_save ctl.settings
-  elif act == "settings:browse"
-    picked = desktop.choose_folder ctl.settings.save_folder
-    if not picked.is_empty
-      ctl.settings.save_folder = picked
-      settings.settings_save ctl.settings
-  elif act == "action:startover"
-    if not ctl.store.pages.is_empty
-      ctl.open_sheet "startover"
-  elif act == "startover:confirm"
-    if not ctl.store.pages.is_empty
-      pages.page_store_clear ctl.store
-      ctl.view_tab = 0
-      ctl.active_sheet = ""
-  elif act == "action:more"
-    ctl.open_sheet "options"
-  elif act == "action:help"
-    ctl.open_sheet "help"
-  elif act == "action:shortcutlist"
-    ctl.open_sheet "shortcuts"
-  elif act == "action:settings"
-    ctl.open_sheet "settings"
-  elif act == "action:about"
-    ctl.open_sheet "about"
-  elif act == "action:welcome"
-    ctl.open_sheet "welcome"
-  elif act == "welcome:next"
-    if ctl.welcome_step < 3
-      ctl.welcome_step += 1
-    else
-      ctl.close_sheet
-  elif act == "welcome:back"
-    if ctl.welcome_step > 0
-      ctl.welcome_step -= 1
-  elif act == "welcome:skip"
-    ctl.close_sheet
-  elif act == "help:clear_search"
-    ctl.help_search = ""
-    ctl.focused_field = "help_search"
-  elif act.starts_with "field:"
-    ctl.focused_field = act[6:]
-  elif act == "sheet:close"
-    ctl.close_sheet
-  elif act == "toast:dismiss"
-    ctl.clear_toast
-  elif act == "toast:open"
-    f = ctl.toast_file
-    ctl.clear_toast
-    if not f.is_empty
-      desktop.open_file f
-  elif act == "toast:grove"
-    f = ctl.toast_file
-    ctl.clear_toast
-    if not f.is_empty
-      desktop.show_in_file_manager f
-  elif act == "action:undo"
-    ctl.undo
-  elif act == "action:selectall"
-    ctl.select_all_pages
-  elif act == "page:delete"
-    ctl.delete_current_page
-  elif act == "page:rotleft"
-    ctl.edit_targets "rotate:-90"
-  elif act == "page:rotright"
-    ctl.edit_targets "rotate:90"
-  elif act == "page:straighten"
-    ctl.edit_targets "straighten"
-  elif act == "page:autocrop"
-    ctl.edit_targets "autocrop"
-  elif act == "page:crop"
-    if ctl.store.current >= 0 and ctl.store.current < ctl.store.pages.length
-      ctl.view_tab = 1
-      ctl.cropping = true
-  elif act == "page:crop_toggle"
-    ctl.cropping = not ctl.cropping
-  elif act == "page:crop_apply"
-    ctl.edit_current_page "crop:${ctl.crop_x0},${ctl.crop_y0},${ctl.crop_x1},${ctl.crop_y1}"
-  elif act == "page:crop_cancel"
-    ctl.cropping = false
-  elif act == "page:moveup"
-    ctl.move_current_page -1
-  elif act == "page:movedown"
-    ctl.move_current_page 1
-  elif act == "page:prev"
-    if ctl.store.current > 0
-      ctl.select_only (ctl.store.current - 1)
-  elif act == "page:next"
-    if ctl.store.current + 1 < ctl.store.pages.length
-      ctl.select_only (ctl.store.current + 1)
-  elif act.starts_with "page:rotleft_at:"
-    idx = act[16:].to_i64 ?? -1
-    ctl.edit_page_at idx "rotate:-90"
-  elif act.starts_with "page:rotright_at:"
-    idx = act[17:].to_i64 ?? -1
-    ctl.edit_page_at idx "rotate:90"
-  elif act.starts_with "page:delete_at:"
-    idx = act[15:].to_i64 ?? -1
-    if idx >= 0 and idx < ctl.store.pages.length
-      ctl.store.current = idx
-      ctl.delete_current_page
-  elif act.starts_with "page:select:"
-    idx = act[12:].to_i64 ?? -1
-    if idx >= 0 and idx < ctl.store.pages.length
-      mut k = 0
-      while k < ctl.store.pages.length
-        mut p = ctl.store.pages[k]
-        p.selected = (k == idx)
-        ctl.store.pages[k] = p
-        k += 1
-      ctl.store.current = idx
-  elif act.starts_with "page:open:"
-    idx = act[10:].to_i64 ?? -1
-    if idx >= 0 and idx < ctl.store.pages.length
-      mut k = 0
-      while k < ctl.store.pages.length
-        mut p = ctl.store.pages[k]
-        p.selected = (k == idx)
-        ctl.store.pages[k] = p
-        k += 1
-      ctl.store.current = idx
-      ctl.view_tab = 1
-  elif act == "selbox:shrink"
-    ctl.scanner.set_area 0.12 0.12 0.88 0.88
-  elif act == "selbox:expand"
-    ctl.scanner.set_area 0.04 0.04 0.96 0.96
-  elif act == "selbox:clear"
-    ctl.scanner.clear_area
-  elif act == "tray:scroll:left"
-    ctl.tray_scroll_x -= 160
-    if ctl.tray_scroll_x < 0
-      ctl.tray_scroll_x = 0
-  elif act == "tray:scroll:right"
-    ctl.tray_scroll_x += 160
-  elif act.starts_with "device:"
-    idx = act[7:].to_i64 ?? -1
-    ctl.select_device idx
-  elif act.starts_with "set:source:"
-    ctl.set_scanner_option "source" act[11:]
-  elif act.starts_with "set:mode:"
-    ctl.set_scanner_option "mode" act[9:]
-  elif act.starts_with "set:resolution:"
-    ctl.set_scanner_option "resolution" act[15:]
-  elif act.starts_with "set:size:"
-    ctl.scanner.set_option "size" act[9:]
-  elif act.starts_with "opt:toggle:"
-    oname = act[11:]
-    cur = ctl.scanner.opt_value oname "false"
-    mut nv = "true"
-    if cur == "true"
-      nv = "false"
-    ctl.set_scanner_option oname nv
-  elif act.starts_with "opt:cycle:"
-    _step_option ctl act[10:] 1
-  elif act.starts_with "opt:inc:"
-    _step_option ctl act[8:] 1
-  elif act.starts_with "opt:dec:"
-    _step_option ctl act[8:] -1
-  elif act.starts_with "opt:btn:"
-    ctl.set_scanner_option act[8:] "true"
-  elif act.starts_with "opt:set:"
-    rest = act[8:]
-    col = str_index_of rest ":"
-    if col >= 0
-      ctl.set_scanner_option rest[0:col] rest[(col + 1):]
+pub def save_canvas_image canvas:i64 out_path:String -> bool
+  if out_path.ends_with ".ppm"
+    return ui.save_ppm canvas out_path
+  ui.canvas_save_png canvas out_path
+
+pub def save_screenshot props:Main.MainProps out_path:String -> ()
+  if out_path.is_empty
+    return ()
+  mut p = props
+  w = if p.width > 0 then p.width else 1180
+  h = if p.height > 0 then p.height else 820
+  p.width = w
+  p.height = h
+  root_el = Main.render_Main p
+  tree = ui.build root_el w h
+  cid = ui.canvas_new w h
+  ui.render_tree_hovered cid tree ""
+  _ = save_canvas_image cid out_path
+  ui.canvas_free cid
+
+pub def sheaf_grab_windows out_path:String -> ()
+  save_screenshot Main.default_Main_props out_path
+
+def parse_pair raw:String sep:String def_a:i64 def_b:i64 -> (i64, i64)
+  parts = raw.split sep
+  if parts.length != 2
+    return (def_a, def_b)
+  a = parts[0].trim.parse[i64] ?? def_a
+  b = parts[1].trim.parse[i64] ?? def_b
+  (a, b)
+
+pub def handle_key inout ctl:SheafController kc:i64 ch:String -> bool
+  ## If SaveSheet is open and user types, edit saveName unless Ctrl/Escape/Enter
+  if ctl.props.saveSheetOpen and (not ctl.props.saving) and (not ui.mod_ctrl)
+    if kc == 1
+      _ = controller.close_top_sheet ctl
+      return true
+    if kc == 28
+      controller.dispatch ctl "save:confirm"
+      return true
+    edited = ui.key_edit ctl.props.saveName kc ch
+    if edited != ctl.props.saveName
+      ctl.props.saveName = edited
+      return true
+
+  ## Escape: close open menu / sheet / stop busy scan / dismiss toast
+  if kc == 1
+    if controller.close_top_sheet ctl
+      return true
+    if (ctl.props.sheaf.get "busy").is_truthy
+      controller.dispatch ctl "act:stop"
+      return true
+    if ctl.props.toastVisible
+      ctl.props.toastVisible = false
+      return true
+    if ctl.props.view == 1
+      ctl.props.view = 0
+      return true
+    return false
+
+  ## F1: Sheaf Help
+  if kc == 59
+    controller.dispatch ctl "act:help"
+    return true
+
+  ## F5: Refresh scanners
+  if kc == 63
+    controller.dispatch ctl "act:refresh"
+    return true
+
+  ## Ctrl shortcuts matching Help.qml
+  if ui.mod_ctrl
+    if ui.mod_alt and (ch == "s" or ch == "S" or kc == 31)
+      controller.dispatch ctl "act:sidebar"
+      return true
+    if ui.mod_shift and (ch == "n" or ch == "N" or kc == 49)
+      controller.dispatch ctl "act:startover"
+      return true
+    if ui.mod_shift and (ch == "s" or ch == "S" or kc == 31)
+      controller.dispatch ctl "act:straighten"
+      return true
+    if ui.mod_shift and (ch == "c" or ch == "C" or kc == 46)
+      controller.dispatch ctl "act:autocrop"
+      return true
+    if kc == 28
+      controller.dispatch ctl "act:scan"
+      return true
+    if ch == "," or kc == 51
+      controller.dispatch ctl "act:settings"
+      return true
+    if ch == "?" or ch == "/" or kc == 53
+      controller.dispatch ctl "act:shortcutlist"
+      return true
+    if ch == "q" or ch == "Q" or kc == 16
+      controller.dispatch ctl "act:quit"
+      return true
+    if ch == "w" or ch == "W" or kc == 17
+      controller.dispatch ctl "act:close"
+      return true
+    if ch == "s" or ch == "S" or kc == 31
+      controller.dispatch ctl "act:save"
+      return true
+    if ch == "z" or ch == "Z" or kc == 44
+      controller.dispatch ctl "act:undo"
+      return true
+    if ch == "a" or ch == "A" or kc == 30
+      if ui.mod_shift
+        controller.dispatch ctl "act:wholearea"
+      else
+        controller.dispatch ctl "act:selectall"
+      return true
+    if ch == "p" or ch == "P" or kc == 25
+      controller.dispatch ctl "act:overview"
+      return true
+    if ch == "d" or ch == "D" or kc == 32
+      controller.dispatch ctl "act:detect"
+      return true
+    if ch == "m" or ch == "M" or kc == 50
+      controller.dispatch ctl "act:moreoptions"
+      return true
+    if ch == "l" or ch == "L" or kc == 38
+      controller.dispatch ctl "act:rotleft"
+      return true
+    if ch == "r" or ch == "R" or kc == 19
+      controller.dispatch ctl "act:rotright"
+      return true
+    if ch == "[" or kc == 26
+      controller.dispatch ctl "act:moveup"
+      return true
+    if ch == "]" or kc == 27
+      controller.dispatch ctl "act:movedown"
+      return true
+    if ch == "1" or kc == 2
+      controller.dispatch ctl "view:pick:0"
+      return true
+    if ch == "2" or kc == 3
+      controller.dispatch ctl "view:pick:1"
+      return true
+
+  ## Non-modifier page navigation & delete
+  if kc == 111
+    controller.dispatch ctl "act:delete"
+    return true
+  if kc == 105
+    controller.dispatch ctl "page:prev"
+    return true
+  if kc == 106
+    controller.dispatch ctl "page:next"
+    return true
+  if kc == 28 and ctl.props.current >= 0 and ctl.props.view == 0
+    controller.dispatch ctl "act:pagesview"
+    return true
+  false
+
+pub def run_headless size_spec:String clicks:Array[String] -> i32
+  wh = parse_pair size_spec "x" 120 40
+  cols = if wh.0 > 20 then wh.0 else 120
+  rows = if wh.1 > 10 then wh.1 else 40
+  win_w: i64 = 1180
+  win_h: i64 = 820
+  test_spec = (env.get "SHEAF_TEST") ?? ""
+  do_refresh = not test_spec.is_empty
+  mut ctl = controller.new_controller true do_refresh
+  ctl.props.width = win_w
+  ctl.props.height = win_h
+  if do_refresh
+    controller.wait_until_idle ctl 800
+    if not test_spec.is_empty
+      controller.run_test_steps ctl test_spec "" save_screenshot
+  mut tree = ui.build (Main.render_Main ctl.props) win_w win_h
+  for clk in clicks
+    xy = parse_pair clk "," (-1) (-1)
+    if xy.0 >= 0 and xy.1 >= 0
+      px = if xy.0 < cols then (((xy.0 * win_w) + (win_w / 2)) / cols) else xy.0
+      py = if xy.1 < rows then (((xy.1 * win_h) + (win_h / 2)) / rows) else xy.1
+      act = ui.hit_test tree px py
+      if not act.is_empty
+        controller.dispatch ctl act
+        if do_refresh
+          controller.wait_until_idle ctl 120
+        tree = ui.build (Main.render_Main ctl.props) win_w win_h
+  print (ui.render_tui tree cols rows)
+  controller.cleanup ctl
+  0
+
+def _save_session ctl:SheafController -> ()
+  obj = json.from_entries [
+    ("device", json.from_str ctl.props.device),
+    ("sidebarShown", json.from_bool ctl.props.sidebarShown),
+    ("view", json.from_i64 ctl.props.view),
+    ("current", json.from_i64 ctl.props.current),
+    ("saveName", json.from_str ctl.props.saveName),
+    ("saveFolder", json.from_str ctl.props.saveFolder),
+    ("saveFormat", json.from_str ctl.props.saveFormat),
+    ("saveOcr", json.from_bool ctl.props.saveOcr),
+    ("saveQuality", json.from_i64 ctl.props.saveQuality),
+    ("saveOnlySelected", json.from_bool ctl.props.saveOnlySelected),
+    ("optionsSheetOpen", json.from_bool ctl.props.optionsSheetOpen),
+    ("settingsSheetOpen", json.from_bool ctl.props.settingsSheetOpen),
+    ("helpWindowOpen", json.from_bool ctl.props.helpWindowOpen),
+    ("helpPage", json.from_i64 ctl.props.helpPage)
+  ]
+  _ = ui.session_save "sheaf" (json.stringify obj)
+
+def _restore_session inout ctl:SheafController -> ()
+  raw = ui.session_load "sheaf"
+  if raw.trim.is_empty
+    return ()
+  if let Ok(v) = json.try_parse raw
+    if not v.is_object
+      return ()
+    f_dev = v.get "device"
+    if f_dev.is_string and (not f_dev.to_str.is_empty)
+      ctl.props.device = f_dev.to_str
+    f_sb = v.get "sidebarShown"
+    if f_sb.is_bool
+      ctl.props.sidebarShown = f_sb.is_truthy
+    f_vw = v.get "view"
+    if f_vw.is_number
+      vn = f_vw.to_i64
+      if vn == 0 or vn == 1
+        ctl.props.view = vn
+    f_cur = v.get "current"
+    if f_cur.is_number
+      cn = f_cur.to_i64
+      plen = (ctl.props.pages.items).length
+      if cn >= 0 and cn < plen
+        ctl.props.current = cn
+    f_sn = v.get "saveName"
+    if f_sn.is_string and (not f_sn.to_str.is_empty)
+      ctl.props.saveName = f_sn.to_str
+    f_sf = v.get "saveFolder"
+    if f_sf.is_string and (not f_sf.to_str.is_empty)
+      ctl.props.saveFolder = f_sf.to_str
+    f_sfmt = v.get "saveFormat"
+    if f_sfmt.is_string and (not f_sfmt.to_str.is_empty)
+      ctl.props.saveFormat = f_sfmt.to_str
+    f_ocr = v.get "saveOcr"
+    if f_ocr.is_bool
+      ctl.props.saveOcr = f_ocr.is_truthy
+    f_sq = v.get "saveQuality"
+    if f_sq.is_number
+      sq = f_sq.to_i64
+      if sq >= 1 and sq <= 100
+        ctl.props.saveQuality = sq
+    f_sos = v.get "saveOnlySelected"
+    if f_sos.is_bool
+      ctl.props.saveOnlySelected = f_sos.is_truthy
+    f_opt = v.get "optionsSheetOpen"
+    if f_opt.is_bool
+      ctl.props.optionsSheetOpen = f_opt.is_truthy
+    f_set = v.get "settingsSheetOpen"
+    if f_set.is_bool
+      ctl.props.settingsSheetOpen = f_set.is_truthy
+    f_hlp = v.get "helpWindowOpen"
+    if f_hlp.is_bool
+      ctl.props.helpWindowOpen = f_hlp.is_truthy
+    f_hp = v.get "helpPage"
+    if f_hp.is_number
+      hp = f_hp.to_i64
+      if hp >= 0
+        ctl.props.helpPage = hp
+
+pub def sheaf_run url:String import_path:String -> i32
+  benui_shot = (env.get "BENUI_SCREENSHOT") ?? ""
+  sheaf_shot = (env.get "SHEAF_SCREENSHOT") ?? ""
+  test_spec = (env.get "SHEAF_TEST") ?? ""
+  shot_target = if not benui_shot.is_empty then benui_shot else sheaf_shot
+  testing = (not shot_target.is_empty) or (not test_spec.is_empty)
+
+  if testing
+    mut ctl = controller.new_controller true true
+    ctl.props.width = 1180
+    ctl.props.height = 820
+    controller.wait_until_idle ctl 800
+    if not test_spec.is_empty
+      controller.run_test_steps ctl test_spec shot_target save_screenshot
+    mut ok = true
+    if (not benui_shot.is_empty) or (not sheaf_shot.is_empty)
+      tree = ui.build (Main.render_Main ctl.props) ctl.props.width ctl.props.height
+      cid = ui.canvas_new ctl.props.width ctl.props.height
+      ui.render_tree_hovered cid tree ""
+      if not benui_shot.is_empty
+        if not (save_canvas_image cid benui_shot)
+          ok = false
+      if (not sheaf_shot.is_empty) and (sheaf_shot != benui_shot)
+        if not (save_canvas_image cid sheaf_shot)
+          ok = false
+      ui.canvas_free cid
+    controller.cleanup ctl
+    return (if ok then 0 else 1)
+
+  mut ctl = controller.new_controller false true
+  _restore_session ctl
+  mut win_w: i64 = 1180
+  mut win_h: i64 = 820
+  ui.allow_multiple_instances
+  if not (ui.window_open_app "Sheaf" "sheaf" true)
+    controller.cleanup ctl
+    return 1
+  iw = ui.window_width
+  ih = ui.window_height
+  if iw >= 880 and ih >= 580
+    win_w = iw
+    win_h = ih
+  ctl.props.width = win_w
+  ctl.props.height = win_h
+  canvas = ui.canvas_new win_w win_h
+  mut last_menu_spec = controller.global_menu_spec ctl
+  gmenu = dbusmenu.start last_menu_spec
+  mut dirty = true
+  mut hovered = ""
+  mut tree = ui.build (Main.render_Main ctl.props) win_w win_h
+
+  while not ctl.should_quit
+    if gmenu.active
+      gm_act = gmenu.poll_action
+      if not gm_act.is_empty
+        controller.dispatch ctl gm_act
+        _save_session ctl
+        dirty = true
+    if controller.poll_events ctl
+      dirty = true
+    if (ctl.props.sheaf.get "searching").is_truthy or (ctl.props.sheaf.get "opening").is_truthy or (ctl.props.sheaf.get "busy").is_truthy or ctl.props.pageWorking or ctl.props.saving
+      dirty = true
+
+    if dirty
+      ctl.props.width = win_w
+      ctl.props.height = win_h
+      root_el = Main.render_Main ctl.props
+      tree = ui.build root_el win_w win_h
+      ui.render_tree_hovered canvas tree hovered
+      if not (ui.window_present canvas)
+        break
+      new_spec = controller.global_menu_spec ctl
+      if gmenu.active and new_spec != last_menu_spec
+        gmenu.update new_spec
+        last_menu_spec = new_spec
+      dirty = false
+
+    wait_ms = if (controller.is_busy_or_working ctl) then 25 else 50
+    ev = ui.window_wait_event_timeout wait_ms
+    if ev == -1
+      _save_session ctl
+      if ui.term_requested
+        ctl.should_quit = true
+      else
+        controller.dispatch ctl "window:close"
+        dirty = true
+    elif ev == 1
+      hit = ui.hit_test tree ui.mouse_x ui.mouse_y
+      if hit == "ChromeTitleArea:drag"
+        ui.window_start_move
+      elif hit == "window:minimize" or hit == "ChromeButtons:minimize"
+        ui.window_minimize
+      elif hit == "window:maximize" or hit == "ChromeButtons:maximize"
+        ui.window_toggle_maximize
+        dirty = true
+      elif not hit.is_empty
+        controller.dispatch ctl hit
+        _save_session ctl
+        dirty = true
+      elif ctl.props.appMenuOpen
+        ctl.props.appMenuOpen = false
+        dirty = true
+    elif ev == 2
+      nw = ui.window_width
+      nh = ui.window_height
+      if nw >= 640 and nh >= 440 and (nw != win_w or nh != win_h)
+        win_w = nw
+        win_h = nh
+        ui.canvas_resize canvas win_w win_h
+        dirty = true
+    elif ev == 4
+      nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
+      if nhov != hovered
+        hovered = nhov
+        dirty = true
+    elif ev == 5
+      if handle_key ctl ui.key_code ui.key_char
+        _save_session ctl
+        dirty = true
+
+  _save_session ctl
+  ui.canvas_free canvas
+  controller.cleanup ctl
+  0
+
+pub struct Sheaf
+  mut inner: SheafRust
+  mut dirty: bool
+  mut emitted_signals: Array[String]
+
+impl Sheaf
+  pub def from_rust inner:SheafRust -> Sheaf
+    Sheaf
+      inner
+      dirty: false
+      emitted_signals: []
+
+  pub def rust self -> SheafRust = self.inner
+  pub def qt_thread self -> Sheaf = self
+  pub def devices_json self -> String = self.inner.devices_json
+  pub def devicesJson self -> String = self.inner.devices_json
+  pub def searching self -> bool = self.inner.searching
+  pub def device self -> String = self.inner.device
+  pub def opening self -> bool = self.inner.opening
+  pub def options_json self -> String = self.inner.options_json
+  pub def optionsJson self -> String = self.inner.options_json
+  pub def busy self -> bool = self.inner.busy
+  pub def busy_kind self -> String = self.inner.busy_kind
+  pub def busyKind self -> String = self.inner.busy_kind
+  pub def progress self -> f64 = self.inner.progress
+  pub def status self -> String = self.inner.status
+  pub def live_url self -> String = self.inner.live_url
+  pub def liveUrl self -> String = self.inner.live_url
+  pub def preview_url self -> String = self.inner.preview_url
+  pub def previewUrl self -> String = self.inner.preview_url
+  pub def preview_bounds self -> String = self.inner.preview_bounds
+  pub def previewBounds self -> String = self.inner.preview_bounds
+  pub def settings_json self -> String = self.inner.settings_json
+  pub def settingsJson self -> String = self.inner.settings_json
