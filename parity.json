@@ -1,0 +1,28 @@
+{
+  "name": "sheaf",
+  "entry": "src/main.ben",
+  "launcher": "~/.local/bin/sheaf",
+  "study_cmd": "QT_QPA_PLATFORM=offscreen /run/current-system/sw/bin/sheaf --screenshot {REF_PNG}",
+  "screenshot_args": [],
+  "min_layout_similarity": 80.0,
+  "max_stubs": {
+    "match_expr": 0,
+    "matches_pat": 0,
+    "array_str_find": 0
+  },
+  "claims": [
+    {
+      "title": "CLI --version prints sheaf 0.1.0 matching original",
+      "args": ["--version"],
+      "expect_contains": ["sheaf 0.1.0"]
+    },
+    {
+      "title": "CLI --help prints usage matching original",
+      "args": ["--help"],
+      "expect_contains": [
+        "sheaf",
+        "Scan documents and photos. Press F1 in the window for help and shortcuts."
+      ]
+    }
+  ]
+}

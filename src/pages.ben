@@ -1,1 +1,279 @@
-core/pages.ben
+## Auto-ported from pages.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import libc
+import path
+import process
+import string
+import image
+import imgproc
+import settings
+from image import DynamicImage
+
+pub struct PageInfo
+  id: i64
+  rev: i64
+  ## The full picture (PNG).
+  path: String
+  ## A small JPEG for the page list.
+  thumb: String
+  width: i64
+  height: i64
+  dpi: f64
+
+impl PageInfo
+  pub def to_json_val self -> json.Json
+    json.from_entries [
+      ("id", json.from_i64 self.id),
+      ("rev", json.from_i64 self.rev),
+      ("path", json.from_str self.path),
+      ("thumb", json.from_str self.thumb),
+      ("width", json.from_i64 self.width),
+      ("height", json.from_i64 self.height),
+      ("dpi", json.from_f64 self.dpi)
+    ]
+
+  pub def to_json_str self -> String
+    json.stringify self.to_json_val
+
+  pub def from_json_val v:json.Json -> Option[PageInfo]
+    if not v.is_object
+      return None
+    if not (v.get "id").is_number
+      return None
+    if not (v.get "path").is_string
+      return None
+    id_v = (v.get "id").to_i64
+    rev_v = if (v.get "rev").is_number then (v.get "rev").to_i64 else 1
+    p_str = (v.get "path").to_str
+    t_str = if (v.get "thumb").is_string then (v.get "thumb").to_str else p_str
+    w_v = if (v.get "width").is_number then (v.get "width").to_i64 else 0
+    h_v = if (v.get "height").is_number then (v.get "height").to_i64 else 0
+    dpi_v = if (v.get "dpi").is_number then (v.get "dpi").to_f64 else 300.0
+    Some PageInfo
+      id: id_v
+      rev: rev_v
+      path: p_str
+      thumb: t_str
+      width: w_v
+      height: h_v
+      dpi: dpi_v
+
+pub struct Store
+  dir: Path
+  next: AtomicI64
+
+const PAGE_LIST: String = "pages.json"
+const THUMB: i64 = 420
+
+def kept_page_count list:Path -> i64
+  if let Ok(raw) = fs.read_text list.str
+    if let Ok(v) = json.try_parse raw
+      if (v.get "pages").is_array
+        return ((v.get "pages").items).length
+  0
+
+impl Store
+  pub def new -> Result[Store, String]
+    root = settings.cache_home.join "sheaf"
+    if let Err(e) = fs.mkdir_p root.str
+      return Err "$e"
+    my_pid = (process.id as i64)
+    mut dead_mtime: Array[i64] = []
+    mut dead_paths: Array[Path] = []
+    mut dead_has: Array[bool] = []
+    ents = fs.list_dir root.str
+    pfx = "session-"
+    for nm in ents
+      if nm.starts_with pfx
+        pid_s = nm[pfx.length:]
+        pid = pid_s.trim.parse[i64] ?? -1
+        if pid > 0 and pid != my_pid and (not (Path "/proc/$pid").exists)
+          ep = root.join nm
+          list_p = ep.join PAGE_LIST
+          has_p = (kept_page_count list_p) > 0
+          mt = (libc.stat_info list_p.str).mtime
+          dead_mtime.push mt
+          dead_paths.push ep
+          dead_has.push has_p
+    ## Sort descending by mtime so newest unsaved session is adopted first.
+    dn = dead_paths.length
+    mut i: i64 = 0
+    while i < dn
+      mut j = i + 1
+      while j < dn
+        if dead_mtime[j] > dead_mtime[i]
+          tm = dead_mtime[i]
+          dead_mtime[i] = dead_mtime[j]
+          dead_mtime[j] = tm
+          tp = dead_paths[i]
+          dead_paths[i] = dead_paths[j]
+          dead_paths[j] = tp
+          th = dead_has[i]
+          dead_has[i] = dead_has[j]
+          dead_has[j] = th
+        j += 1
+      i += 1
+    dir = root.join "session-$my_pid"
+    mut adopted = false
+    mut k: i64 = 0
+    while k < dn
+      dp = dead_paths[k]
+      if dead_has[k] and (not adopted) and (fs.move_path dp.str dir.str).is_ok
+        adopted = true
+      else
+        _ = fs.remove_tree dp.str
+      k += 1
+    if let Err(e) = fs.mkdir_p dir.str
+      return Err "$e"
+    Ok Store
+      dir
+      next: atomic_new 1
+
+  pub def clear self -> ()
+    _ = fs.remove_tree self.dir.str
+
+  pub def keep self json_str:String -> Result[(), String]
+    if let Err(e) = fs.mkdir_p self.dir.str
+      return Err "$e"
+    tmp = self.dir.join "pages.json.tmp"
+    dst = self.dir.join "pages.json"
+    if let Err(e) = fs.write_text tmp.str json_str
+      return Err "$e"
+    if let Err(e) = fs.move_path tmp.str dst.str
+      return Err "$e"
+    Ok ()
+
+  pub def recovered self -> String
+    list_p = self.dir.join PAGE_LIST
+    raw_r = fs.read_text list_p.str
+    if raw_r.is_err
+      return "{}"
+    v_r = json.try_parse raw_r.unwrap
+    if v_r.is_err
+      return "{}"
+    v = v_r.unwrap
+    if not (v.get "pages").is_array
+      return "{}"
+    mut highest: i64 = 0
+    mut kept: Array[json.Json] = []
+    for p in (v.get "pages").items
+      if p.is_object
+        raw_path = (p.get "path").to_str
+        raw_thumb = (p.get "thumb").to_str
+        nm_p = (Path raw_path).name
+        nm_t = (Path raw_thumb).name
+        fp = self.dir.join nm_p
+        ft = self.dir.join nm_t
+        if (not nm_p.is_empty) and (not nm_t.is_empty) and fp.is_file and ft.is_file
+          pid = if (p.get "id").is_number then (p.get "id").to_i64 else 0
+          prev = if (p.get "rev").is_number then (p.get "rev").to_i64 else 1
+          if pid > highest
+            highest = pid
+          if prev > highest
+            highest = prev
+          mut entries: Array[(String, json.Json)] = []
+          for key in p.keys
+            if key == "path"
+              entries.push ("path", json.from_str fp.str)
+            elif key == "thumb"
+              entries.push ("thumb", json.from_str ft.str)
+            else
+              entries.push (key, p.get key)
+          kept.push (json.from_entries entries)
+    cur_next = self.next.load
+    if (highest + 1) > cur_next
+      self.next.store (highest + 1)
+    mut root_entries: Array[(String, json.Json)] = []
+    for rk in v.keys
+      if rk == "pages"
+        root_entries.push ("pages", json.from_array kept)
+      else
+        root_entries.push (rk, v.get rk)
+    json.stringify (json.from_entries root_entries)
+
+  def write self id:i64 rev:i64 img:DynamicImage dpi:f64 -> Result[PageInfo, String]
+    if let Err(_e) = fs.mkdir_p self.dir.str
+      return Err "Couldn't keep the scanned page (is the disk full?)"
+    p_full = self.dir.join "page-$id-r$rev.png"
+    p_thumb = self.dir.join "page-$id-r$rev-thumb.jpg"
+    if let Err(_e) = image.save_png img p_full.str dpi
+      return Err "Couldn't keep the scanned page (is the disk full?)"
+    small = (imgproc.shrink img THUMB).to_8bit
+    if let Err(_e) = image.save_jpeg small p_thumb.str 85 dpi
+      return Err "Couldn't write page thumbnail"
+    Ok PageInfo
+      id
+      rev
+      path: p_full.str
+      thumb: p_thumb.str
+      width: img.width
+      height: img.height
+      dpi
+
+  pub def add self img:DynamicImage dpi:f64 -> Result[PageInfo, String]
+    id = self.next.fetch_add 1
+    self.write id 1 img dpi
+
+  ## Change a page: `op` is rotate:<degrees>, straighten, autocrop or crop:x0,y0,x1,y1.
+  pub def edit self page:PageInfo op:String -> Result[Option[PageInfo], String]
+    img_r = image.open_file page.path
+    if img_r.is_err
+      return Err "Couldn't read the page"
+    img = img_r.unwrap
+    mut out_opt: Option[DynamicImage] = None
+    if op.starts_with "rotate:"
+      deg = op[7:].trim.parse[i64] ?? 90
+      out_opt = Some (imgproc.rotate img deg)
+    elif op == "straighten"
+      ds = imgproc.deskew img
+      if ds.1 != 0.0
+        out_opt = Some ds.0
+    elif op == "autocrop"
+      ac = imgproc.autocrop img
+      if ac.1
+        out_opt = Some ac.0
+    elif op.starts_with "crop:"
+      parts = op[5:].split ","
+      if parts.length == 4
+        v0 = parts[0].trim.parse[f64] ?? 0.0
+        v1 = parts[1].trim.parse[f64] ?? 0.0
+        v2 = parts[2].trim.parse[f64] ?? 1.0
+        v3 = parts[3].trim.parse[f64] ?? 1.0
+        out_opt = Some (imgproc.crop_fraction img (v0, v1, v2, v3))
+    match out_opt
+      Some(new_img) ->
+        new_rev = self.next.fetch_add 1
+        match (self.write page.id new_rev new_img page.dpi)
+          Ok(pi) -> Ok (Some pi)
+          Err(e) -> Err e
+      None -> Ok None
+
+test "pages_store_add_edit_and_recover"
+  tmp_dir = Path "/tmp/sheaf-pages-test-${process.id}"
+  _ = fs.remove_tree tmp_dir.str
+  _ = fs.mkdir_p tmp_dir.str
+  st = Store
+    dir: tmp_dir
+    next: atomic_new 1
+  img = image.rgb_from_pixel 120 200 180 200 220
+  p1 = (st.add img 300.0).unwrap
+  assert_eq p1.id 1
+  assert_eq p1.rev 1
+  assert_eq p1.width 120
+  assert_eq p1.height 200
+  assert (Path p1.path).is_file
+  assert (Path p1.thumb).is_file
+  rot = ((st.edit p1 "rotate:90").unwrap).unwrap
+  assert_eq rot.id 1
+  assert_eq rot.width 200
+  assert_eq rot.height 120
+  kept_json = json.stringify (json.from_entries [
+    ("pages", json.from_array [rot.to_json_val]),
+    ("current", json.from_i64 0),
+    ("dirty", json.from_bool true)
+  ])
+  _ = (st.keep kept_json).unwrap
+  rec = json.parse st.recovered
+  assert_eq (((rec.get "pages").items).length) 1
+  st.clear

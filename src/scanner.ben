@@ -1,356 +1,459 @@
-## Direct 1-to-1 port of sheaf/src/scanner.rs
-## Scanner session manager: refresh devices, open device, real SANE options, ADF feeder loop, preview, scan, cancel.
+## Auto-ported from scanner.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import sync
+import path
+import image
+import imgproc
 import sane
 import pages
+from pages import Store
+from sane import Device
+from sane import Sane
 
-struct ScannerSession
-  searching: bool
-  opening: bool
-  busy: bool
-  busy_kind: String
-  progress: i64
-  status: String
-  device: String
-  device_label: String
-  preview_path: String
-  source_val: String
-  mode_val: String
-  dpi_val: i64
-  size_val: String
-  glass_w_mm: i64
-  glass_h_mm: i64
-  has_duplex: bool
-  duplex_val: bool
-  duplex_opt_name: String
-  area_set: bool
-  area_x0: f64
-  area_y0: f64
-  area_x1: f64
-  area_y1: f64
-  preview_bounds_set: bool
-  pb_x0: f64
-  pb_y0: f64
-  pb_x1: f64
-  pb_y1: f64
-  devices: Array[DeviceInfo]
-  options: Array[SaneOpt]
+pub struct Scanner
+  cmd_tx: Channel[String]
+  ev_rx: Channel[String]
+  cancel: AtomicI64
+  stopped: AtomicI64
 
-def make_default_session searching_in:bool status_in:String devs_in:Array[DeviceInfo] opts_in:Array[SaneOpt] -> ScannerSession
-  ScannerSession
-    searching: searching_in
-    opening: false
-    busy: false
-    busy_kind: ""
-    progress: 0
-    status: status_in
-    device: ""
-    device_label: ""
-    preview_path: ""
-    source_val: "Flatbed (glass)"
-    mode_val: "Colour"
-    dpi_val: 150
-    size_val: "Whole glass"
-    glass_w_mm: 216
-    glass_h_mm: 297
-    has_duplex: false
-    duplex_val: false
-    duplex_opt_name: ""
-    area_set: false
-    area_x0: 0.0
-    area_y0: 0.0
-    area_x1: 1.0
-    area_y1: 1.0
-    preview_bounds_set: false
-    pb_x0: 0.0
-    pb_y0: 0.0
-    pb_x1: 1.0
-    pb_y1: 1.0
-    devices: devs_in
-    options: opts_in
+impl Scanner
+  pub def send_cmd self kind:String payload:json.Json=json.null_val -> ()
+    if kind == "preview" or kind == "scan"
+      self.cancel.store 0
+    msg = json.stringify (json.from_entries [
+      ("cmd", json.from_str kind),
+      ("payload", payload)
+    ])
+    _ = self.cmd_tx.send msg
 
-def new_empty -> ScannerSession
-  empty_d: Array[DeviceInfo] = []
-  empty_o: Array[SaneOpt] = []
-  make_default_session true "Looking for scanners…" empty_d empty_o
+  pub def cancel_active self -> ()
+    self.cancel.store 1
 
-def new -> ScannerSession
-  devs = sane.sane_get_devices
-  mut s = make_default_session false "No scanner chosen" devs []
-  if devs.length == 1
-    s.open_device devs[0].name
-  s
+  pub def drain_events self -> Array[String]
+    self.ev_rx.try_drain
 
-def map_source_label s:String -> String
-  lo = s.to_lower
-  if lo.contains "duplex"
-    return "Document feeder, both sides"
-  if (lo.contains "adf") or (lo.contains "feeder") or (lo.contains "automatic")
-    return "Document feeder"
-  if (lo.contains "flatbed") or (lo.contains "normal")
-    return "Flatbed (glass)"
-  s
+  pub def close self -> ()
+    self.cmd_tx.close
+    mut tries: i64 = 0
+    while self.stopped.load == 0 and tries < 40
+      sync.sleep_ms 5
+      tries += 1
 
-def map_mode_label m:String -> String
-  lo = m.to_lower
-  if (lo.contains "color") or (lo.contains "colour")
-    return "Colour"
-  if (lo.contains "gray") or (lo.contains "grey")
-    return "Gray (black and white photo)"
-  if (lo.contains "lineart") or (lo.contains "binary") or (lo.contains "black")
-    return "Text (pure black and white)"
-  m
+def emit_ev tx:Channel[String] kind:String data:json.Json -> ()
+  msg = json.stringify (json.from_entries [
+    ("ev", json.from_str kind),
+    ("data", data)
+  ])
+  _ = tx.send msg
 
-def preset_dims_mm preset:String -> Array[i64]
-  if preset == "A4"
-    return [210, 297]
-  if preset == "US Letter"
-    return [216, 279]
-  if preset == "US Legal"
-    return [216, 356]
-  if preset == "A5"
-    return [148, 210]
-  if preset == "Photo 4×6 in"
-    return [102, 152]
-  if preset == "Photo 5×7 in"
-    return [127, 178]
-  if preset == "Business card"
-    return [85, 55]
-  [0, 0]
+struct Worker
+  ev_tx: Channel[String]
+  store: Store
+  cancel: AtomicI64
+  live_seq: AtomicI64
+  mut sane_ctx: Option[Sane]
+  mut dev: Option[Device]
 
-impl ScannerSession
+impl Worker
+  def notify self level:String msg:String -> ()
+    emit_ev self.ev_tx "notify" (json.from_entries [
+      ("level", json.from_str level),
+      ("message", json.from_str msg)
+    ])
+
   def refresh inout self -> ()
-    self.searching = true
-    self.devices = sane.sane_get_devices
-    self.searching = false
+    emit_ev self.ev_tx "searching" (json.from_bool true)
+    mut list_str = "[]"
+    if let Some(s) = self.sane_ctx
+      match s.devices
+        Ok(devs) -> list_str = sane.devices_to_json_str devs
+        Err(e) -> self.notify "error" "Couldn't look for scanners: $e"
+    emit_ev self.ev_tx "devices" (json.from_entries [
+      ("devices_json", json.from_str list_str)
+    ])
 
-  def open_device inout self name:String -> ()
-    self.opening = true
-    self.device = name
-    self.device_label = name
-    for d in self.devices
-      if d.name == name
-        self.device_label = d.label
-    mut real_opts = sane.sane_open_options name
-    if real_opts.is_empty
-      real_opts = sane.default_scanner_options
-    self.options = real_opts
-    self.has_duplex = false
-    self.duplex_opt_name = ""
-    self.duplex_val = false
-    mut min_x = 0.0
-    mut max_x = 0.0
-    mut min_y = 0.0
-    mut max_y = 0.0
-    for o in real_opts
-      if o.name == "source" and o.active and not o.value.is_empty
-        self.source_val = map_source_label o.value
-      elif o.name == "mode" and o.active and not o.value.is_empty
-        self.mode_val = map_mode_label o.value
-      elif o.name == "resolution" and o.active and not o.value.is_empty
-        mut dval = sane.to_i64 (sane.parse_f64_simple o.value 150.0)
-        if dval < 75
-          dval = 150
-        self.dpi_val = dval
-      elif o.name == "br-x" and o.has_range
-        min_x = o.min_val
-        max_x = o.max_val
-      elif o.name == "br-y" and o.has_range
-        min_y = o.min_val
-        max_y = o.max_val
-      elif o.kind == "bool" and ((o.name.to_lower.contains "duplex") or (o.title.to_lower.contains "duplex") or (o.title.to_lower.contains "both sides"))
-        self.has_duplex = o.active
-        self.duplex_opt_name = o.name
-        self.duplex_val = (o.value == "true")
-    if max_x > min_x and max_y > min_y
-      self.glass_w_mm = sane.to_i64 (max_x - min_x)
-      self.glass_h_mm = sane.to_i64 (max_y - min_y)
-    else
-      self.glass_w_mm = 216
-      self.glass_h_mm = 297
-    self.preview_path = ""
-    self.size_val = "Whole glass"
-    self.area_set = false
-    self.area_x0 = 0.0
-    self.area_y0 = 0.0
-    self.area_x1 = 1.0
-    self.area_y1 = 1.0
-    self.preview_bounds_set = false
-    if self.is_feeder
-      self.status = "Document feeder"
-    else
-      self.status = "Ready"
-    self.opening = false
+  def send_options self -> ()
+    mut name = ""
+    mut opts_str = "[]"
+    if let Some(d) = self.dev
+      name = d.name
+      opts_str = sane.options_to_json_str d.options
+    emit_ev self.ev_tx "options" (json.from_entries [
+      ("device", json.from_str name),
+      ("options_json", json.from_str opts_str)
+    ])
 
-  def set_option inout self opt_name:String val:String -> ()
-    if opt_name == "source"
-      self.source_val = map_source_label val
-      if self.is_feeder
-        self.status = "Document feeder"
-      else
-        self.status = "Ready"
-    elif opt_name == "mode"
-      self.mode_val = map_mode_label val
-    elif opt_name == "resolution"
-      parts = val.split " "
-      self.dpi_val = parts[0].to_i64 ?? 300
-    elif opt_name == "size"
-      self.size_val = val
-      if val == "Whole glass"
-        self.area_set = false
-        self.area_x0 = 0.0
-        self.area_y0 = 0.0
-        self.area_x1 = 1.0
-        self.area_y1 = 1.0
-      else
-        dims = preset_dims_mm val
-        if dims[0] > 0 and dims[1] > 0 and self.glass_w_mm > 0 and self.glass_h_mm > 0
-          mut fx1 = (dims[0] as f64) / (self.glass_w_mm as f64)
-          mut fy1 = (dims[1] as f64) / (self.glass_h_mm as f64)
-          if fx1 > 1.0
-            fx1 = 1.0
-          if fy1 > 1.0
-            fy1 = 1.0
-          self.area_set = true
-          self.area_x0 = 0.0
-          self.area_y0 = 0.0
-          self.area_x1 = fx1
-          self.area_y1 = fy1
-    elif opt_name == "duplex" or opt_name == self.duplex_opt_name
-      self.duplex_val = (val == "true" or val == "1")
-    mut i = 0
-    while i < self.options.length
-      mut o = self.options[i]
-      if o.name == opt_name
-        o.value = val
-        self.options[i] = o
-      i += 1
+  def open inout self name:String saved:json.Json -> ()
+    if let Some(old_d) = self.dev
+      mut od = old_d
+      od.close
+    self.dev = None
+    emit_ev self.ev_tx "opening" (json.from_entries [
+      ("opening", json.from_bool true),
+      ("status", json.from_str "Connecting to the scanner…")
+    ])
+    mut open_res: Result[Device, String] = Err "SANE isn't available."
+    if let Some(s) = self.sane_ctx
+      open_res = s.open name
+    match open_res
+      Ok(d_in) ->
+        mut d = d_in
+        if saved.is_object
+          ## Apply source and mode first, then remaining remembered options
+          for pri_k in ["source", "mode"]
+            if not (saved.get pri_k).is_null
+              if let Some(opt) = d.option pri_k
+                if opt.active and opt.settable
+                  _ = d.set pri_k (saved.get pri_k)
+          for k in saved.keys
+            if (k != "source") and (k != "mode")
+              if let Some(opt) = d.option k
+                if opt.active and opt.settable
+                  _ = d.set k (saved.get k)
+        if let Some(r) = d.number "resolution"
+          if not (d.allows "resolution" r)
+            _ = d.set "resolution" (json.from_i64 150)
+        self.dev = Some d
+        emit_ev self.ev_tx "status" (json.from_str "")
+      Err(e) ->
+        self.notify "error" "Couldn't open the scanner: $e"
+        emit_ev self.ev_tx "status" (json.from_str "")
+    self.send_options
+    emit_ev self.ev_tx "opening" (json.from_entries [
+      ("opening", json.from_bool false),
+      ("status", json.from_str "")
+    ])
 
-  def set_area inout self x0:f64 y0:f64 x1:f64 y1:f64 -> ()
-    self.area_set = true
-    self.area_x0 = x0
-    self.area_y0 = y0
-    self.area_x1 = x1
-    self.area_y1 = y1
-    self.size_val = "My selection"
+  def set_opt inout self name:String value:json.Json -> ()
+    if self.dev.is_none
+      return ()
+    mut d = self.dev.unwrap
+    if let Err(e) = d.set name value
+      self.notify "error" "$e"
+    self.dev = Some d
+    self.send_options
 
-  def clear_area inout self -> ()
-    self.area_set = false
-    self.area_x0 = 0.0
-    self.area_y0 = 0.0
-    self.area_x1 = 1.0
-    self.area_y1 = 1.0
-    self.size_val = "Whole glass"
+  def set_quiet inout self name:String v:json.Json -> ()
+    if let Some(d_in) = self.dev
+      mut d = d_in
+      if let Some(o) = d.option name
+        if o.active and o.settable
+          _ = d.set name v
+      self.dev = Some d
 
-  def opt_value self opt_name:String fallback:String -> String
-    for o in self.options
-      if o.name == opt_name
-        return o.value
-    fallback
+  def begin_busy self kind:String status:String -> ()
+    emit_ev self.ev_tx "busy" (json.from_entries [
+      ("busy", json.from_bool true),
+      ("kind", json.from_str kind),
+      ("status", json.from_str status)
+    ])
 
-  def find_opt self opt_name:String -> Option[SaneOpt]
-    for o in self.options
-      if o.name == opt_name
-        return Some o
-    None
+  def end_busy self -> ()
+    emit_ev self.ev_tx "busy" (json.from_entries [
+      ("busy", json.from_bool false),
+      ("kind", json.from_str ""),
+      ("status", json.from_str "")
+    ])
 
-  def has_usable_opt self opt_name:String -> bool
-    for o in self.options
-      if o.name == opt_name
-        return o.active and o.settable
-    false
+  def set_area inout self area:Array[f64] has_area:bool -> ()
+    if self.dev.is_none
+      return ()
+    d = self.dev.unwrap
+    lim_opt = d.area_limits
+    if lim_opt.is_none
+      return ()
+    lims = lim_opt.unwrap
+    x0 = (lims.0).0
+    x1 = (lims.0).1
+    y0 = (lims.1).0
+    y1 = (lims.1).1
+    a = if has_area and area.length == 4 then area else [0.0, 0.0, 1.0, 1.0]
+    w = x1 - x0
+    h = y1 - y0
+    c0 = if a[0] < 0.0 then 0.0 else (if a[0] > 1.0 then 1.0 else a[0])
+    c1 = if a[1] < 0.0 then 0.0 else (if a[1] > 1.0 then 1.0 else a[1])
+    c2 = if a[2] < 0.0 then 0.0 else (if a[2] > 1.0 then 1.0 else a[2])
+    c3 = if a[3] < 0.0 then 0.0 else (if a[3] > 1.0 then 1.0 else a[3])
+    self.set_quiet "tl-x" (json.from_f64 x0)
+    self.set_quiet "tl-y" (json.from_f64 y0)
+    self.set_quiet "br-x" (json.from_f64 (x0 + (c2 * w)))
+    self.set_quiet "br-y" (json.from_f64 (y0 + (c3 * h)))
+    self.set_quiet "tl-x" (json.from_f64 (x0 + (c0 * w)))
+    self.set_quiet "tl-y" (json.from_f64 (y0 + (c1 * h)))
 
-  def has_glass self -> bool
-    mut has_x = false
-    mut has_y = false
-    for o in self.options
-      if o.name == "br-x" and o.has_range
-        has_x = true
-      elif o.name == "br-y" and o.has_range
-        has_y = true
-    has_x and has_y
+  def scan_page inout self -> Result[Option[sane.Frame], String]
+    if self.dev.is_none
+      return Err "No scanner is open."
+    mut d = self.dev.unwrap
+    ev_tx = self.ev_tx
+    dir = self.store.dir
+    cancel = self.cancel
+    live_seq = self.live_seq
+    last_ts = atomic_new (os_monotonic_ms ())
+    res = d.scan cancel fn (p) -> ()
+      now = os_monotonic_ms ()
+      if (now - last_ts.load) < 250
+        return ()
+      last_ts.store now
+      mut live_url = ""
+      if let Some(pimg) = imgproc.partial_image p.data p.width p.rows p.channels p.depth 900
+        n = live_seq.fetch_add 1
+        f = dir.join "live-$n.jpg"
+        if (image.save_jpeg pimg.to_rgb8 f.str 80 150.0).is_ok
+          live_url = "file://${f.str}"
+      emit_ev ev_tx "progress" (json.from_entries [
+        ("progress", json.from_f64 p.fraction),
+        ("live_url", json.from_str live_url)
+      ])
+    self.dev = Some d
+    res
 
-  def avail_sources self -> Array[String]
-    mut out: Array[String] = []
-    for o in self.options
-      if o.name == "source" and o.active and o.settable and not o.choices.is_empty
-        for c in o.choices
-          out.push (map_source_label c)
-        return out
-    out
+  def preview inout self -> ()
+    if self.dev.is_none
+      return ()
+    self.begin_busy "preview" "Making an overview…"
+    d0 = self.dev.unwrap
+    saved_res = match (d0.option "resolution")
+      Some(o) -> Some o.value
+      None -> None
+    saved_prev = match (d0.option "preview")
+      Some(o) -> Some o.value
+      None -> None
+    mut low_dpi: Option[f64] = None
+    if let Some(ro) = d0.option "resolution"
+      if let Some(l) = ro.list
+        mut best_ge75: f64 = -1.0
+        mut max_any: f64 = -1.0
+        for xj in l
+          if xj.is_number
+            x = xj.to_f64
+            if x > max_any
+              max_any = x
+            if x >= 75.0 and (best_ge75 < 0.0 or x < best_ge75)
+              best_ge75 = x
+        if best_ge75 > 0.0
+          low_dpi = Some best_ge75
+        elif max_any > 0.0
+          low_dpi = Some max_any
+      elif let Some(rg) = ro.range
+        rmin = if (rg.get "min").is_number then (rg.get "min").to_f64 else 75.0
+        rmax = if (rg.get "max").is_number then (rg.get "max").to_f64 else 75.0
+        cl = if 75.0 < rmin then rmin else (if 75.0 > rmax then rmax else 75.0)
+        low_dpi = Some cl
+    if let Some(ld) = low_dpi
+      self.set_quiet "resolution" (json.from_f64 ld)
+    self.set_quiet "preview" (json.from_bool true)
+    self.set_area [] false
+    r = self.scan_page
+    if let Some(d_fin) = self.dev
+      mut df = d_fin
+      df.finish
+      self.dev = Some df
+    if let Some(pv) = saved_prev
+      self.set_quiet "preview" pv
+    if let Some(rv) = saved_res
+      mut ok_res = false
+      if rv.is_number and self.dev.is_some
+        ok_res = self.dev.unwrap.allows "resolution" rv.to_f64
+      self.set_quiet "resolution" (if ok_res then rv else (json.from_i64 150))
+    self.send_options
+    match r
+      Ok(opt_f) ->
+        match opt_f
+          Some(f) ->
+            img = imgproc.frame_to_image f
+            n = self.live_seq.fetch_add 1
+            file = self.store.dir.join "overview-$n.jpg"
+            bounds_str = match (imgproc.content_bounds img)
+              Some(b) -> "[${b.0},${b.1},${b.2},${b.3}]"
+              None -> ""
+            shrunk = (imgproc.shrink img 2000).to_rgb8
+            match (image.save_jpeg shrunk file.str 85 75.0)
+              Ok(_) ->
+                emit_ev self.ev_tx "preview_ready" (json.from_entries [
+                  ("url", json.from_str "file://${file.str}"),
+                  ("bounds", json.from_str bounds_str)
+                ])
+              Err(e) -> self.notify "error" "Couldn't keep the overview: $e"
+          None ->
+            self.notify "error" "The document feeder is empty. An overview needs the flatbed, or pages in the feeder."
+      Err(e) ->
+        if e != "cancelled"
+          self.notify "error" "The overview failed: $e"
+    self.end_busy
 
-  def avail_modes self -> Array[String]
-    mut out: Array[String] = []
-    for o in self.options
-      if o.name == "mode" and o.active and o.settable and not o.choices.is_empty
-        for c in o.choices
-          out.push (map_mode_label c)
-        return out
-    out
-
-  def avail_resolutions self -> Array[i64]
-    common = [75, 100, 150, 200, 300, 400, 600, 1200, 2400, 4800]
-    mut out: Array[i64] = []
-    for o in self.options
-      if o.name == "resolution" and o.active and o.settable
-        if not o.choices.is_empty
-          mut raw: Array[i64] = []
-          for c in o.choices
-            v = sane.to_i64 (sane.parse_f64_simple c 0.0)
-            if v > 0
-              raw.push v
-          if raw.length > 12
-            for v in raw
-              for cm in common
-                if v == cm
-                  out.push v
+  def scan inout self area:Array[f64] has_area:bool straighten:bool crop:bool -> ()
+    if self.dev.is_none
+      return ()
+    self.begin_busy "scan" "Scanning…"
+    self.set_area area has_area
+    d0 = self.dev.unwrap
+    src_name = (d0.string "source") ?? ""
+    feeder = sane.is_feeder src_name
+    dpi = match (d0.number "resolution")
+      Some(r) -> r
+      None -> ((d0.number "x-resolution") ?? 300.0)
+    mut count_scanned: i64 = 0
+    mut ok_flag = true
+    mut err_msg = ""
+    mut was_cancelled = false
+    while true
+      n = count_scanned + 1
+      st_txt = if (n > 1) or feeder then "Scanning page $n…" else "Scanning…"
+      emit_ev self.ev_tx "status" (json.from_str st_txt)
+      match self.scan_page
+        Ok(opt_f) ->
+          match opt_f
+            Some(f) ->
+              emit_ev self.ev_tx "status" (json.from_str "Finishing the page…")
+              mut img = imgproc.frame_to_image f
+              if straighten
+                img = (imgproc.deskew img).0
+              if crop
+                img = (imgproc.autocrop img).0
+              match (self.store.add img dpi)
+                Ok(info) ->
+                  emit_ev self.ev_tx "page_scanned" info.to_json_val
+                  count_scanned += 1
+                Err(e) ->
+                  ok_flag = false
+                  err_msg = e
                   break
-            if not out.is_empty
-              return out
-          return raw
-        if o.has_range
-          rmin = sane.to_i64 o.min_val
-          rmax = sane.to_i64 o.max_val
-          for cm in common
-            if cm >= rmin and cm <= rmax
-              out.push cm
-          return out
-    [75, 150, 300, 600]
+              if not feeder
+                break
+            None ->
+              if count_scanned == 0
+                ok_flag = false
+                err_msg = sane.status_text 7
+              break
+        Err(e) ->
+          ok_flag = false
+          if e == "cancelled"
+            was_cancelled = true
+          else
+            err_msg = e
+          break
+    if let Some(d_fin) = self.dev
+      mut df = d_fin
+      df.finish
+      self.dev = Some df
+    self.end_busy
+    emit_ev self.ev_tx "scan_finished" (json.from_entries [
+      ("ok", json.from_bool ok_flag),
+      ("pages", json.from_i64 count_scanned),
+      ("cancelled", json.from_bool was_cancelled),
+      ("message", json.from_str err_msg)
+    ])
 
-  def avail_sizes self -> Array[String]
-    mut out: Array[String] = ["Whole glass"]
-    if self.area_set
-      out.push "My selection"
-    presets = ["A4", "US Letter", "US Legal", "A5", "Photo 4×6 in", "Photo 5×7 in", "Business card"]
-    gw = (self.glass_w_mm as f64)
-    gh = (self.glass_h_mm as f64)
-    for p in presets
-      d = preset_dims_mm p
-      if (d[0] as f64) <= gw + 0.5 and (d[1] as f64) <= gh + 0.5
-        out.push p
-    out
+def worker_loop cmd_rx:Channel[String] ev_tx:Channel[String] store:Store cancel:AtomicI64 -> ()
+  sane_ctx = match Sane.init
+    Ok(s) -> Some s
+    Err(e) ->
+      emit_ev ev_tx "notify" (json.from_entries [
+        ("level", json.from_str "error"),
+        ("message", json.from_str "Scanning isn't available: SANE couldn't start ($e).")
+      ])
+      None
+  mut w = Worker
+    ev_tx
+    store
+    cancel
+    live_seq: atomic_new 0
+    sane_ctx
+    dev: None
+  while true
+    msg_opt = cmd_rx.recv
+    if msg_opt.is_none
+      break
+    j = json.parse msg_opt.unwrap
+    cmd = (j.get "cmd").to_str
+    payload = j.get "payload"
+    if cmd == "quit"
+      if let Some(d) = w.dev
+        mut dc = d
+        dc.close
+      w.dev = None
+      break
+    elif cmd == "refresh"
+      w.refresh
+    elif cmd == "open"
+      nm = (payload.get "name").to_str
+      saved = payload.get "saved"
+      w.open nm saved
+    elif cmd == "set"
+      nm = (payload.get "name").to_str
+      val = payload.get "value"
+      w.set_opt nm val
+    elif cmd == "preview"
+      w.preview
+    elif cmd == "scan"
+      a_j = payload.get "area"
+      mut area: Array[f64] = []
+      mut has_area = false
+      if a_j.is_array and (a_j.items).length == 4
+        its = a_j.items
+        area = [its[0].to_f64, its[1].to_f64, its[2].to_f64, its[3].to_f64]
+        has_area = true
+      str_on = (payload.get "straighten").is_truthy
+      crop_on = (payload.get "crop").is_truthy
+      w.scan area has_area str_on crop_on
+  if let Some(d) = w.dev
+    mut dc = d
+    dc.close
 
-  def is_feeder self -> bool
-    sane.is_feeder self.source_val
+pub def spawn_scanner store:Store -> Scanner
+  cmd_pair = channel
+  ev_pair = channel
+  cmd_tx = cmd_pair.0
+  cmd_rx = cmd_pair.1
+  ev_tx = ev_pair.0
+  ev_rx = ev_pair.1
+  cancel = atomic_new 0
+  stopped = atomic_new 0
+  _ = spawn fn () -> ()
+    worker_loop cmd_rx ev_tx store cancel
+    stopped.store 1
+  Scanner
+    cmd_tx
+    ev_rx
+    cancel
+    stopped
 
-  ## Runs ADF feeder batch loop (draining pages until SANE_STATUS_NO_DOCS) or single flatbed scan.
-  def feeder_loop self out_dir:String prefix:String -> String
-    sane.scan_with_options self.device self.source_val self.mode_val self.dpi_val self.area_x0 self.area_y0 self.area_x1 self.area_y1 (self.glass_w_mm as f64) (self.glass_h_mm as f64) out_dir prefix self.is_feeder self.options
-
-  def pixels_text self -> String
-    mut w_mm = self.glass_w_mm
-    mut h_mm = self.glass_h_mm
-    if self.area_set
-      w_mm = sane.to_i64 ((self.area_x1 - self.area_x0) * (self.glass_w_mm as f64))
-      h_mm = sane.to_i64 ((self.area_y1 - self.area_y0) * (self.glass_h_mm as f64))
-    else
-      dims = preset_dims_mm self.size_val
-      if dims[0] > 0 and dims[1] > 0
-        w_mm = dims[0]
-        h_mm = dims[1]
-    if w_mm < 1
-      w_mm = 1
-    if h_mm < 1
-      h_mm = 1
-    pw = (w_mm * self.dpi_val * 10) / 254
-    ph = (h_mm * self.dpi_val * 10) / 254
-    "${pw} × ${ph} pixels (${w_mm} × ${h_mm} mm)"
+test "scanner_worker_refresh_open_and_scan"
+  if (env.get "SHEAF_SANE_TEST").is_none
+    return ()
+  tmp_dir = Path "/tmp/sheaf-scanner-test-${os_monotonic_ms ()}"
+  _ = fs.mkdir_p tmp_dir.str
+  st = Store
+    dir: tmp_dir
+    next: atomic_new 1
+  sc = spawn_scanner st
+  sc.send_cmd "refresh"
+  sc.send_cmd "open" (json.from_entries [
+    ("name", json.from_str "test:0"),
+    ("saved", json.from_entries [("resolution", json.from_i64 50)])
+  ])
+  sc.send_cmd "scan" (json.from_entries [
+    ("straighten", json.from_bool false),
+    ("crop", json.from_bool false)
+  ])
+  mut got_page = false
+  mut got_finish = false
+  mut tries: i64 = 0
+  while tries < 80 and (not got_finish)
+    sync.sleep_ms 25
+    for raw in sc.drain_events
+      ev = json.parse raw
+      kind = (ev.get "ev").to_str
+      if kind == "page_scanned"
+        got_page = true
+      elif kind == "scan_finished"
+        got_finish = true
+    tries += 1
+  sc.send_cmd "quit"
+  sc.close
+  st.clear
+  assert got_page
+  assert got_finish

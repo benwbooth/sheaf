@@ -1,1 +1,10 @@
-core/lib.ben
+## Auto-ported from lib.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import export
+import imgproc
+import pages
+import sane
+import settings
+import image
+
+## sheaf's scanner, picture and saving code. No Qt here: the app (src/)
+## drives it from its worker threads.

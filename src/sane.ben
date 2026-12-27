@@ -1,1 +1,965 @@
-core/sane.ben
+## Auto-ported from sane.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import ffi
+import json
+import env
+import sync
+import string
+import math
+
+pub const STATUS_GOOD: i64 = 0
+pub const STATUS_EOF: i64 = 5
+pub const STATUS_NO_DOCS: i64 = 7
+pub const TYPE_BOOL: i64 = 0
+pub const TYPE_INT: i64 = 1
+pub const TYPE_FIXED: i64 = 2
+pub const TYPE_STRING: i64 = 3
+pub const TYPE_BUTTON: i64 = 4
+pub const TYPE_GROUP: i64 = 5
+pub const CAP_SOFT_SELECT: i64 = 1 << 0
+pub const CAP_AUTOMATIC: i64 = 1 << 4
+pub const CAP_INACTIVE: i64 = 1 << 5
+pub const CAP_ADVANCED: i64 = 1 << 6
+pub const INFO_RELOAD_OPTIONS: i64 = 1 << 1
+pub const CONSTRAINT_RANGE: i64 = 1
+pub const CONSTRAINT_WORD_LIST: i64 = 2
+pub const CONSTRAINT_STRING_LIST: i64 = 3
+pub const ACTION_GET: i64 = 0
+pub const ACTION_SET: i64 = 1
+pub const ACTION_AUTO: i64 = 2
+pub const FRAME_GRAY: i64 = 0
+pub const FRAME_RGB: i64 = 1
+pub const FRAME_RED: i64 = 2
+pub const FRAME_GREEN: i64 = 3
+pub const FRAME_BLUE: i64 = 4
+
+const FIXED_SCALE: f64 = 65536.0
+
+struct SaneApi
+  lib: i64
+  fn_init: i64
+  fn_exit: i64
+  fn_get_devices: i64
+  fn_open: i64
+  fn_close: i64
+  fn_get_opt_desc: i64
+  fn_control_opt: i64
+  fn_get_params: i64
+  fn_start: i64
+  fn_read: i64
+  fn_cancel: i64
+  fn_strstatus: i64
+
+static mut _SANE_API_LOADED: bool = false
+static mut _SANE_API: SaneApi = SaneApi
+  lib: 0
+  fn_init: 0
+  fn_exit: 0
+  fn_get_devices: 0
+  fn_open: 0
+  fn_close: 0
+  fn_get_opt_desc: 0
+  fn_control_opt: 0
+  fn_get_params: 0
+  fn_start: 0
+  fn_read: 0
+  fn_cancel: 0
+  fn_strstatus: 0
+
+def sane_api -> SaneApi
+  if _SANE_API_LOADED
+    return _SANE_API
+  unsafe
+    self_h = ffi.dlopen ""
+    fn_dlopen = ffi.dlsym self_h "dlopen"
+    mut h: i64 = 0
+    if fn_dlopen != 0
+      p_sys = ffi.cstr "/run/current-system/sw/lib/libsane.so.1"
+      h = ffi.call2 fn_dlopen p_sys 258
+      ffi.free p_sys
+      if h == 0
+        p_nm = ffi.cstr "libsane.so.1"
+        h = ffi.call2 fn_dlopen p_nm 258
+        ffi.free p_nm
+    if h == 0
+      h = ffi.dlopen "/run/current-system/sw/lib/libsane.so.1"
+    if h == 0
+      h = ffi.dlopen "libsane.so.1"
+    if h == 0
+      h = ffi.dlopen "libsane.so"
+    if h != 0
+      _SANE_API = SaneApi
+        lib: h
+        fn_init: ffi.dlsym h "sane_init"
+        fn_exit: ffi.dlsym h "sane_exit"
+        fn_get_devices: ffi.dlsym h "sane_get_devices"
+        fn_open: ffi.dlsym h "sane_open"
+        fn_close: ffi.dlsym h "sane_close"
+        fn_get_opt_desc: ffi.dlsym h "sane_get_option_descriptor"
+        fn_control_opt: ffi.dlsym h "sane_control_option"
+        fn_get_params: ffi.dlsym h "sane_get_parameters"
+        fn_start: ffi.dlsym h "sane_start"
+        fn_read: ffi.dlsym h "sane_read"
+        fn_cancel: ffi.dlsym h "sane_cancel"
+        fn_strstatus: ffi.dlsym h "sane_strstatus"
+  _SANE_API_LOADED = true
+  _SANE_API
+
+def read_cstr_safe p:i64 -> String
+  if p == 0
+    return ""
+  unsafe
+    ffi.read_cstr p
+
+def read_s32 p:i64 off:i64 -> i64
+  unsafe
+    ffi.sext_i32 (ffi.read_u32 p off)
+
+## What a SANE status means, in plain words.
+pub def status_text s:i64 -> String
+  match s
+    1 -> "The scanner can't do that."
+    2 -> "The scan was cancelled."
+    3 -> "The scanner is busy (another app may be using it). Try again in a moment."
+    4 -> "The scanner didn't accept that setting."
+    6 -> "Paper is jammed in the document feeder."
+    7 -> "The document feeder is empty. Put the pages in the feeder, face down, and try again."
+    8 -> "The scanner's lid is open."
+    9 -> "The scanner stopped answering. Check its cable or network connection."
+    10 -> "Out of memory."
+    11 -> "Not allowed to use this scanner (check its permissions or password)."
+    _ ->
+      api = sane_api
+      if api.fn_strstatus != 0
+        mut sp: i64 = 0
+        unsafe
+          sp = ffi.call1 api.fn_strstatus s
+        return read_cstr_safe sp
+      "SANE error $s"
+
+def check s:i64 -> Result[(), String]
+  if s == STATUS_GOOD
+    return Ok ()
+  Err (status_text s)
+
+pub struct DeviceInfo
+  name: String
+  vendor: String
+  model: String
+  kind: String
+  ## "usb", "network" or "other": for the icon and the list's sections.
+  connection: String
+  ## The name to show ("Canon PIXMA TS5300 (network)").
+  label: String
+
+impl DeviceInfo
+  pub def new name:String vendor:String model:String kind:String -> DeviceInfo
+    n = name.string.to_ascii_lower
+    connection = if (n.starts_with "airscan:") or (n.starts_with "escl:") or (n.starts_with "net:") or (n.contains "tcp") or (n.contains "http") or (n.contains "ip=")
+      "network"
+    elif (n.contains "usb") or (n.contains "libusb")
+      "usb"
+    else
+      "other"
+    m_low = model.string.to_ascii_lower
+    v_low = vendor.string.to_ascii_lower
+    mut label = if (m_low.starts_with v_low) or vendor.is_empty or (vendor == "Noname") then model else "$vendor $model"
+    if label.trim.is_empty
+      label = name
+    DeviceInfo
+      name
+      vendor
+      model
+      kind
+      connection
+      label
+
+  pub def to_json_val self -> json.Json
+    json.from_entries [
+      ("name", json.from_str self.name),
+      ("vendor", json.from_str self.vendor),
+      ("model", json.from_str self.model),
+      ("kind", json.from_str self.kind),
+      ("connection", json.from_str self.connection),
+      ("label", json.from_str self.label)
+    ]
+
+pub def devices_to_json_str list:Array[DeviceInfo] -> String
+  mut arr: Array[json.Json] = []
+  for d in list
+    arr.push d.to_json_val
+  json.stringify (json.from_array arr)
+
+## One scanner option as QML shows it.
+pub struct Opt
+  index: i64
+  name: String
+  title: String
+  desc: String
+  ## bool, int, fixed, string, button, group (serialized as "type" in JSON)
+  kind: String
+  ## "", px, bit, mm, dpi, %, µs
+  unit: String
+  ## Values in the option (1 for plain options; more for gamma tables).
+  count: i64
+  settable: bool
+  active: bool
+  advanced: bool
+  automatic: bool
+  ## {min, max, step} for a range; a list of numbers or strings otherwise.
+  range: Option[json.Json]
+  list: Option[Array[json.Json]]
+  value: json.Json
+
+impl Opt
+  pub def to_json_val self -> json.Json
+    r_val = match self.range
+      Some(rv) -> rv
+      None -> json.null_val
+    l_val = match self.list
+      Some(lv) -> json.from_array lv
+      None -> json.null_val
+    json.from_entries [
+      ("index", json.from_i64 self.index),
+      ("name", json.from_str self.name),
+      ("title", json.from_str self.title),
+      ("desc", json.from_str self.desc),
+      ("type", json.from_str self.kind),
+      ("unit", json.from_str self.unit),
+      ("count", json.from_i64 self.count),
+      ("settable", json.from_bool self.settable),
+      ("active", json.from_bool self.active),
+      ("advanced", json.from_bool self.advanced),
+      ("automatic", json.from_bool self.automatic),
+      ("range", r_val),
+      ("list", l_val),
+      ("value", self.value)
+    ]
+
+pub def options_to_json_str list:Array[Opt] -> String
+  mut arr: Array[json.Json] = []
+  for o in list
+    arr.push o.to_json_val
+  json.stringify (json.from_array arr)
+
+## A finished scan of one page.
+pub struct Frame
+  width: i64
+  height: i64
+  ## 1 (gray or line art), 3 (RGB)
+  channels: i64
+  ## 1, 8 or 16
+  depth: i64
+  ## Rows top to bottom: 8-bit samples, 16-bit samples in native byte
+  ## order, or for depth 1 one byte per pixel (0 black, 255 white).
+  data: Array[i64]
+
+## How a scan is going: called often while reading.
+pub struct Progress
+  fraction: f64
+  rows: i64
+  width: i64
+  channels: i64
+  depth: i64
+  data: Array[i64]
+
+pub struct Sane
+  ready: bool
+
+pub struct Device
+  h: i64
+  name: String
+  mut options: Array[Opt]
+
+impl Sane
+  pub def init -> Result[Sane, String]
+    api = sane_api
+    if api.lib == 0 or api.fn_init == 0
+      return Err "libsane.so.1 not found"
+    mut st: i64 = 0
+    unsafe
+      ver_p = ffi.alloc 8
+      ffi.memset ver_p 0 8
+      st = ffi.sext_i32 (ffi.call2 api.fn_init ver_p 0)
+      ffi.free ver_p
+    if let Err(e) = check st
+      return Err e
+    Ok (Sane { ready: true })
+
+  pub def exit self -> ()
+    api = sane_api
+    if self.ready and api.fn_exit != 0
+      unsafe
+        _ = ffi.call0 api.fn_exit
+
+  ## Every scanner SANE finds: USB, and network ones (eSCL/AirScan, WSD, saned).
+  pub def devices self -> Result[Array[DeviceInfo], String]
+    api = sane_api
+    if api.fn_get_devices == 0
+      return Err "sane_get_devices unavailable"
+    mut list_ptr: i64 = 0
+    mut st: i64 = 0
+    unsafe
+      out_pp = ffi.alloc 8
+      ffi.write_i64 out_pp 0 0
+      st = ffi.sext_i32 (ffi.call2 api.fn_get_devices out_pp 0)
+      list_ptr = ffi.read_i64 out_pp 0
+      ffi.free out_pp
+    if let Err(e) = check st
+      return Err e
+    mut out: Array[DeviceInfo] = []
+    if list_ptr == 0
+      return Ok out
+    mut i: i64 = 0
+    while i < 512
+      mut dev_p: i64 = 0
+      unsafe
+        dev_p = ffi.read_i64 list_ptr (i * 8)
+      if dev_p == 0
+        break
+      i += 1
+      mut nm = ""
+      mut vd = ""
+      mut md = ""
+      mut kd = ""
+      unsafe
+        nm = read_cstr_safe (ffi.read_i64 dev_p 0)
+        vd = read_cstr_safe (ffi.read_i64 dev_p 8)
+        md = read_cstr_safe (ffi.read_i64 dev_p 16)
+        kd = read_cstr_safe (ffi.read_i64 dev_p 24)
+      if nm.starts_with "v4l:"
+        continue
+      out.push (DeviceInfo.new nm vd md kd)
+    Ok out
+
+  pub def open self name:String -> Result[Device, String]
+    api = sane_api
+    if api.fn_open == 0
+      return Err "sane_open unavailable"
+    mut h: i64 = 0
+    mut st: i64 = 0
+    unsafe
+      c_nm = ffi.cstr name
+      hp = ffi.alloc 8
+      ffi.write_i64 hp 0 0
+      st = ffi.sext_i32 (ffi.call2 api.fn_open c_nm hp)
+      h = ffi.read_i64 hp 0
+      ffi.free hp
+      ffi.free c_nm
+    if let Err(e) = check st
+      return Err e
+    mut d = Device
+      h
+      name
+      options: []
+    d.reload
+    Ok d
+
+def word_to_json w:i64 fixed:bool -> json.Json
+  if fixed
+    return json.from_f64 ((w as f64) / FIXED_SCALE)
+  json.from_i64 w
+
+def json_num_opt j:json.Json -> Option[f64]
+  if j.is_number
+    return Some j.to_f64
+  None
+
+## The allowed value nearest `v`: a list's closest entry, or a range's clamp and step.
+def nearest o:Opt v:f64 -> f64
+  if let Some(list) = o.list
+    mut best = v
+    mut dist = 1.7976931348623157e308
+    for xj in list
+      if xj.is_number
+        x = xj.to_f64
+        d = math.abs (x - v)
+        if d < dist
+          dist = d
+          best = x
+    return best
+  if let Some(r) = o.range
+    min_v = if (r.get "min").is_number then (r.get "min").to_f64 else v
+    max_v = if (r.get "max").is_number then (r.get "max").to_f64 else v
+    step = if (r.get "step").is_number then (r.get "step").to_f64 else 0.0
+    mut x = if v < min_v then min_v else (if v > max_v then max_v else v)
+    if step > 0.0
+      snapped = min_v + ((math_round ((x - min_v) / step)) * step)
+      x = if snapped < min_v then min_v else (if snapped > max_v then max_v else snapped)
+    return x
+  v
+
+## SANE rows (padded to bytes_per_line) to tight rows; depth 1 becomes one
+## byte per pixel (SANE's 1 is black).
+pub def unpack raw:Array[i64] bpl:i64 width:i64 lines:i64 depth:i64 channels:i64 -> Array[i64]
+  mut out: Array[i64] = []
+  if bpl <= 0 or width <= 0 or lines <= 0
+    return out
+  raw_len = raw.length
+  mut row_idx: i64 = 0
+  while row_idx < lines
+    row_off = row_idx * bpl
+    if row_off >= raw_len
+      break
+    mut row_end = row_off + bpl
+    if row_end > raw_len
+      row_end = raw_len
+    row_len = row_end - row_off
+    if depth == 1
+      mut x: i64 = 0
+      total_px = width * channels
+      while x < total_px
+        b_idx = x / 8
+        mut bit: i64 = 0
+        if b_idx < row_len
+          bit = (raw[row_off + b_idx] >> (7 - (x % 8))) & 1
+        out.push (if bit == 1 then 0 else 255)
+        x += 1
+    elif depth == 8
+      take_n = if (width * channels) < row_len then (width * channels) else row_len
+      mut k: i64 = 0
+      while k < take_n
+        out.push raw[row_off + k]
+        k += 1
+    else
+      take_n = if (width * channels * 2) < row_len then (width * channels * 2) else row_len
+      mut k: i64 = 0
+      while k < take_n
+        out.push raw[row_off + k]
+        k += 1
+    row_idx += 1
+  out
+
+impl Device
+  pub def close inout self -> ()
+    api = sane_api
+    if self.h != 0 and api.fn_close != 0
+      unsafe
+        _ = ffi.call1 api.fn_close self.h
+      self.h = 0
+
+  def get_raw self idx:i64 kind:i64 size:i64 -> json.Json
+    api = sane_api
+    if api.fn_control_opt == 0 or self.h == 0
+      return json.null_val
+    alloc_sz = (if size > 4 then size else 4) + 8
+    mut out = json.null_val
+    unsafe
+      buf = ffi.alloc alloc_sz
+      ffi.memset buf 0 alloc_sz
+      st = ffi.sext_i32 (ffi.call5 api.fn_control_opt self.h idx ACTION_GET buf 0)
+      if st == STATUS_GOOD
+        w = read_s32 buf 0
+        if kind == TYPE_BOOL
+          out = json.from_bool (w != 0)
+        elif kind == TYPE_INT
+          out = json.from_i64 w
+        elif kind == TYPE_FIXED
+          out = json.from_f64 ((w as f64) / FIXED_SCALE)
+        elif kind == TYPE_STRING
+          out = json.from_str (ffi.read_cstr buf)
+      ffi.free buf
+    out
+
+  ## Read every option descriptor and value again.
+  pub def reload inout self -> ()
+    api = sane_api
+    if api.fn_control_opt == 0 or api.fn_get_opt_desc == 0 or self.h == 0
+      return ()
+    mut count: i64 = 0
+    unsafe
+      cp = ffi.alloc 8
+      ffi.write_i32 cp 0 0
+      _ = ffi.call5 api.fn_control_opt self.h 0 ACTION_GET cp 0
+      count = read_s32 cp 0
+      ffi.free cp
+    if count < 1
+      count = 1
+    elif count > 1000
+      count = 1000
+    mut opts: Array[Opt] = []
+    mut i: i64 = 1
+    while i < count
+      mut d: i64 = 0
+      unsafe
+        d = ffi.call2 api.fn_get_opt_desc self.h i
+      if d == 0
+        i += 1
+        continue
+      mut nm = ""
+      mut title = ""
+      mut desc = ""
+      mut raw_kind: i64 = 0
+      mut raw_unit: i64 = 0
+      mut raw_size: i64 = 0
+      mut cap: i64 = 0
+      mut ctype: i64 = 0
+      mut cptr: i64 = 0
+      unsafe
+        nm = read_cstr_safe (ffi.read_i64 d 0)
+        title = read_cstr_safe (ffi.read_i64 d 8)
+        desc = read_cstr_safe (ffi.read_i64 d 16)
+        raw_kind = read_s32 d 24
+        raw_unit = read_s32 d 28
+        raw_size = read_s32 d 32
+        cap = read_s32 d 36
+        ctype = read_s32 d 40
+        cptr = ffi.read_i64 d 48
+      kind = match raw_kind
+        0 -> "bool"
+        1 -> "int"
+        2 -> "fixed"
+        3 -> "string"
+        4 -> "button"
+        _ -> "group"
+      unit = match raw_unit
+        1 -> "px"
+        2 -> "bit"
+        3 -> "mm"
+        4 -> "dpi"
+        5 -> "%"
+        6 -> "µs"
+        _ -> ""
+      word_count = if (raw_kind == TYPE_INT) or (raw_kind == TYPE_FIXED) or (raw_kind == TYPE_BOOL)
+        if (raw_size / 4) > 1 then (raw_size / 4) else 1
+      else
+        1
+      fixed = raw_kind == TYPE_FIXED
+      mut range_opt: Option[json.Json] = None
+      mut list_opt: Option[Array[json.Json]] = None
+      if cptr != 0
+        if ctype == CONSTRAINT_RANGE
+          r_min = read_s32 cptr 0
+          r_max = read_s32 cptr 4
+          r_step = read_s32 cptr 8
+          range_opt = Some (json.from_entries [
+            ("min", word_to_json r_min fixed),
+            ("max", word_to_json r_max fixed),
+            ("step", word_to_json r_step fixed)
+          ])
+        elif ctype == CONSTRAINT_WORD_LIST
+          mut wlen = read_s32 cptr 0
+          if wlen < 0
+            wlen = 0
+          elif wlen > 10000
+            wlen = 10000
+          mut wlist: Array[json.Json] = []
+          mut k: i64 = 1
+          while k <= wlen
+            wv = read_s32 cptr (k * 4)
+            wlist.push (word_to_json wv fixed)
+            k += 1
+          list_opt = Some wlist
+        elif ctype == CONSTRAINT_STRING_LIST
+          mut slist: Array[json.Json] = []
+          mut k: i64 = 0
+          while k <= 1000
+            mut sp: i64 = 0
+            unsafe
+              sp = ffi.read_i64 cptr (k * 8)
+            if sp == 0
+              break
+            slist.push (json.from_str (read_cstr_safe sp))
+            k += 1
+          list_opt = Some slist
+      active = (cap & CAP_INACTIVE) == 0
+      val = if active and (word_count == 1) then (self.get_raw i raw_kind raw_size) else json.null_val
+      opts.push Opt
+        index: i
+        name: nm
+        title
+        desc
+        kind
+        unit
+        count: word_count
+        settable: (cap & CAP_SOFT_SELECT) != 0
+        active
+        advanced: (cap & CAP_ADVANCED) != 0
+        automatic: (cap & CAP_AUTOMATIC) != 0
+        range: range_opt
+        list: list_opt
+        value: val
+      i += 1
+    self.options = opts
+
+  pub def option self name:String -> Option[Opt]
+    for o in self.options
+      if o.name == name
+        return Some o
+    None
+
+  pub def allows self name:String v:f64 -> bool
+    opt_o = self.option name
+    if opt_o.is_none
+      return false
+    o = opt_o.unwrap
+    if let Some(l) = o.list
+      for x in l
+        if x.is_number and (math.abs (x.to_f64 - v)) < 1.0e-6
+          return true
+      return false
+    if let Some(r) = o.range
+      min_v = if (r.get "min").is_number then (r.get "min").to_f64 else -1.7976931348623157e308
+      max_v = if (r.get "max").is_number then (r.get "max").to_f64 else 1.7976931348623157e308
+      return (v >= min_v) and (v <= max_v)
+    true
+
+  pub def set inout self name:String value:json.Json -> Result[bool, String]
+    api = sane_api
+    opt_o = self.option name
+    if opt_o.is_none
+      return Err "This scanner has no “$name” setting."
+    o = opt_o.unwrap
+    if (not o.active) or (not o.settable)
+      return Err "“${o.title}” can't be changed right now."
+    mut d: i64 = 0
+    unsafe
+      d = ffi.call2 api.fn_get_opt_desc self.h o.index
+    if d == 0
+      return Err "“${o.title}” descriptor missing."
+    d_size = read_s32 d 32
+    mut st: i64 = 0
+    mut info: i64 = 0
+    unsafe
+      info_p = ffi.alloc 8
+      ffi.write_i32 info_p 0 0
+      if o.kind == "string"
+        s = value.to_str
+        bsz = if d_size > (s.length + 1) then d_size else (s.length + 1)
+        buf = ffi.alloc (bsz + 4)
+        ffi.memset buf 0 (bsz + 4)
+        max_n = if s.length < (bsz - 1) then s.length else (bsz - 1)
+        mut bi: i64 = 0
+        while bi < max_n
+          ffi.write_u8 buf bi (str_byte_at s bi)
+          bi += 1
+        st = ffi.sext_i32 (ffi.call5 api.fn_control_opt self.h o.index ACTION_SET buf info_p)
+        ffi.free buf
+      elif o.kind == "button"
+        st = ffi.sext_i32 (ffi.call5 api.fn_control_opt self.h o.index ACTION_SET 0 info_p)
+      elif o.kind == "bool"
+        bval = if value.is_bool then value.is_truthy else (if value.is_number then (value.to_f64 != 0.0) else (value.to_str == "true"))
+        wp = ffi.alloc 8
+        ffi.write_i32 wp 0 (if bval then 1 else 0)
+        st = ffi.sext_i32 (ffi.call5 api.fn_control_opt self.h o.index ACTION_SET wp info_p)
+        ffi.free wp
+      elif (o.kind == "int") or (o.kind == "fixed")
+        raw_num = if value.is_number then value.to_f64 else (value.to_str.trim.parse[f64] ?? 0.0)
+        v = nearest o raw_num
+        w = if o.kind == "fixed" then ((trunc_i32 (math_round (v * FIXED_SCALE))) as i64) else ((trunc_i32 (math_round v)) as i64)
+        cnt = if o.count > 1 then o.count else 1
+        wp = ffi.alloc (cnt * 4 + 4)
+        mut wi: i64 = 0
+        while wi < cnt
+          ffi.write_i32 wp (wi * 4) w
+          wi += 1
+        st = ffi.sext_i32 (ffi.call5 api.fn_control_opt self.h o.index ACTION_SET wp info_p)
+        ffi.free wp
+      else
+        ffi.free info_p
+        return Err "“${o.title}” isn't a setting."
+      info = read_s32 info_p 0
+      ffi.free info_p
+    if let Err(e) = check st
+      return Err "${o.title}: $e"
+    reloaded = (info & INFO_RELOAD_OPTIONS) != 0
+    self.reload
+    Ok reloaded
+
+  pub def set_auto inout self name:String -> Result[(), String]
+    api = sane_api
+    opt_o = self.option name
+    if opt_o.is_none
+      return Err "no option $name"
+    o = opt_o.unwrap
+    mut st: i64 = 0
+    unsafe
+      info_p = ffi.alloc 8
+      ffi.write_i32 info_p 0 0
+      st = ffi.sext_i32 (ffi.call5 api.fn_control_opt self.h o.index ACTION_AUTO 0 info_p)
+      ffi.free info_p
+    if let Err(e) = check st
+      return Err e
+    self.reload
+    Ok ()
+
+  pub def number self name:String -> Option[f64]
+    if let Some(o) = self.option name
+      if o.active and o.value.is_number
+        return Some o.value.to_f64
+    None
+
+  pub def string self name:String -> Option[String]
+    if let Some(o) = self.option name
+      if o.active and o.value.is_string
+        return Some o.value.to_str
+    None
+
+  ## The scan area's limits: ((x_min, x_max), (y_min, y_max))
+  pub def area_limits self -> Option[((f64, f64), (f64, f64))]
+    mut x_lim: Option[(f64, f64)] = None
+    for xn in ["br-x", "tl-x"]
+      if x_lim.is_none
+        if let Some(ox) = self.option xn
+          if let Some(rx) = ox.range
+            if (rx.get "min").is_number and (rx.get "max").is_number
+              x_lim = Some ((rx.get "min").to_f64, (rx.get "max").to_f64)
+    mut y_lim: Option[(f64, f64)] = None
+    for yn in ["br-y", "tl-y"]
+      if y_lim.is_none
+        if let Some(oy) = self.option yn
+          if let Some(ry) = oy.range
+            if (ry.get "min").is_number and (ry.get "max").is_number
+              y_lim = Some ((ry.get "min").to_f64, (ry.get "max").to_f64)
+    if let Some(xl) = x_lim
+      if let Some(yl) = y_lim
+        return Some (xl, yl)
+    None
+
+  pub def finish inout self -> ()
+    api = sane_api
+    if self.h != 0 and api.fn_cancel != 0
+      unsafe
+        _ = ffi.call1 api.fn_cancel self.h
+
+  ## Scan one page. `cancel` stops it (Err "cancelled"). Ok(None) when the
+  ## feeder has no (more) pages.
+  pub def scan inout self cancel:AtomicI64 progress_cb:fn (Progress) -> () -> Result[Option[Frame], String]
+    api = sane_api
+    if self.h == 0 or api.fn_start == 0
+      return Err "No scanner handle"
+    mut s: i64 = 0
+    unsafe
+      s = ffi.sext_i32 (ffi.call1 api.fn_start self.h)
+    if s == STATUS_NO_DOCS
+      self.finish
+      return Ok None
+    if let Err(e) = check s
+      self.finish
+      return Err e
+    match (self.read_frames cancel progress_cb)
+      Ok(fr) -> Ok (Some fr)
+      Err(e) ->
+        self.finish
+        Err e
+
+  def read_frames inout self cancel:AtomicI64 progress_cb:fn (Progress) -> () -> Result[Frame, String]
+    api = sane_api
+    mut has_frame = false
+    mut acc_frame = Frame
+      width: 0
+      height: 0
+      channels: 3
+      depth: 8
+      data: []
+    mut first = true
+    while true
+      if not first
+        mut s_next: i64 = 0
+        unsafe
+          s_next = ffi.sext_i32 (ffi.call1 api.fn_start self.h)
+        if let Err(e) = check s_next
+          return Err e
+      first = false
+      mut p_format: i64 = 0
+      mut p_last: i64 = 1
+      mut p_bpl: i64 = 0
+      mut p_ppl: i64 = 0
+      mut p_lines: i64 = 0
+      mut p_depth: i64 = 0
+      mut st_p: i64 = 0
+      unsafe
+        pp = ffi.alloc 32
+        ffi.memset pp 0 32
+        st_p = ffi.sext_i32 (ffi.call2 api.fn_get_params self.h pp)
+        p_format = read_s32 pp 0
+        p_last = read_s32 pp 4
+        p_bpl = read_s32 pp 8
+        p_ppl = read_s32 pp 12
+        p_lines = read_s32 pp 16
+        p_depth = read_s32 pp 20
+        ffi.free pp
+      if let Err(e) = check st_p
+        return Err e
+      if not ((p_depth == 1) or (p_depth == 8) or (p_depth == 16))
+        return Err "This scanner sent $p_depth-bit pictures, which sheaf can't read."
+      bpl = if p_bpl > 1 then p_bpl else 1
+      width = if p_ppl > 1 then p_ppl else 1
+      known_lines = p_lines > 0
+      mut channels: i64 = 1
+      mut plane: i64 = -1
+      if p_format == FRAME_GRAY
+        channels = 1
+        plane = -1
+      elif p_format == FRAME_RGB
+        channels = 3
+        plane = -1
+      elif p_format == FRAME_RED
+        channels = 3
+        plane = 0
+      elif p_format == FRAME_GREEN
+        channels = 3
+        plane = 1
+      elif p_format == FRAME_BLUE
+        channels = 3
+        plane = 2
+      else
+        return Err "This scanner sent a kind of picture sheaf can't read (frame type $p_format)."
+      expected = if known_lines then (bpl * p_lines) else 0
+      mut raw: Array[i64] = []
+      chunk_max: i64 = 65536
+      mut cancelled = false
+      mut read_err = ""
+      unsafe
+        rbuf = ffi.alloc chunk_max
+        len_p = ffi.alloc 8
+        while true
+          if cancel.load != 0
+            cancelled = true
+            break
+          ffi.write_i32 len_p 0 0
+          rs = ffi.sext_i32 (ffi.call4 api.fn_read self.h rbuf chunk_max len_p)
+          if rs == STATUS_EOF
+            break
+          if rs != STATUS_GOOD
+            read_err = status_text rs
+            break
+          got = read_s32 len_p 0
+          if got > 0
+            mut bi: i64 = 0
+            while bi < got
+              raw.push (ffi.read_u8 rbuf bi)
+              bi += 1
+          if plane < 0
+            rows = raw.length / bpl
+            frac = if known_lines and expected > 0 then ((raw.length as f64) / (expected as f64)) else 0.0
+            progress_cb Progress
+              fraction: frac
+              rows
+              width
+              channels
+              depth: p_depth
+              data: raw[0:(rows * bpl)]
+          else
+            done = plane as f64
+            frac = if known_lines and expected > 0 then ((done + ((raw.length as f64) / (expected as f64))) / 3.0) else 0.0
+            progress_cb Progress
+              fraction: frac
+              rows: 0
+              width
+              channels
+              depth: p_depth
+              data: []
+        ffi.free len_p
+        ffi.free rbuf
+      if cancelled
+        self.finish
+        return Err "cancelled"
+      if not read_err.is_empty
+        return Err read_err
+      lines = raw.length / bpl
+      trimmed = raw[0:(lines * bpl)]
+      samples = unpack trimmed bpl width lines p_depth (if plane >= 0 then 1 else channels)
+      if plane < 0
+        return Ok Frame
+          width
+          height: lines
+          channels
+          depth: p_depth
+          data: samples
+      bytes_per = if p_depth == 16 then 2 else 1
+      if not has_frame
+        mut blank_data: Array[i64] = []
+        total_b = width * lines * 3 * bytes_per
+        mut zi: i64 = 0
+        while zi < total_b
+          blank_data.push 0
+          zi += 1
+        acc_frame = Frame
+          width
+          height: lines
+          channels: 3
+          depth: p_depth
+          data: blank_data
+        has_frame = true
+      min_w = if acc_frame.width < width then acc_frame.width else width
+      min_h = if acc_frame.height < lines then acc_frame.height else lines
+      n_px = min_w * min_h
+      mut pi: i64 = 0
+      while pi < n_px
+        mut bi: i64 = 0
+        while bi < bytes_per
+          dst_i = (((pi * 3) + plane) * bytes_per) + bi
+          src_i = (pi * bytes_per) + bi
+          if dst_i < acc_frame.data.length and src_i < samples.length
+            acc_frame.data[dst_i] = samples[src_i]
+          bi += 1
+        pi += 1
+      if p_last != 0
+        return Ok acc_frame
+    Err "unreachable"
+
+## Whether a source name means the document feeder.
+pub def is_feeder source:String -> bool
+  s = source.string.to_ascii_lower
+  (s.contains "adf") or (s.contains "feeder") or (s.contains "duplex") or (s.contains "automatic")
+
+## Whether a source name means both sides of each sheet.
+pub def is_duplex source:String -> bool
+  s = source.string.to_ascii_lower
+  (s.contains "duplex") or (s.contains "both")
+
+test "unpack_lineart"
+  v = unpack [160] 1 4 1 1 1
+  assert_eq v.length 4
+  assert_eq v[0] 0
+  assert_eq v[1] 255
+  assert_eq v[2] 0
+  assert_eq v[3] 255
+
+test "feeder_names"
+  assert (is_feeder "ADF Duplex")
+  assert (is_feeder "Automatic Document Feeder")
+  assert (not (is_feeder "Flatbed"))
+  assert (is_duplex "ADF Duplex")
+
+test "scan_from_test_backend"
+  if (env.get "SHEAF_SANE_TEST").is_none
+    return ()
+  s = Sane.init.unwrap
+  devs = s.devices.unwrap
+  mut test_name = ""
+  for d in devs
+    if d.name.starts_with "test"
+      test_name = d.name
+      break
+  assert (not test_name.is_empty)
+  mut dev = (s.open test_name).unwrap
+  assert (dev.option "resolution").is_some
+  _ = (dev.set "resolution" (json.from_f64 75.0)).unwrap
+  res_num = dev.number "resolution"
+  assert res_num.is_some
+  assert ((math.abs (res_num.unwrap - 75.0)) < 0.01)
+  _ = (dev.set "mode" (json.from_str "Color")).unwrap
+  _ = (dev.set "resolution" (json.from_i64 50)).unwrap
+  cancel = atomic_new 0
+  calls = atomic_new 0
+  scan_r = dev.scan cancel fn (_p) -> ()
+    _ = calls.fetch_add 1
+  f = scan_r.unwrap.unwrap
+  dev.finish
+  assert_eq f.channels 3
+  assert ((f.width > 100) and (f.height > 100))
+  assert_eq f.data.length (f.width * f.height * 3)
+  assert (calls.load > 0)
+  _ = (dev.set "source" (json.from_str "Automatic Document Feeder")).unwrap
+  mut pages: i64 = 0
+  while true
+    nxt = (dev.scan cancel (fn (_p) -> () = ())).unwrap
+    if nxt.is_none
+      break
+    pages += 1
+    assert (pages < 50)
+  dev.finish
+  dev.close
+  s.exit
+  assert (pages >= 1)

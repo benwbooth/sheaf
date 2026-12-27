@@ -1,440 +1,507 @@
-## Auto-ported from bridge.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
-import dbusmenu
+## BenUI QObject bridge for `Sheaf` (replaces cxx-qt `src/bridge.rs` + `src/controller.rs`).
+import desktop
 import env
+import export
+import fs
 import json
+import math
+import pages
+import path
+import scanner
+import settings
 import string
 import sync
-import ui
-import controller
-import Main
-from controller import SheafController
-from controller import SheafRust
+import ui_canvas
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
+from export import Format
+from export import Options
+from export import PageSrc
+from pages import PageInfo
+from pages import Store
+from scanner import Scanner
+from settings import Settings
 
-pub def sheaf_create_app -> ()
-  ()
+struct SheafState
+  mut settings: Settings
+  store: Store
+  mut scanner: Option[Scanner]
+  async_tx: Channel[String]
+  async_rx: Channel[String]
+  save_cancel: AtomicI64
+  mut device: String
 
-pub def sheaf_set_icon_theme dark:bool -> ()
-  ()
+static mut S_STATES: Array[SheafState] = []
+static mut S_OBJS: Array[i64] = []
+static mut S_OBJ_TO_IDX: Dict[i64, i64] = Dict.new ()
+static mut S_REGISTERED: bool = false
 
-pub def save_canvas_image canvas:i64 out_path:String -> bool
-  if out_path.ends_with ".ppm"
-    return ui.save_ppm canvas out_path
-  ui.canvas_save_png canvas out_path
+def _make_store -> Store
+  match Store.new
+    Ok(st) -> st
+    Err(_e) ->
+      d = Path "/tmp/sheaf-fallback"
+      _ = fs.mkdir_p d.str
+      Store
+        dir: d
+        next: atomic_new 1
 
-pub def save_screenshot props:Main.MainProps out_path:String -> ()
-  if out_path.is_empty
-    return ()
-  mut p = props
-  w = if p.width > 0 then p.width else 1180
-  h = if p.height > 0 then p.height else 820
-  p.width = w
-  p.height = h
-  root_el = Main.render_Main p
-  tree = ui.build root_el w h
-  cid = ui.canvas_new w h
-  ui.render_tree_hovered cid tree ""
-  _ = save_canvas_image cid out_path
-  ui.canvas_free cid
+def ensure_state obj:i64 -> i64
+  if S_OBJ_TO_IDX.contains obj
+    return S_OBJ_TO_IDX[obj]
+  idx = S_STATES.length
+  s = Settings.load
+  st = _make_store
+  ap = channel
+  S_STATES.push SheafState
+    settings: s
+    store: st
+    scanner: None
+    async_tx: ap.0
+    async_rx: ap.1
+    save_cancel: atomic_new 0
+    device: ""
+  S_OBJS.push obj
+  S_OBJ_TO_IDX[obj] = idx
+  idx
 
-pub def sheaf_grab_windows out_path:String -> ()
-  save_screenshot Main.default_Main_props out_path
+def save_settings_bg s:Settings -> ()
+  _ = spawn fn () -> ()
+    if let Err(e) = s.save
+      eprint "sheaf: couldn't save settings: $e"
 
-def parse_pair raw:String sep:String def_a:i64 def_b:i64 -> (i64, i64)
-  parts = raw.split sep
-  if parts.length != 2
-    return (def_a, def_b)
-  a = parts[0].trim.parse[i64] ?? def_a
-  b = parts[1].trim.parse[i64] ?? def_b
-  (a, b)
+def send_async_reply tx:Channel[String] key:String payload:json.Json -> ()
+  msg = json.stringify (json.from_entries [
+    ("kind", json.from_str "reply"),
+    ("key", json.from_str key),
+    ("json", json.from_str (json.stringify payload))
+  ])
+  _ = tx.send msg
 
-pub def handle_key inout ctl:SheafController kc:i64 ch:String -> bool
-  ## If SaveSheet is open and user types, edit saveName unless Ctrl/Escape/Enter
-  if ctl.props.saveSheetOpen and (not ctl.props.saving) and (not ui.mod_ctrl)
-    if kc == 1
-      _ = controller.close_top_sheet ctl
-      return true
-    if kc == 28
-      controller.dispatch ctl "save:confirm"
-      return true
-    edited = ui.key_edit ctl.props.saveName kc ch
-    if edited != ctl.props.saveName
-      ctl.props.saveName = edited
-      return true
+def init_sheaf obj:i64 -> ()
+  idx = ensure_state obj
+  ui_core.write_raw obj "devicesJson" (ui_js.str "[]")
+  ui_core.write_raw obj "searching" (ui_js.bool false)
+  ui_core.write_raw obj "device" (ui_js.str "")
+  ui_core.write_raw obj "opening" (ui_js.bool false)
+  ui_core.write_raw obj "optionsJson" (ui_js.str "[]")
+  ui_core.write_raw obj "busy" (ui_js.bool false)
+  ui_core.write_raw obj "busyKind" (ui_js.str "")
+  ui_core.write_raw obj "progress" (ui_js.num 0.0)
+  ui_core.write_raw obj "status" (ui_js.str "")
+  ui_core.write_raw obj "liveUrl" (ui_js.str "")
+  ui_core.write_raw obj "previewUrl" (ui_js.str "")
+  ui_core.write_raw obj "previewBounds" (ui_js.str "")
+  ui_core.write_raw obj "settingsJson" (ui_js.str S_STATES[idx].settings.to_json_str)
 
-  ## Escape: close open menu / sheet / stop busy scan / dismiss toast
-  if kc == 1
-    if controller.close_top_sheet ctl
-      return true
-    if (ctl.props.sheaf.get "busy").is_truthy
-      controller.dispatch ctl "act:stop"
-      return true
-    if ctl.props.toastVisible
-      ctl.props.toastVisible = false
-      return true
-    if ctl.props.view == 1
-      ctl.props.view = 0
-      return true
-    return false
+def s_start r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  if S_STATES[idx].scanner.is_some
+    return ui_js.Val.Undef
+  ui_core.write_raw r.h "searching" (ui_js.bool true)
+  sc = scanner.spawn_scanner S_STATES[idx].store
+  sc.send_cmd "refresh" json.null_val
+  S_STATES[idx].scanner = Some sc
+  ui_js.Val.Undef
 
-  ## F1: Sheaf Help
-  if kc == 59
-    controller.dispatch ctl "act:help"
-    return true
+def s_refresh_devices r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  ui_core.write_raw r.h "searching" (ui_js.bool true)
+  if let Some(sc) = S_STATES[idx].scanner
+    sc.send_cmd "refresh" json.null_val
+  ui_js.Val.Undef
 
-  ## F5: Refresh scanners
-  if kc == 63
-    controller.dispatch ctl "act:refresh"
-    return true
+def s_open_device r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  name = ui_js.to_str (ui_js.arg r.args 0)
+  saved = S_STATES[idx].settings.device_options.get name
+  if S_STATES[idx].settings.last_device != name
+    S_STATES[idx].settings.last_device = name
+    save_settings_bg S_STATES[idx].settings
+  if let Some(sc) = S_STATES[idx].scanner
+    payload = json.from_entries [
+      ("name", json.from_str name),
+      ("saved", if saved.is_object then saved else json.empty_obj)
+    ]
+    sc.send_cmd "open" payload
+  ui_js.Val.Undef
 
-  ## Ctrl shortcuts matching Help.qml
-  if ui.mod_ctrl
-    if ui.mod_alt and (ch == "s" or ch == "S" or kc == 31)
-      controller.dispatch ctl "act:sidebar"
-      return true
-    if ui.mod_shift and (ch == "n" or ch == "N" or kc == 49)
-      controller.dispatch ctl "act:startover"
-      return true
-    if ui.mod_shift and (ch == "s" or ch == "S" or kc == 31)
-      controller.dispatch ctl "act:straighten"
-      return true
-    if ui.mod_shift and (ch == "c" or ch == "C" or kc == 46)
-      controller.dispatch ctl "act:autocrop"
-      return true
-    if kc == 28
-      controller.dispatch ctl "act:scan"
-      return true
-    if ch == "," or kc == 51
-      controller.dispatch ctl "act:settings"
-      return true
-    if ch == "?" or ch == "/" or kc == 53
-      controller.dispatch ctl "act:shortcutlist"
-      return true
-    if ch == "q" or ch == "Q" or kc == 16
-      controller.dispatch ctl "act:quit"
-      return true
-    if ch == "w" or ch == "W" or kc == 17
-      controller.dispatch ctl "act:close"
-      return true
-    if ch == "s" or ch == "S" or kc == 31
-      controller.dispatch ctl "act:save"
-      return true
-    if ch == "z" or ch == "Z" or kc == 44
-      controller.dispatch ctl "act:undo"
-      return true
-    if ch == "a" or ch == "A" or kc == 30
-      if ui.mod_shift
-        controller.dispatch ctl "act:wholearea"
-      else
-        controller.dispatch ctl "act:selectall"
-      return true
-    if ch == "p" or ch == "P" or kc == 25
-      controller.dispatch ctl "act:overview"
-      return true
-    if ch == "d" or ch == "D" or kc == 32
-      controller.dispatch ctl "act:detect"
-      return true
-    if ch == "m" or ch == "M" or kc == 50
-      controller.dispatch ctl "act:moreoptions"
-      return true
-    if ch == "l" or ch == "L" or kc == 38
-      controller.dispatch ctl "act:rotleft"
-      return true
-    if ch == "r" or ch == "R" or kc == 19
-      controller.dispatch ctl "act:rotright"
-      return true
-    if ch == "[" or kc == 26
-      controller.dispatch ctl "act:moveup"
-      return true
-    if ch == "]" or kc == 27
-      controller.dispatch ctl "act:movedown"
-      return true
-    if ch == "1" or kc == 2
-      controller.dispatch ctl "view:pick:0"
-      return true
-    if ch == "2" or kc == 3
-      controller.dispatch ctl "view:pick:1"
-      return true
+def s_set_option r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  name = ui_js.to_str (ui_js.arg r.args 0)
+  value_json = ui_js.to_str (ui_js.arg r.args 1)
+  val = match (json.try_parse value_json)
+    Ok(v) -> v
+    Err(_) -> json.null_val
+  dev = S_STATES[idx].device
+  if not dev.is_empty
+    cur_all = S_STATES[idx].settings.device_options
+    cur_dev = cur_all.get dev
+    mut dev_entries: Array[(String, json.Json)] = []
+    mut replaced_opt = false
+    if cur_dev.is_object
+      for k in cur_dev.keys
+        if k == name
+          dev_entries.push (k, val)
+          replaced_opt = true
+        else
+          dev_entries.push (k, cur_dev.get k)
+    if not replaced_opt
+      dev_entries.push (name, val)
+    new_dev_obj = json.from_entries dev_entries
+    mut all_entries: Array[(String, json.Json)] = []
+    mut replaced_dev = false
+    if cur_all.is_object
+      for dk in cur_all.keys
+        if dk == dev
+          all_entries.push (dk, new_dev_obj)
+          replaced_dev = true
+        else
+          all_entries.push (dk, cur_all.get dk)
+    if not replaced_dev
+      all_entries.push (dev, new_dev_obj)
+    S_STATES[idx].settings.device_options = json.from_entries all_entries
+    save_settings_bg S_STATES[idx].settings
+  if let Some(sc) = S_STATES[idx].scanner
+    payload = json.from_entries [
+      ("name", json.from_str name),
+      ("value", val)
+    ]
+    sc.send_cmd "set" payload
+  ui_js.Val.Undef
 
-  ## Non-modifier page navigation & delete
-  if kc == 111
-    controller.dispatch ctl "act:delete"
-    return true
-  if kc == 105
-    controller.dispatch ctl "page:prev"
-    return true
-  if kc == 106
-    controller.dispatch ctl "page:next"
-    return true
-  if kc == 28 and ctl.props.current >= 0 and ctl.props.view == 0
-    controller.dispatch ctl "act:pagesview"
-    return true
-  false
+def s_preview r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  if let Some(sc) = S_STATES[idx].scanner
+    sc.send_cmd "preview" json.null_val
+  ui_js.Val.Undef
 
-pub def run_headless size_spec:String clicks:Array[String] -> i32
-  wh = parse_pair size_spec "x" 120 40
-  cols = if wh.0 > 20 then wh.0 else 120
-  rows = if wh.1 > 10 then wh.1 else 40
-  win_w: i64 = 1180
-  win_h: i64 = 820
-  test_spec = (env.get "SHEAF_TEST") ?? ""
-  do_refresh = not test_spec.is_empty
-  mut ctl = controller.new_controller true do_refresh
-  ctl.props.width = win_w
-  ctl.props.height = win_h
-  if do_refresh
-    controller.wait_until_idle ctl 800
-    if not test_spec.is_empty
-      controller.run_test_steps ctl test_spec "" save_screenshot
-  mut tree = ui.build (Main.render_Main ctl.props) win_w win_h
-  for clk in clicks
-    xy = parse_pair clk "," (-1) (-1)
-    if xy.0 >= 0 and xy.1 >= 0
-      px = if xy.0 < cols then (((xy.0 * win_w) + (win_w / 2)) / cols) else xy.0
-      py = if xy.1 < rows then (((xy.1 * win_h) + (win_h / 2)) / rows) else xy.1
-      act = ui.hit_test tree px py
-      if not act.is_empty
-        controller.dispatch ctl act
-        if do_refresh
-          controller.wait_until_idle ctl 120
-        tree = ui.build (Main.render_Main ctl.props) win_w win_h
-  print (ui.render_tui tree cols rows)
-  controller.cleanup ctl
-  0
+def s_scan r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  raw = ui_js.to_str (ui_js.arg r.args 0)
+  v = match (json.try_parse raw)
+    Ok(j) -> j
+    Err(_) -> json.empty_obj
+  if let Some(sc) = S_STATES[idx].scanner
+    sc.send_cmd "scan" v
+  ui_js.Val.Undef
 
-def _save_session ctl:SheafController -> ()
-  obj = json.from_entries [
-    ("device", json.from_str ctl.props.device),
-    ("sidebarShown", json.from_bool ctl.props.sidebarShown),
-    ("view", json.from_i64 ctl.props.view),
-    ("current", json.from_i64 ctl.props.current),
-    ("saveName", json.from_str ctl.props.saveName),
-    ("saveFolder", json.from_str ctl.props.saveFolder),
-    ("saveFormat", json.from_str ctl.props.saveFormat),
-    ("saveOcr", json.from_bool ctl.props.saveOcr),
-    ("saveQuality", json.from_i64 ctl.props.saveQuality),
-    ("saveOnlySelected", json.from_bool ctl.props.saveOnlySelected),
-    ("optionsSheetOpen", json.from_bool ctl.props.optionsSheetOpen),
-    ("settingsSheetOpen", json.from_bool ctl.props.settingsSheetOpen),
-    ("helpWindowOpen", json.from_bool ctl.props.helpWindowOpen),
-    ("helpPage", json.from_i64 ctl.props.helpPage)
+def s_cancel r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  if let Some(sc) = S_STATES[idx].scanner
+    sc.cancel_active
+  ui_js.Val.Undef
+
+def s_edit_page r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  key = ui_js.to_str (ui_js.arg r.args 0)
+  page_json = ui_js.to_str (ui_js.arg r.args 1)
+  op = ui_js.to_str (ui_js.arg r.args 2)
+  tx = S_STATES[idx].async_tx
+  st = S_STATES[idx].store
+  pj = match (json.try_parse page_json)
+    Ok(j) -> j
+    Err(_) -> json.null_val
+  page_opt = PageInfo.from_json_val pj
+  _ = spawn fn () -> ()
+    res_j = match page_opt
+      None -> json.from_entries [("error", json.from_str "That page is gone.")]
+      Some(page) ->
+        match (st.edit page op)
+          Ok(opt_p) ->
+            match opt_p
+              Some(p) -> p.to_json_val
+              None -> json.from_entries [("unchanged", json.from_bool true)]
+          Err(e) -> json.from_entries [("error", json.from_str e)]
+    send_async_reply tx key res_j
+  ui_js.Val.Undef
+
+def s_save r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  key = ui_js.to_str (ui_js.arg r.args 0)
+  raw = ui_js.to_str (ui_js.arg r.args 1)
+  v = match (json.try_parse raw)
+    Ok(j) -> j
+    Err(_) -> json.empty_obj
+  tx = S_STATES[idx].async_tx
+  cancel = S_STATES[idx].save_cancel
+  cancel.store 0
+  _ = spawn fn () -> ()
+    mut srcs: Array[PageSrc] = []
+    if (v.get "pages").is_array
+      for item in ((v.get "pages").items)
+        if let Some(pi) = PageInfo.from_json_val item
+          srcs.push PageSrc
+            path: Path pi.path
+            dpi: pi.dpi
+    folder_s = (v.get "folder").to_str
+    folder = Path folder_s
+    name_raw = (v.get "name").to_str
+    name = if name_raw.is_empty then "Scan" else name_raw
+    fmt_s = (v.get "format").to_str
+    fmt = Format.parse (if fmt_s.is_empty then "pdf" else fmt_s)
+    q_raw = if (v.get "quality").is_number then (v.get "quality").to_i64 else 85
+    q = if q_raw < 1 then 1 else (if q_raw > 100 then 100 else q_raw)
+    ocr_on = fmt.is_pdf and (v.get "ocr").is_truthy
+    lang_raw = (v.get "language").to_str
+    lang = if lang_raw.is_empty then "eng" else lang_raw
+    ocr_opt: Option[String] = if ocr_on then Some lang else None
+    opts = Options
+      format: fmt
+      quality: q
+      ocr: ocr_opt
+      title: name
+    res = export.save srcs folder name opts cancel fn (done, total) -> ()
+      msg = json.stringify (json.from_entries [
+        ("kind", json.from_str "save_progress"),
+        ("done", json.from_i64 done),
+        ("total", json.from_i64 total)
+      ])
+      _ = tx.send msg
+    reply_j = match res
+      Ok(files) ->
+        mut arr: Array[json.Json] = []
+        for f in files
+          arr.push (json.from_str f.str)
+        json.from_entries [("files", json.from_array arr)]
+      Err(e) ->
+        if e == "cancelled"
+          json.from_entries [("cancelled", json.from_bool true)]
+        else
+          json.from_entries [("error", json.from_str e)]
+    send_async_reply tx key reply_j
+  ui_js.Val.Undef
+
+def s_cancel_save r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  S_STATES[idx].save_cancel.store 1
+  ui_js.Val.Undef
+
+def s_show_in_file_manager r:ui_js.HostReq -> ui_js.Val
+  p = ui_js.to_str (ui_js.arg r.args 0)
+  _ = spawn fn () -> ()
+    desktop.show_in_file_manager p
+  ui_js.Val.Undef
+
+def s_open_file r:ui_js.HostReq -> ui_js.Val
+  p = ui_js.to_str (ui_js.arg r.args 0)
+  _ = spawn fn () -> ()
+    desktop.open_file p
+  ui_js.Val.Undef
+
+def s_choose_folder r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  key = ui_js.to_str (ui_js.arg r.args 0)
+  cur = ui_js.to_str (ui_js.arg r.args 1)
+  tx = S_STATES[idx].async_tx
+  _ = spawn fn () -> ()
+    res_j = match (desktop.choose_folder cur)
+      Ok(opt_f) ->
+        match opt_f
+          Some(f) -> json.from_entries [("folder", json.from_str f)]
+          None -> json.from_entries [("cancelled", json.from_bool true)]
+      Err(e) -> json.from_entries [("error", json.from_str e)]
+    send_async_reply tx key res_j
+  ui_js.Val.Undef
+
+def s_ocr_languages _r:ui_js.HostReq -> ui_js.Val
+  langs = export.ocr_languages
+  mut arr: Array[json.Json] = []
+  for l in langs
+    arr.push (json.from_str l)
+  ui_js.str (json.stringify (json.from_array arr))
+
+def s_user_folders _r:ui_js.HostReq -> ui_js.Val
+  arr: Array[json.Json] = [
+    json.from_entries [("name", json.from_str "Documents"), ("path", json.from_str (settings.user_dir "DOCUMENTS").str)],
+    json.from_entries [("name", json.from_str "Pictures"), ("path", json.from_str (settings.user_dir "PICTURES").str)],
+    json.from_entries [("name", json.from_str "Desktop"), ("path", json.from_str (settings.user_dir "DESKTOP").str)],
+    json.from_entries [("name", json.from_str "Downloads"), ("path", json.from_str (settings.user_dir "DOWNLOAD").str)]
   ]
-  _ = ui.session_save "sheaf" (json.stringify obj)
+  ui_js.str (json.stringify (json.from_array arr))
 
-def _restore_session inout ctl:SheafController -> ()
-  raw = ui.session_load "sheaf"
-  if raw.trim.is_empty
+def s_save_settings r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  raw = ui_js.to_str (ui_js.arg r.args 0)
+  if let Ok(j) = json.try_parse raw
+    mut s = Settings.from_json_val j
+    s.device_options = S_STATES[idx].settings.device_options
+    S_STATES[idx].settings = s
+    ui_core.write_raw r.h "settingsJson" (ui_js.str s.to_json_str)
+    save_settings_bg s
+  ui_js.Val.Undef
+
+def s_set_icon_theme _r:ui_js.HostReq -> ui_js.Val
+  ui_js.Val.Undef
+
+def s_env _r:ui_js.HostReq -> ui_js.Val
+  name = ui_js.to_str (ui_js.arg _r.args 0)
+  v = (env.get name) ?? ""
+  if v.is_empty and name == "SHEAF_SCREENSHOT"
+    return ui_js.str ((env.get "BENUI_SCREENSHOT") ?? "")
+  ui_js.str v
+
+def s_grab_windows r:ui_js.HostReq -> ui_js.Val
+  out_path = ui_js.to_str (ui_js.arg r.args 0)
+  if out_path.is_empty
+    return ui_js.Val.Undef
+  wins = ui_scene.visible_windows ()
+  mut w: i64 = -1
+  if wins.length > 0
+    w = wins[0]
+  elif ui_items.windows.length > 0
+    w = ui_items.windows[0]
+  if w < 0 or not (ui_core.alive w)
+    return ui_js.Val.Undef
+  ui_items.polish_all
+  sw = math.max_i64 1 ((ui_core.peek_num w "width" + 0.5) as i64)
+  sh = math.max_i64 1 ((ui_core.peek_num w "height" + 0.5) as i64)
+  cid = ui_canvas.canvas_new sw sh
+  ui_canvas.canvas_resize cid sw sh 1
+  ui_scene.paint_window w cid
+  _ = ui_canvas.canvas_save_png cid out_path
+  ui_canvas.canvas_free cid
+  ui_js.Val.Undef
+
+def s_clear_session r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  S_STATES[idx].store.clear
+  ui_js.Val.Undef
+
+def s_keep_pages r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  raw = ui_js.to_str (ui_js.arg r.args 0)
+  st = S_STATES[idx].store
+  _ = spawn fn () -> ()
+    if let Err(e) = st.keep raw
+      eprint "sheaf: couldn't keep the page list: $e"
+  ui_js.Val.Undef
+
+def s_recovered_pages r:ui_js.HostReq -> ui_js.Val
+  idx = ensure_state r.h
+  key = ui_js.to_str (ui_js.arg r.args 0)
+  tx = S_STATES[idx].async_tx
+  st = S_STATES[idx].store
+  _ = spawn fn () -> ()
+    raw = st.recovered
+    v = match (json.try_parse raw)
+      Ok(j) -> j
+      Err(_) -> json.null_val
+    send_async_reply tx key v
+  ui_js.Val.Undef
+
+pub def pump -> ()
+  mut idx: i64 = 0
+  while idx < S_OBJS.length
+    obj = S_OBJS[idx]
+    if ui_core.alive obj
+      if let Some(sc) = S_STATES[idx].scanner
+        evs = sc.drain_events
+        for raw in evs
+          if let Ok(j) = json.try_parse raw
+            ev = (j.get "ev").to_str
+            data = j.get "data"
+            if ev == "searching"
+              ui_core.write_raw obj "searching" (ui_js.bool data.is_truthy)
+            elif ev == "devices"
+              ui_core.write_raw obj "devicesJson" (ui_js.str ((data.get "devices_json").to_str))
+              ui_core.write_raw obj "searching" (ui_js.bool false)
+            elif ev == "opening"
+              ui_core.write_raw obj "opening" (ui_js.bool ((data.get "opening").is_truthy))
+              if (data.get "status").is_string
+                ui_core.write_raw obj "status" (ui_js.str ((data.get "status").to_str))
+            elif ev == "options"
+              dev = (data.get "device").to_str
+              S_STATES[idx].device = dev
+              ui_core.write_raw obj "device" (ui_js.str dev)
+              ui_core.write_raw obj "optionsJson" (ui_js.str ((data.get "options_json").to_str))
+            elif ev == "busy"
+              b = (data.get "busy").is_truthy
+              ui_core.write_raw obj "busy" (ui_js.bool b)
+              ui_core.write_raw obj "busyKind" (ui_js.str ((data.get "kind").to_str))
+              ui_core.write_raw obj "status" (ui_js.str ((data.get "status").to_str))
+              if not b
+                ui_core.write_raw obj "progress" (ui_js.num 0.0)
+                ui_core.write_raw obj "liveUrl" (ui_js.str "")
+            elif ev == "progress"
+              ui_core.write_raw obj "progress" (ui_js.num ((data.get "progress").to_f64))
+              lurl = (data.get "live_url").to_str
+              if not lurl.is_empty
+                ui_core.write_raw obj "liveUrl" (ui_js.str lurl)
+            elif ev == "preview_ready"
+              ui_core.write_raw obj "previewUrl" (ui_js.str ((data.get "url").to_str))
+              ui_core.write_raw obj "previewBounds" (ui_js.str ((data.get "bounds").to_str))
+            elif ev == "status"
+              ui_core.write_raw obj "status" (ui_js.str data.to_str)
+            elif ev == "page_scanned"
+              ui_core.emit obj "pageScanned" [(ui_js.str (json.stringify data))]
+            elif ev == "scan_finished"
+              ui_core.emit obj "scanFinished" [(ui_js.str (json.stringify data))]
+            elif ev == "notify"
+              ui_core.emit obj "notify" [(ui_js.str ((data.get "level").to_str)), (ui_js.str ((data.get "message").to_str))]
+      aevs = S_STATES[idx].async_rx.try_drain
+      for araw in aevs
+        if let Ok(aj) = json.try_parse araw
+          kind = (aj.get "kind").to_str
+          if kind == "reply"
+            ui_core.emit obj "asyncReply" [(ui_js.str ((aj.get "key").to_str)), (ui_js.str ((aj.get "json").to_str))]
+          elif kind == "save_progress"
+            ui_core.emit obj "saveProgress" [(ui_js.num ((aj.get "done").to_i64 as f64)), (ui_js.num ((aj.get "total").to_i64 as f64))]
+    idx += 1
+
+pub def shutdown -> ()
+  mut idx: i64 = 0
+  while idx < S_STATES.length
+    if let Some(sc) = S_STATES[idx].scanner
+      sc.close
+    idx += 1
+
+pub def register_sheaf -> ()
+  if S_REGISTERED
     return ()
-  if let Ok(v) = json.try_parse raw
-    if not v.is_object
-      return ()
-    f_dev = v.get "device"
-    if f_dev.is_string and (not f_dev.to_str.is_empty)
-      ctl.props.device = f_dev.to_str
-    f_sb = v.get "sidebarShown"
-    if f_sb.is_bool
-      ctl.props.sidebarShown = f_sb.is_truthy
-    f_vw = v.get "view"
-    if f_vw.is_number
-      vn = f_vw.to_i64
-      if vn == 0 or vn == 1
-        ctl.props.view = vn
-    f_cur = v.get "current"
-    if f_cur.is_number
-      cn = f_cur.to_i64
-      plen = (ctl.props.pages.items).length
-      if cn >= 0 and cn < plen
-        ctl.props.current = cn
-    f_sn = v.get "saveName"
-    if f_sn.is_string and (not f_sn.to_str.is_empty)
-      ctl.props.saveName = f_sn.to_str
-    f_sf = v.get "saveFolder"
-    if f_sf.is_string and (not f_sf.to_str.is_empty)
-      ctl.props.saveFolder = f_sf.to_str
-    f_sfmt = v.get "saveFormat"
-    if f_sfmt.is_string and (not f_sfmt.to_str.is_empty)
-      ctl.props.saveFormat = f_sfmt.to_str
-    f_ocr = v.get "saveOcr"
-    if f_ocr.is_bool
-      ctl.props.saveOcr = f_ocr.is_truthy
-    f_sq = v.get "saveQuality"
-    if f_sq.is_number
-      sq = f_sq.to_i64
-      if sq >= 1 and sq <= 100
-        ctl.props.saveQuality = sq
-    f_sos = v.get "saveOnlySelected"
-    if f_sos.is_bool
-      ctl.props.saveOnlySelected = f_sos.is_truthy
-    f_opt = v.get "optionsSheetOpen"
-    if f_opt.is_bool
-      ctl.props.optionsSheetOpen = f_opt.is_truthy
-    f_set = v.get "settingsSheetOpen"
-    if f_set.is_bool
-      ctl.props.settingsSheetOpen = f_set.is_truthy
-    f_hlp = v.get "helpWindowOpen"
-    if f_hlp.is_bool
-      ctl.props.helpWindowOpen = f_hlp.is_truthy
-    f_hp = v.get "helpPage"
-    if f_hp.is_number
-      hp = f_hp.to_i64
-      if hp >= 0
-        ctl.props.helpPage = hp
-
-pub def sheaf_run url:String import_path:String -> i32
-  benui_shot = (env.get "BENUI_SCREENSHOT") ?? ""
-  sheaf_shot = (env.get "SHEAF_SCREENSHOT") ?? ""
-  test_spec = (env.get "SHEAF_TEST") ?? ""
-  shot_target = if not benui_shot.is_empty then benui_shot else sheaf_shot
-  testing = (not shot_target.is_empty) or (not test_spec.is_empty)
-
-  if testing
-    mut ctl = controller.new_controller true true
-    ctl.props.width = 1180
-    ctl.props.height = 820
-    controller.wait_until_idle ctl 800
-    if not test_spec.is_empty
-      controller.run_test_steps ctl test_spec shot_target save_screenshot
-    mut ok = true
-    if (not benui_shot.is_empty) or (not sheaf_shot.is_empty)
-      tree = ui.build (Main.render_Main ctl.props) ctl.props.width ctl.props.height
-      cid = ui.canvas_new ctl.props.width ctl.props.height
-      ui.render_tree_hovered cid tree ""
-      if not benui_shot.is_empty
-        if not (save_canvas_image cid benui_shot)
-          ok = false
-      if (not sheaf_shot.is_empty) and (sheaf_shot != benui_shot)
-        if not (save_canvas_image cid sheaf_shot)
-          ok = false
-      ui.canvas_free cid
-    controller.cleanup ctl
-    return (if ok then 0 else 1)
-
-  mut ctl = controller.new_controller false true
-  _restore_session ctl
-  mut win_w: i64 = 1180
-  mut win_h: i64 = 820
-  ui.allow_multiple_instances
-  if not (ui.window_open_app "Sheaf" "sheaf" true)
-    controller.cleanup ctl
-    return 1
-  iw = ui.window_width
-  ih = ui.window_height
-  if iw >= 880 and ih >= 580
-    win_w = iw
-    win_h = ih
-  ctl.props.width = win_w
-  ctl.props.height = win_h
-  canvas = ui.canvas_new win_w win_h
-  mut last_menu_spec = controller.global_menu_spec ctl
-  gmenu = dbusmenu.start last_menu_spec
-  mut dirty = true
-  mut hovered = ""
-  mut tree = ui.build (Main.render_Main ctl.props) win_w win_h
-
-  while not ctl.should_quit
-    if gmenu.active
-      gm_act = gmenu.poll_action
-      if not gm_act.is_empty
-        controller.dispatch ctl gm_act
-        _save_session ctl
-        dirty = true
-    if controller.poll_events ctl
-      dirty = true
-    if (ctl.props.sheaf.get "searching").is_truthy or (ctl.props.sheaf.get "opening").is_truthy or (ctl.props.sheaf.get "busy").is_truthy or ctl.props.pageWorking or ctl.props.saving
-      dirty = true
-
-    if dirty
-      ctl.props.width = win_w
-      ctl.props.height = win_h
-      root_el = Main.render_Main ctl.props
-      tree = ui.build root_el win_w win_h
-      ui.render_tree_hovered canvas tree hovered
-      if not (ui.window_present canvas)
-        break
-      new_spec = controller.global_menu_spec ctl
-      if gmenu.active and new_spec != last_menu_spec
-        gmenu.update new_spec
-        last_menu_spec = new_spec
-      dirty = false
-
-    wait_ms = if (controller.is_busy_or_working ctl) then 25 else 50
-    ev = ui.window_wait_event_timeout wait_ms
-    if ev == -1
-      _save_session ctl
-      if ui.term_requested
-        ctl.should_quit = true
-      else
-        controller.dispatch ctl "window:close"
-        dirty = true
-    elif ev == 1
-      hit = ui.hit_test tree ui.mouse_x ui.mouse_y
-      if hit == "ChromeTitleArea:drag"
-        ui.window_start_move
-      elif hit == "window:minimize" or hit == "ChromeButtons:minimize"
-        ui.window_minimize
-      elif hit == "window:maximize" or hit == "ChromeButtons:maximize"
-        ui.window_toggle_maximize
-        dirty = true
-      elif not hit.is_empty
-        controller.dispatch ctl hit
-        _save_session ctl
-        dirty = true
-      elif ctl.props.appMenuOpen
-        ctl.props.appMenuOpen = false
-        dirty = true
-    elif ev == 2
-      nw = ui.window_width
-      nh = ui.window_height
-      if nw >= 640 and nh >= 440 and (nw != win_w or nh != win_h)
-        win_w = nw
-        win_h = nh
-        ui.canvas_resize canvas win_w win_h
-        dirty = true
-    elif ev == 4
-      nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
-      if nhov != hovered
-        hovered = nhov
-        dirty = true
-    elif ev == 5
-      if handle_key ctl ui.key_code ui.key_char
-        _save_session ctl
-        dirty = true
-
-  _save_session ctl
-  ui.canvas_free canvas
-  controller.cleanup ctl
-  0
-
-pub struct Sheaf
-  mut inner: SheafRust
-  mut dirty: bool
-  mut emitted_signals: Array[String]
-
-impl Sheaf
-  pub def from_rust inner:SheafRust -> Sheaf
-    Sheaf
-      inner
-      dirty: false
-      emitted_signals: []
-
-  pub def rust self -> SheafRust = self.inner
-  pub def qt_thread self -> Sheaf = self
-  pub def devices_json self -> String = self.inner.devices_json
-  pub def devicesJson self -> String = self.inner.devices_json
-  pub def searching self -> bool = self.inner.searching
-  pub def device self -> String = self.inner.device
-  pub def opening self -> bool = self.inner.opening
-  pub def options_json self -> String = self.inner.options_json
-  pub def optionsJson self -> String = self.inner.options_json
-  pub def busy self -> bool = self.inner.busy
-  pub def busy_kind self -> String = self.inner.busy_kind
-  pub def busyKind self -> String = self.inner.busy_kind
-  pub def progress self -> f64 = self.inner.progress
-  pub def status self -> String = self.inner.status
-  pub def live_url self -> String = self.inner.live_url
-  pub def liveUrl self -> String = self.inner.live_url
-  pub def preview_url self -> String = self.inner.preview_url
-  pub def previewUrl self -> String = self.inner.preview_url
-  pub def preview_bounds self -> String = self.inner.preview_bounds
-  pub def previewBounds self -> String = self.inner.preview_bounds
-  pub def settings_json self -> String = self.inner.settings_json
-  pub def settingsJson self -> String = self.inner.settings_json
+  S_REGISTERED = true
+  ui_core.register_type "Sheaf" "QtObject" false [
+    ui_core.prop "devicesJson" "string" (ui_js.str "[]"),
+    ui_core.prop "searching" "bool" (ui_js.bool false),
+    ui_core.prop "device" "string" (ui_js.str ""),
+    ui_core.prop "opening" "bool" (ui_js.bool false),
+    ui_core.prop "optionsJson" "string" (ui_js.str "[]"),
+    ui_core.prop "busy" "bool" (ui_js.bool false),
+    ui_core.prop "busyKind" "string" (ui_js.str ""),
+    ui_core.prop "progress" "double" (ui_js.num 0.0),
+    ui_core.prop "status" "string" (ui_js.str ""),
+    ui_core.prop "liveUrl" "string" (ui_js.str ""),
+    ui_core.prop "previewUrl" "string" (ui_js.str ""),
+    ui_core.prop "previewBounds" "string" (ui_js.str ""),
+    ui_core.prop "settingsJson" "string" (ui_js.str "{}")
+  ]
+  ui_core.type_init "Sheaf" init_sheaf
+  ui_core.type_signal "Sheaf" "asyncReply" ["key", "json"]
+  ui_core.type_signal "Sheaf" "pageScanned" ["json"]
+  ui_core.type_signal "Sheaf" "scanFinished" ["json"]
+  ui_core.type_signal "Sheaf" "notify" ["level", "message"]
+  ui_core.type_signal "Sheaf" "saveProgress" ["done", "total"]
+  ui_core.native_method "Sheaf" "start" s_start
+  ui_core.native_method "Sheaf" "refreshDevices" s_refresh_devices
+  ui_core.native_method "Sheaf" "openDevice" s_open_device
+  ui_core.native_method "Sheaf" "setOption" s_set_option
+  ui_core.native_method "Sheaf" "preview" s_preview
+  ui_core.native_method "Sheaf" "scan" s_scan
+  ui_core.native_method "Sheaf" "cancel" s_cancel
+  ui_core.native_method "Sheaf" "editPage" s_edit_page
+  ui_core.native_method "Sheaf" "save" s_save
+  ui_core.native_method "Sheaf" "cancelSave" s_cancel_save
+  ui_core.native_method "Sheaf" "showInFileManager" s_show_in_file_manager
+  ui_core.native_method "Sheaf" "openFile" s_open_file
+  ui_core.native_method "Sheaf" "chooseFolder" s_choose_folder
+  ui_core.native_method "Sheaf" "ocrLanguages" s_ocr_languages
+  ui_core.native_method "Sheaf" "userFolders" s_user_folders
+  ui_core.native_method "Sheaf" "saveSettings" s_save_settings
+  ui_core.native_method "Sheaf" "setIconTheme" s_set_icon_theme
+  ui_core.native_method "Sheaf" "env" s_env
+  ui_core.native_method "Sheaf" "grabWindows" s_grab_windows
+  ui_core.native_method "Sheaf" "clearSession" s_clear_session
+  ui_core.native_method "Sheaf" "keepPages" s_keep_pages
+  ui_core.native_method "Sheaf" "recoveredPages" s_recovered_pages

@@ -1,1 +1,705 @@
-core/export.ben
+## Auto-ported from export.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import ffi
+import string
+import fs
+import env
+import path
+import process
+import image
+import imgproc
+from image import DynamicImage
+
+def _ben_fmt_float val:f64 prec:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0.0
+    neg = true
+    v = -v
+  mut scale: f64 = 1.0
+  mut p: i64 = 0
+  while p < prec
+    scale = scale * 10.0
+    p += 1
+  whole = (trunc_i32 (math_floor v)) as i64
+  iscale = (trunc_i32 scale) as i64
+  mut frac = (trunc_i32 ((v - (whole as f64)) * scale + 0.5)) as i64
+  mut w_out = whole
+  if iscale > 0 and frac >= iscale
+    w_out += 1
+    frac -= iscale
+  sgn = if neg then "-" else ""
+  if prec <= 0
+    return "$sgn$w_out"
+  mut fs_s = "$frac"
+  while fs_s.length < prec
+    fs_s = "0$fs_s"
+  "$sgn$w_out.$fs_s"
+
+def _ben_fmt_dec val:i64 width:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0
+    neg = true
+    v = -v
+  mut s = "$v"
+  target_w = if neg then (width - 1) else width
+  while s.length < target_w
+    s = "0$s"
+  if neg
+    return "-$s"
+  s
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+
+def _ben_encode_utf16 s:String -> Array[i64]
+  mut out: Array[i64] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b0 = str_byte_at s i
+    mut cp: i64 = b0
+    mut step: i64 = 1
+    if (b0 & 224) == 192 and (i + 1) < n
+      cp = ((b0 & 31) << 6) | ((str_byte_at s (i + 1)) & 63)
+      step = 2
+    elif (b0 & 240) == 224 and (i + 2) < n
+      cp = ((b0 & 15) << 12) | (((str_byte_at s (i + 1)) & 63) << 6) | ((str_byte_at s (i + 2)) & 63)
+      step = 3
+    elif (b0 & 248) == 240 and (i + 3) < n
+      cp = ((b0 & 7) << 18) | (((str_byte_at s (i + 1)) & 63) << 12) | (((str_byte_at s (i + 2)) & 63) << 6) | ((str_byte_at s (i + 3)) & 63)
+      step = 4
+    if cp <= 65535
+      out.push cp
+    else
+      u = cp - 65536
+      out.push (55296 + (u >> 10))
+      out.push (56320 + (u & 1023))
+    i += step
+  out
+
+def push_str_bytes inout dst:Array[i64] s:String -> ()
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    dst.push (str_byte_at s i)
+    i += 1
+
+def push_slice_bytes inout dst:Array[i64] src:Array[i64] -> ()
+  for b in src
+    dst.push (b & 255)
+
+def write_raw_bytes path:String data:Array[i64] -> Result[(), String]
+  n = data.length
+  mut ok = false
+  unsafe
+    lc = ffi.dlopen ""
+    fn_open = ffi.dlsym lc "open"
+    fn_write = ffi.dlsym lc "write"
+    fn_close = ffi.dlsym lc "close"
+    pstr = ffi.cstr path
+    fd = ffi.sext_i32 (ffi.call3 fn_open pstr 577 420)
+    ffi.free pstr
+    if fd >= 0
+      if n == 0
+        ok = true
+      else
+        buf = ffi.alloc n
+        mut i: i64 = 0
+        while i < n
+          ffi.write_u8 buf i (data[i] & 255)
+          i += 1
+        mut off: i64 = 0
+        mut err = false
+        while off < n
+          wrote = ffi.call3 fn_write fd (buf + off) (n - off)
+          if wrote <= 0
+            err = true
+            break
+          off += wrote
+        ffi.free buf
+        ok = not err
+      _ = ffi.call1 fn_close fd
+  if not ok
+    return Err "Couldn't write $path"
+  Ok ()
+
+def read_raw_bytes path:String -> Result[Array[i64], String]
+  mut out: Array[i64] = []
+  mut ok = false
+  unsafe
+    lc = ffi.dlopen ""
+    fn_open = ffi.dlsym lc "open"
+    fn_read = ffi.dlsym lc "read"
+    fn_close = ffi.dlsym lc "close"
+    pstr = ffi.cstr path
+    fd = ffi.sext_i32 (ffi.call2 fn_open pstr 0)
+    ffi.free pstr
+    if fd >= 0
+      ok = true
+      buf = ffi.alloc 16384
+      while true
+        got = ffi.call3 fn_read fd buf 16384
+        if got <= 0
+          break
+        mut i: i64 = 0
+        while i < got
+          out.push (ffi.read_u8 buf i)
+          i += 1
+      ffi.free buf
+      _ = ffi.call1 fn_close fd
+  if not ok
+    return Err "Couldn't read $path"
+  Ok out
+
+## A page to save: its picture file and resolution.
+pub struct PageSrc
+  path: Path
+  dpi: f64
+
+pub enum Format
+  Pdf
+  Png
+  Jpeg
+
+impl Format
+  pub def parse s:String -> Format
+    match s
+      "png" -> Format.Png
+      "jpeg" -> Format.Jpeg
+      "jpg" -> Format.Jpeg
+      _ -> Format.Pdf
+
+  pub def ext self -> String
+    match self
+      Format.Pdf -> "pdf"
+      Format.Png -> "png"
+      Format.Jpeg -> "jpg"
+
+  pub def is_pdf self -> bool
+    match self
+      Format.Pdf -> true
+      _ -> false
+
+pub struct Options
+  format: Format
+  ## JPEG quality (and of the pictures inside PDFs), 1–100.
+  quality: i64
+  ## Searchable PDF: tesseract's language codes joined by '+' ("eng").
+  ocr: Option[String]
+  title: String
+
+## `name.ext` in `dir`, or `name 2.ext`, `name 3.ext`... when taken.
+pub def unique_path dir:Path name:String ext:String -> Path
+  first = dir.join "$name.$ext"
+  if not first.exists
+    return first
+  mut n: i64 = 2
+  while n < 1000000
+    p = dir.join "$name $n.$ext"
+    if not p.exists
+      return p
+    n += 1
+  first
+
+def sanitize name:String -> String
+  trimmed = name.trim
+  mut out = ""
+  mut i: i64 = 0
+  while i < trimmed.length
+    b = str_byte_at trimmed i
+    if b == 47 or b == 0
+      out += "-"
+    else
+      out += trimmed[i:(i + 1)]
+    i += 1
+  if out.is_empty or (out == ".") or (out == "..")
+    return "Scan"
+  out
+
+## Write one picture (PNG or JPEG), going through a temporary file.
+pub def write_image img:DynamicImage dest:Path f:Format quality:i64 dpi:f64 -> Result[(), String]
+  fnm = dest.name
+  tmp = dest.with_file_name ".$fnm.part"
+  res = match f
+    Format.Jpeg -> image.save_jpeg img.to_8bit tmp.str quality dpi
+    _ -> image.save_png img tmp.str dpi
+  if let Err(e) = res
+    return Err e
+  if let Err(e) = fs.move_path tmp.str dest.str
+    return Err "Couldn't write ${dest.str}: $e"
+  Ok ()
+
+struct PdfWriter
+  mut out: Array[i64]
+  mut offsets: Array[i64]
+
+impl PdfWriter
+  def new -> PdfWriter
+    PdfWriter
+      out: [37, 80, 68, 70, 45, 49, 46, 52, 10, 37, 226, 227, 207, 211, 10]
+      offsets: []
+
+  def obj inout self n:i64 body:Array[i64] -> ()
+    while self.offsets.length < n
+      self.offsets.push 0
+    self.offsets[n - 1] = self.out.length
+    push_str_bytes self.out "$n 0 obj\n"
+    push_slice_bytes self.out body
+    push_slice_bytes self.out [10, 101, 110, 100, 111, 98, 106, 10]
+
+  def obj_str inout self n:i64 body_str:String -> ()
+    mut b: Array[i64] = []
+    push_str_bytes b body_str
+    self.obj n b
+
+  def stream inout self n:i64 dict:String data:Array[i64] -> ()
+    mut b: Array[i64] = []
+    push_str_bytes b "<< $dict /Length ${data.length} >>\nstream\n"
+    push_slice_bytes b data
+    push_slice_bytes b [10, 101, 110, 100, 115, 116, 114, 101, 97, 109]
+    self.obj n b
+
+  def finish inout self root:i64 info:i64 -> Array[i64]
+    xref = self.out.length
+    n = self.offsets.length + 1
+    push_str_bytes self.out "xref\n0 $n\n0000000000 65535 f \n"
+    for o in self.offsets
+      push_str_bytes self.out "${_ben_fmt_dec o 10} 00000 n \n"
+    push_str_bytes self.out "trailer\n<< /Size $n /Root $root 0 R /Info $info 0 R >>\nstartxref\n$xref\n%%EOF\n"
+    self.out
+
+def is_all_ascii s:String -> bool
+  mut i: i64 = 0
+  while i < s.length
+    if (str_byte_at s i) >= 128
+      return false
+    i += 1
+  true
+
+## A PDF string: (text) with escapes, or UTF-16 when not plain ASCII.
+def pdf_string s:String -> String
+  if is_all_ascii s
+    mut e = ""
+    mut i: i64 = 0
+    while i < s.length
+      ch = s[i:(i + 1)]
+      if (ch == "(") or (ch == ")") or (ch == "\\")
+        e += "\\$ch"
+      else
+        e += ch
+      i += 1
+    return "($e)"
+  mut hex = "<FEFF"
+  for u in _ben_encode_utf16 s
+    hex += _ben_fmt_hex u 4 true
+  hex += ">"
+  hex
+
+def plain_pdf pages:Array[PageSrc] dest:Path opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
+  mut w = PdfWriter.new
+  mut kids: Array[String] = []
+  mut ki: i64 = 0
+  while ki < pages.length
+    kids.push "${4 + (ki * 3)} 0 R"
+    ki += 1
+  w.obj_str 1 "<< /Type /Catalog /Pages 2 0 R >>"
+  kids_joined = kids.string.join " "
+  w.obj_str 2 "<< /Type /Pages /Count ${pages.length} /Kids [$kids_joined] >>"
+  w.obj_str 3 "<< /Title ${pdf_string opts.title} /Creator (sheaf) /Producer (sheaf) >>"
+  mut i: i64 = 0
+  while i < pages.length
+    if cancel.load != 0
+      return Err "cancelled"
+    p = pages[i]
+    img_r = image.open_file p.path.str
+    if let Err(_e) = img_r
+      return Err "Couldn't read page ${i + 1}"
+    img = img_r.unwrap
+    pw = img.width
+    ph = img.height
+    dpi = if p.dpi > 0.0 then p.dpi else 300.0
+    wpt = ((pw as f64) * 72.0) / dpi
+    hpt = ((ph as f64) * 72.0) / dpi
+    page_obj = 4 + (i * 3)
+    content_obj = 5 + (i * 3)
+    xobj = 6 + (i * 3)
+    w.obj_str page_obj "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${_ben_fmt_float wpt 3} ${_ben_fmt_float hpt 3}] /Resources << /XObject << /Im0 $xobj 0 R >> >> /Contents $content_obj 0 R >>"
+    c_str = "q ${_ben_fmt_float wpt 3} 0 0 ${_ben_fmt_float hpt 3} 0 0 cm /Im0 Do Q"
+    mut c_bytes: Array[i64] = []
+    push_str_bytes c_bytes c_str
+    w.stream content_obj "" c_bytes
+    if imgproc.is_bilevel img
+      g = img.to_luma8
+      row = (pw + 7) / 8
+      mut bits: Array[i64] = []
+      total_bits = row * ph
+      mut bi: i64 = 0
+      while bi < total_bits
+        bits.push 0
+        bi += 1
+      mut y: i64 = 0
+      while y < ph
+        mut x: i64 = 0
+        while x < pw
+          if (g.get_luma x y) > 127
+            bidx = (y * row) + (x / 8)
+            bits[bidx] = bits[bidx] | (128 >> (x % 8))
+          x += 1
+        y += 1
+      zr = image.zlib_compress_bytes bits
+      if let Err(e) = zr
+        return Err e
+      w.stream xobj "/Type /XObject /Subtype /Image /Width $pw /Height $ph /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode" zr.unwrap
+    else
+      img8 = img.to_8bit
+      cs = if img8.channels == 1 then "/DeviceGray" else "/DeviceRGB"
+      jr = image.encode_jpeg_mem img8 opts.quality dpi
+      if let Err(e) = jr
+        return Err e
+      w.stream xobj "/Type /XObject /Subtype /Image /Width $pw /Height $ph /ColorSpace $cs /BitsPerComponent 8 /Filter /DCTDecode" jr.unwrap
+    progress_cb (i + 1) pages.length
+    i += 1
+  bytes = w.finish 1 3
+  fnm = dest.name
+  tmp = dest.with_file_name ".$fnm.part"
+  if let Err(e) = write_raw_bytes tmp.str bytes
+    return Err e
+  if let Err(e) = fs.move_path tmp.str dest.str
+    return Err "Couldn't write ${dest.str}: $e"
+  Ok ()
+
+struct TessApi
+  lib: i64
+  fn_create: i64
+  fn_delete: i64
+  fn_end: i64
+  fn_init3: i64
+  fn_get_datapath: i64
+  fn_pdf_create: i64
+  fn_del_renderer: i64
+  fn_begin_doc: i64
+  fn_end_doc: i64
+  fn_process_page: i64
+
+static mut _TESS_LOADED: bool = false
+static mut _TESS_API: TessApi = TessApi
+  lib: 0
+  fn_create: 0
+  fn_delete: 0
+  fn_end: 0
+  fn_init3: 0
+  fn_get_datapath: 0
+  fn_pdf_create: 0
+  fn_del_renderer: 0
+  fn_begin_doc: 0
+  fn_end_doc: 0
+  fn_process_page: 0
+
+def tess_api -> TessApi
+  if _TESS_LOADED
+    return _TESS_API
+  unsafe
+    mut h = ffi.dlopen "libtesseract.so.5"
+    if h == 0
+      h = ffi.dlopen "libtesseract.so.4"
+    if h == 0
+      h = ffi.dlopen "libtesseract.so"
+    if h != 0
+      _TESS_API = TessApi
+        lib: h
+        fn_create: ffi.dlsym h "TessBaseAPICreate"
+        fn_delete: ffi.dlsym h "TessBaseAPIDelete"
+        fn_end: ffi.dlsym h "TessBaseAPIEnd"
+        fn_init3: ffi.dlsym h "TessBaseAPIInit3"
+        fn_get_datapath: ffi.dlsym h "TessBaseAPIGetDatapath"
+        fn_pdf_create: ffi.dlsym h "TessPDFRendererCreate"
+        fn_del_renderer: ffi.dlsym h "TessDeleteResultRenderer"
+        fn_begin_doc: ffi.dlsym h "TessResultRendererBeginDocument"
+        fn_end_doc: ffi.dlsym h "TessResultRendererEndDocument"
+        fn_process_page: ffi.dlsym h "TessBaseAPIProcessPage"
+  _TESS_LOADED = true
+  _TESS_API
+
+## Where tesseract's language files are (SHEAF_TESSDATA, TESSDATA_PREFIX, or Nix store tessdata).
+pub def tessdata_dir -> Option[Path]
+  for v in ["SHEAF_TESSDATA", "TESSDATA_PREFIX"]
+    val = env.get v ?? ""
+    if not val.is_empty and (Path val).is_dir
+      return Some (Path val)
+  if (Path "/run/current-system/sw/share/tessdata").is_dir
+    return Some (Path "/run/current-system/sw/share/tessdata")
+  if (Path "/nix/store").is_dir
+    ents = fs.list_dir "/nix/store"
+    for ent in ents
+      if ent.contains "-tesseract-"
+        cand = Path "/nix/store/$ent/share/tessdata"
+        if cand.is_dir and (cand.join "eng.traineddata").is_file
+          return Some cand
+  None
+
+## The text-recognition languages installed ("eng", "deu"...), without osd/equ.
+pub def ocr_languages -> Array[String]
+  td = tessdata_dir
+  if td.is_none
+    return []
+  dir = td.unwrap
+  mut v: Array[String] = []
+  ents = fs.list_dir dir.str
+  sfx = ".traineddata"
+  for nm in ents
+    if nm.ends_with sfx
+      code = nm[0:(nm.length - sfx.length)]
+      if (code != "osd") and (code != "equ")
+        v.push code
+  v
+
+def tempdir_in dir:Path -> Result[Path, String]
+  pid = process.id
+  mut n: i64 = 0
+  while n < 1000
+    p = dir.join ".sheaf-$pid-$n"
+    if not p.exists
+      if (fs.mkdir_p p.str).is_ok
+        return Ok p
+    n += 1
+  Err "Couldn't make a work folder in ${dir.str}"
+
+def close_tess api_h:i64 rend_h:i64 -> ()
+  t = tess_api
+  unsafe
+    if rend_h != 0 and t.fn_del_renderer != 0
+      _ = ffi.call1 t.fn_del_renderer rend_h
+    if api_h != 0 and t.fn_end != 0
+      _ = ffi.call1 t.fn_end api_h
+    if api_h != 0 and t.fn_delete != 0
+      _ = ffi.call1 t.fn_delete api_h
+
+def ocr_pdf_inner pages:Array[PageSrc] work:Path dest:Path lang:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
+  t = tess_api
+  if t.lib == 0 or t.fn_create == 0
+    return Err "libtesseract not available"
+  td_str = match tessdata_dir
+    Some(p) -> p.str
+    None -> ""
+  base = work.join "out"
+  clean_title = opts.title.replace "\0" ""
+  mut api_h: i64 = 0
+  mut init_rc: i64 = -1
+  unsafe
+    api_h = ffi.call0 t.fn_create
+    dp_c = if td_str.is_empty then 0 else (ffi.cstr td_str)
+    lg_c = ffi.cstr lang
+    init_rc = ffi.sext_i32 (ffi.call3 t.fn_init3 api_h dp_c lg_c)
+    if dp_c != 0
+      ffi.free dp_c
+    ffi.free lg_c
+  if init_rc != 0
+    close_tess api_h 0
+    return Err "Text recognition couldn't start: the language “$lang” isn't installed."
+  mut rend_h: i64 = 0
+  mut begun: i64 = 0
+  unsafe
+    dp_ptr = ffi.call1 t.fn_get_datapath api_h
+    base_c = ffi.cstr base.str
+    title_c = ffi.cstr clean_title
+    rend_h = ffi.call3 t.fn_pdf_create base_c dp_ptr 0
+    if rend_h != 0
+      begun = ffi.sext_i32 (ffi.call2 t.fn_begin_doc rend_h title_c)
+    ffi.free title_c
+    ffi.free base_c
+  if rend_h == 0 or begun == 0
+    close_tess api_h rend_h
+    return Err "Text recognition couldn't start the PDF."
+  mut i: i64 = 0
+  while i < pages.length
+    if cancel.load != 0
+      close_tess api_h rend_h
+      return Err "cancelled"
+    p = pages[i]
+    img_r = image.open_file p.path.str
+    if let Err(_e) = img_r
+      close_tess api_h rend_h
+      return Err "Couldn't read page ${i + 1}"
+    img = img_r.unwrap
+    is_bi = imgproc.is_bilevel img
+    file = if is_bi then (work.join "p$i.png") else (work.join "p$i.jpg")
+    fmt = if is_bi then Format.Png else Format.Jpeg
+    if let Err(e) = write_image img.to_8bit file fmt opts.quality p.dpi
+      close_tess api_h rend_h
+      return Err e
+    pix = image.pix_read_raw file.str
+    if pix == 0
+      close_tess api_h rend_h
+      return Err "Text recognition couldn't read page ${i + 1}."
+    dpi_r = math_round p.dpi
+    dpi_i = (trunc_i32 (if dpi_r > 1.0 then dpi_r else 1.0)) as i64
+    image.pix_set_resolution pix dpi_i dpi_i
+    mut ok_p: i64 = 0
+    unsafe
+      fc = ffi.cstr file.str
+      ok_p = ffi.sext_i32 (ffi.call7 t.fn_process_page api_h pix i fc 0 0 rend_h)
+      ffi.free fc
+    image.pix_destroy pix
+    _ = fs.remove_file file.str
+    if ok_p == 0
+      close_tess api_h rend_h
+      return Err "Text recognition failed on page ${i + 1}."
+    progress_cb (i + 1) pages.length
+    i += 1
+  unsafe
+    _ = ffi.call1 t.fn_end_doc rend_h
+  close_tess api_h rend_h
+  made = base.with_extension "pdf"
+  if (fs.move_path made.str dest.str).is_err
+    if let Err(e) = fs.copy_file made.str dest.str
+      return Err "Couldn't write ${dest.str}: $e"
+  Ok ()
+
+def ocr_pdf pages:Array[PageSrc] dest:Path lang:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
+  dir = dest.parent
+  work_r = tempdir_in dir
+  if let Err(e) = work_r
+    return Err e
+  work = work_r.unwrap
+  res = ocr_pdf_inner pages work dest lang opts cancel progress_cb
+  _ = fs.remove_tree work.str
+  res
+
+## Save the pages. Returns the files written. `progress_cb(done, total)`.
+pub def save pages:Array[PageSrc] dir:Path name:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[Array[Path], String]
+  if pages.is_empty
+    return Err "There are no pages to save."
+  if let Err(_e) = fs.mkdir_p dir.str
+    return Err "Couldn't make the folder ${dir.str}"
+  clean_name = sanitize name
+  if opts.format.is_pdf
+    dest = unique_path dir clean_name "pdf"
+    pdf_res = match opts.ocr
+      Some(lang) -> ocr_pdf pages dest lang opts cancel progress_cb
+      None -> plain_pdf pages dest opts cancel progress_cb
+    if let Err(e) = pdf_res
+      return Err e
+    return Ok [dest]
+  mut out: Array[Path] = []
+  mut i: i64 = 0
+  while i < pages.length
+    if cancel.load != 0
+      return Err "cancelled"
+    p = pages[i]
+    n = if pages.length == 1 then clean_name else "$clean_name ${i + 1}"
+    dest = unique_path dir n opts.format.ext
+    img_r = image.open_file p.path.str
+    if let Err(_e) = img_r
+      return Err "Couldn't read page ${i + 1}"
+    if let Err(e) = write_image img_r.unwrap dest opts.format opts.quality p.dpi
+      return Err e
+    out.push dest
+    progress_cb (i + 1) pages.length
+    i += 1
+  Ok out
+
+def scratch name:String -> Path
+  d = Path "/tmp/sheaf-test-${process.id}-$name"
+  _ = fs.remove_tree d.str
+  _ = fs.mkdir_p d.str
+  d
+
+def bytes_contains hay:Array[i64] needle:String -> bool
+  nl = needle.length
+  if nl == 0
+    return true
+  if hay.length < nl
+    return false
+  limit = hay.length - nl
+  mut i: i64 = 0
+  while i <= limit
+    mut matched = true
+    mut j: i64 = 0
+    while j < nl
+      if hay[i + j] != (str_byte_at needle j)
+        matched = false
+        break
+      j += 1
+    if matched
+      return true
+    i += 1
+  false
+
+test "pdf_has_every_page"
+  d = scratch "pdf"
+  a = d.join "a.png"
+  b = d.join "b.png"
+  _ = (image.save_png (image.rgb_from_pixel 85 110 200 10 10) a.str 10.0).unwrap
+  g_bi = image.gray_from_fn 85 110 fn (x, _y) -> i64
+    if (x % 2) == 0 then 0 else 255
+  _ = (image.save_png g_bi b.str 10.0).unwrap
+  pages = [
+    PageSrc { path: a, dpi: 10.0 },
+    PageSrc { path: b, dpi: 10.0 }
+  ]
+  opts = Options
+    format: Format.Pdf
+    quality: 80
+    ocr: None
+    title: "Test (1)"
+  out = (save pages d "Scan" opts (atomic_new 0) (fn (_done, _tot) -> () = ())).unwrap
+  bytes = (read_raw_bytes out[0].str).unwrap
+  assert (bytes_contains bytes "%PDF-1.4")
+  assert (bytes_contains bytes "/Count 2")
+  assert (bytes_contains bytes "/MediaBox [0 0 612.000 792.000]")
+  assert (bytes_contains bytes "/BitsPerComponent 1")
+  assert (bytes_contains bytes "/DCTDecode")
+  out2 = (save pages d "Scan" opts (atomic_new 0) (fn (_done, _tot) -> () = ())).unwrap
+  assert (out2[0].str.ends_with "Scan 2.pdf")
+  _ = fs.remove_tree d.str
+
+test "images_numbered"
+  d = scratch "img"
+  a = d.join "a.png"
+  _ = (image.save_png (image.rgb_from_pixel 10 10 1 2 3) a.str 300.0).unwrap
+  pages = [
+    PageSrc { path: a, dpi: 300.0 },
+    PageSrc { path: a, dpi: 300.0 }
+  ]
+  opts = Options
+    format: Format.Jpeg
+    quality: 90
+    ocr: None
+    title: ""
+  out = (save pages d "Receipt" opts (atomic_new 0) (fn (_done, _tot) -> () = ())).unwrap
+  assert ((out[0].str.ends_with "Receipt 1.jpg") and (out[1].str.ends_with "Receipt 2.jpg"))
+  _ = fs.remove_tree d.str
+
+test "ocr_languages_and_pdf"
+  langs = ocr_languages
+  if langs.contains "eng"
+    d = scratch "ocr"
+    a = d.join "a.png"
+    _ = (image.save_png (image.rgb_from_pixel 120 80 250 250 250) a.str 150.0).unwrap
+    pages = [PageSrc { path: a, dpi: 150.0 }]
+    opts = Options
+      format: Format.Pdf
+      quality: 85
+      ocr: Some "eng"
+      title: "OCR Test"
+    out = (save pages d "Searchable" opts (atomic_new 0) (fn (_done, _tot) -> () = ())).unwrap
+    bytes = (read_raw_bytes out[0].str).unwrap
+    assert (bytes_contains bytes "%PDF-")
+    _ = fs.remove_tree d.str
