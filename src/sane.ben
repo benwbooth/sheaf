@@ -1,5 +1,6 @@
 ## Auto-ported from sane.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import ffi
+import path
 import json
 import env
 import sync
@@ -270,8 +271,21 @@ pub struct Device
   name: String
   mut options: Array[Opt]
 
+def ensure_system_dbus -> ()
+  ## /ben/store's libdbus-1.so.3 defaults to its store-local var/run/dbus/system_bus_socket
+  ## instead of the host's /run/dbus/system_bus_socket, causing Avahi (used by sane-escl
+  ## and sane-airscan for mDNS network scanner discovery) to fail with "Daemon not running".
+  cur = (env.get "DBUS_SYSTEM_BUS_ADDRESS") ?? ""
+  if not cur.is_empty
+    return ()
+  if (Path "/run/dbus/system_bus_socket").exists
+    env.set_var "DBUS_SYSTEM_BUS_ADDRESS" "unix:path=/run/dbus/system_bus_socket"
+  elif (Path "/var/run/dbus/system_bus_socket").exists
+    env.set_var "DBUS_SYSTEM_BUS_ADDRESS" "unix:path=/var/run/dbus/system_bus_socket"
+
 impl Sane
   pub def init -> Result[Sane, String]
+    ensure_system_dbus ()
     api = sane_api
     if api.lib == 0 or api.fn_init == 0
       return Err "libsane.so.1 not found"
@@ -921,6 +935,29 @@ test "feeder_names"
   assert (is_feeder "Automatic Document Feeder")
   assert (not (is_feeder "Flatbed"))
   assert (is_duplex "ADF Duplex")
+
+test "ensure_system_dbus_sets_socket_when_unset"
+  if (Path "/run/dbus/system_bus_socket").exists
+    env.set_var "DBUS_SYSTEM_BUS_ADDRESS" ""
+    ensure_system_dbus ()
+    got = (env.get "DBUS_SYSTEM_BUS_ADDRESS") ?? ""
+    assert_eq got "unix:path=/run/dbus/system_bus_socket"
+    ## Must not clobber an explicit override
+    env.set_var "DBUS_SYSTEM_BUS_ADDRESS" "unix:path=/tmp/custom-dbus"
+    ensure_system_dbus ()
+    assert_eq ((env.get "DBUS_SYSTEM_BUS_ADDRESS") ?? "") "unix:path=/tmp/custom-dbus"
+    env.set_var "DBUS_SYSTEM_BUS_ADDRESS" ""
+
+test "sane_discovery_without_manual_dbus_env"
+  env.set_var "DBUS_SYSTEM_BUS_ADDRESS" ""
+  s = Sane.init.unwrap
+  devs = s.devices.unwrap
+  s.exit
+  ## Regression check: DBUS_SYSTEM_BUS_ADDRESS must have been populated for Avahi/mDNS.
+  if (Path "/run/dbus/system_bus_socket").exists
+    assert_eq ((env.get "DBUS_SYSTEM_BUS_ADDRESS") ?? "") "unix:path=/run/dbus/system_bus_socket"
+  if ((env.get "SHEAF_EXPECT_SCANNERS") ?? "") == "1"
+    assert (devs.length >= 1)
 
 test "scan_from_test_backend"
   if (env.get "SHEAF_SANE_TEST").is_none
