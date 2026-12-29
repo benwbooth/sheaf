@@ -365,7 +365,7 @@ ApplicationWindow {
             Object.assign(mk("sidebar", "Scanner List", "sidebar-show|view-left-pane"), { checkable: true, checked: sidebarShown })
         ] },
         { title: "Help", items: [
-            mk("help", "Sheaf Help", "help-contents|help-about"),
+            mk("help", "Sheaf Help", "help-about"),
             mk("shortcutlist", "Keyboard Shortcuts", "input-keyboard|preferences-desktop-keyboard"),
             mk("welcome", "Welcome Tour", "help-hint|help-about")
         ] }
@@ -523,7 +523,7 @@ ApplicationWindow {
                     onClicked: appMenu.openBelow(menuButton)
                 }
                 GButton {
-                    iconName: "help-contents|help-about"
+                    iconName: "help-about"
                     tip: Help.tip("Sheaf Help", "help")
                     onClicked: helpWindow.openAt(0)
                 }
