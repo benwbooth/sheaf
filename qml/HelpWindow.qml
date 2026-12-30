@@ -37,7 +37,7 @@ Sheet {
         clip: true
         spacing: 12
         model: hw.page === 0 ? hw.topics : hw.keys
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: GScrollBar {}
         delegate: Loader {
             required property var modelData
             width: ListView.view.width - 12

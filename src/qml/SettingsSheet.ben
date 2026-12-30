@@ -213,7 +213,7 @@ def _q_bind_24 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_25 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parent") "width") (ui_js.num 8.0))
+  (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parent") "width") (ui_js.num 14.0))
 
 def _q_bind_26 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
@@ -225,10 +225,10 @@ def _q_bind_27 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_28 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t6 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "appearance")
-  if not (ui_js.truthy _q_t6)
-    _q_t6 = (ui_js.str "auto")
-  (ui_js.call_method (ui_js.arr [(ui_js.str "auto"), (ui_js.str "light"), (ui_js.str "dark")]) "indexOf" [_q_t6])
+  mut _q_t7 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "appearance")
+  if not (ui_js.truthy _q_t7)
+    _q_t7 = (ui_js.str "auto")
+  (ui_js.call_method (ui_js.arr [(ui_js.str "auto"), (ui_js.str "light"), (ui_js.str "dark")]) "indexOf" [_q_t7])
 
 def _q_hdl_29 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -245,10 +245,10 @@ def _q_bind_31 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_32 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t7 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "format")
-  if not (ui_js.truthy _q_t7)
-    _q_t7 = (ui_js.str "pdf")
-  (ui_js.call_method (ui_js.arr [(ui_js.str "pdf"), (ui_js.str "png"), (ui_js.str "jpeg")]) "indexOf" [_q_t7])
+  mut _q_t8 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "format")
+  if not (ui_js.truthy _q_t8)
+    _q_t8 = (ui_js.str "pdf")
+  (ui_js.call_method (ui_js.arr [(ui_js.str "pdf"), (ui_js.str "png"), (ui_js.str "jpeg")]) "indexOf" [_q_t8])
 
 def _q_hdl_33 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -261,10 +261,10 @@ def _q_bind_34 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_35 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t8 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "name_pattern")
-  if not (ui_js.truthy _q_t8)
-    _q_t8 = (ui_js.str "")
-  _q_t8
+  mut _q_t9 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "name_pattern")
+  if not (ui_js.truthy _q_t9)
+    _q_t9 = (ui_js.str "")
+  _q_t9
 
 def _q_hdl_36 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -295,10 +295,10 @@ def _q_bind_40 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_42 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t9 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "save_folder")
-  if not (ui_js.truthy _q_t9)
-    _q_t9 = (ui_js.str "")
-  _q_t9
+  mut _q_t10 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "save_folder")
+  if not (ui_js.truthy _q_t10)
+    _q_t10 = (ui_js.str "")
+  _q_t10
 
 def _q_hdl_43 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -315,10 +315,10 @@ def _q_bind_45 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_46 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t10 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "after_save")
-  if not (ui_js.truthy _q_t10)
-    _q_t10 = (ui_js.str "grove")
-  (ui_js.call_method (ui_js.arr [(ui_js.str "grove"), (ui_js.str "open"), (ui_js.str "nothing")]) "indexOf" [_q_t10])
+  mut _q_t11 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "after_save")
+  if not (ui_js.truthy _q_t11)
+    _q_t11 = (ui_js.str "grove")
+  (ui_js.call_method (ui_js.arr [(ui_js.str "grove"), (ui_js.str "open"), (ui_js.str "nothing")]) "indexOf" [_q_t11])
 
 def _q_hdl_47 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -335,10 +335,10 @@ def _q_bind_49 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_50 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t11 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "jpeg_quality")
-  if not (ui_js.truthy _q_t11)
-    _q_t11 = (ui_js.num 85.0)
-  _q_t11
+  mut _q_t12 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "jpeg_quality")
+  if not (ui_js.truthy _q_t12)
+    _q_t12 = (ui_js.num 85.0)
+  _q_t12
 
 def _q_hdl_51 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -352,10 +352,10 @@ def _q_bind_52 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_53 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t12 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "jpeg_quality")
-  if not (ui_js.truthy _q_t12)
-    _q_t12 = (ui_js.num 85.0)
-  (ui_js.add _q_t12 (ui_js.str "%"))
+  mut _q_t13 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "jpeg_quality")
+  if not (ui_js.truthy _q_t13)
+    _q_t13 = (ui_js.num 85.0)
+  (ui_js.add _q_t13 (ui_js.str "%"))
 
 def _q_bind_54 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
@@ -376,12 +376,12 @@ def _q_hdl_57 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
 
 def _q_bind_58 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t13 = ui_js.Val.Undef
+  mut _q_t14 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.gt (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "languages") "length") (ui_js.num 0.0))
-    _q_t13 = (ui_js.str "The language text recognition reads.")
+    _q_t14 = (ui_js.str "The language text recognition reads.")
   else
-    _q_t13 = (ui_js.str "Text recognition isn't installed.")
-  _q_t13
+    _q_t14 = (ui_js.str "Text recognition isn't installed.")
+  _q_t14
 
 def _q_bind_59 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
@@ -397,10 +397,10 @@ def _q_bind_61 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_62 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t14 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "ocr_language")
-  if not (ui_js.truthy _q_t14)
-    _q_t14 = (ui_js.str "eng")
-  (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "languages") "indexOf" [_q_t14])
+  mut _q_t15 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "settings") "ocr_language")
+  if not (ui_js.truthy _q_t15)
+    _q_t15 = (ui_js.str "eng")
+  (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "st") "languages") "indexOf" [_q_t15])
 
 def _q_hdl_63 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -454,31 +454,32 @@ def build_SettingsSheet _q_req:ui_core.BuildReq -> i64
   ui_core.declare_method _q_o0 "put" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_15 _q_ctx _q_o0 _q_call.args)
   _q_o6 = ui_core.child "PushButton" _q_ctx _q_o0
   _q_o7 = ui_core.child "Flickable" _q_ctx _q_o0
-  _q_o8 = ui_core.child "Column" _q_ctx _q_o7
-  ui_core.set_id _q_ctx "inner" _q_o8
-  _q_o9 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o10 = ui_core.child "GCombo" _q_ctx _q_o9
-  _q_o11 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o12 = ui_core.child "GCombo" _q_ctx _q_o11
-  _q_o13 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o14 = ui_core.child "GField" _q_ctx _q_o13
-  _q_o15 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o16 = ui_core.child "GCombo" _q_ctx _q_o15
-  _q_o17 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o18 = ui_core.child "GCombo" _q_ctx _q_o17
-  _q_o19 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o20 = ui_core.child "Row" _q_ctx _q_o19
-  _q_o21 = ui_core.child "GSlider" _q_ctx _q_o20
-  _q_o22 = ui_core.child "GLabel" _q_ctx _q_o20
-  _q_o23 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o24 = ui_core.child "GSwitch" _q_ctx _q_o23
-  _q_o25 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o26 = ui_core.child "GCombo" _q_ctx _q_o25
-  _q_o27 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o28 = ui_core.child "GSwitch" _q_ctx _q_o27
-  _q_o29 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o8
-  _q_o30 = ui_core.child "GSwitch" _q_ctx _q_o29
-  _q_o31 = ui_core.child "PushButton" _q_ctx _q_o8
+  _q_o8 = ui_core.child "GScrollBar" _q_ctx _q_o7
+  _q_o9 = ui_core.child "Column" _q_ctx _q_o7
+  ui_core.set_id _q_ctx "inner" _q_o9
+  _q_o10 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o11 = ui_core.child "GCombo" _q_ctx _q_o10
+  _q_o12 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o13 = ui_core.child "GCombo" _q_ctx _q_o12
+  _q_o14 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o15 = ui_core.child "GField" _q_ctx _q_o14
+  _q_o16 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o17 = ui_core.child "GCombo" _q_ctx _q_o16
+  _q_o18 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o19 = ui_core.child "GCombo" _q_ctx _q_o18
+  _q_o20 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o21 = ui_core.child "Row" _q_ctx _q_o20
+  _q_o22 = ui_core.child "GSlider" _q_ctx _q_o21
+  _q_o23 = ui_core.child "GLabel" _q_ctx _q_o21
+  _q_o24 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o25 = ui_core.child "GSwitch" _q_ctx _q_o24
+  _q_o26 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o27 = ui_core.child "GCombo" _q_ctx _q_o26
+  _q_o28 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o29 = ui_core.child "GSwitch" _q_ctx _q_o28
+  _q_o30 = ui_core.child "SettingsSheet__Setting" _q_ctx _q_o9
+  _q_o31 = ui_core.child "GSwitch" _q_ctx _q_o30
+  _q_o32 = ui_core.child "PushButton" _q_ctx _q_o9
   ui_core.defer_bindings_begin ()
   ui_core.bind _q_o0 "settings" (fn () -> ui_js.Val = _q_bind_16 _q_ctx _q_o0)
   ui_core.bind _q_o0 "languages" (fn () -> ui_js.Val = _q_bind_17 _q_ctx _q_o0)
@@ -497,88 +498,90 @@ def build_SettingsSheet _q_req:ui_core.BuildReq -> i64
   ui_core.bind _q_o7 "height" (fn () -> ui_js.Val = _q_bind_23 _q_ctx _q_o7)
   ui_core.bind _q_o7 "contentHeight" (fn () -> ui_js.Val = _q_bind_24 _q_ctx _q_o7)
   ui_core.set_value _q_o7 "clip" (ui_js.bool true)
-  ui_items.mark_explicit_w _q_o8
-  ui_core.bind _q_o8 "width" (fn () -> ui_js.Val = _q_bind_25 _q_ctx _q_o8)
-  ui_core.set_value _q_o8 "spacing" (ui_js.num 14.0)
-  ui_core.set_value _q_o9 "label" (ui_js.str "Appearance")
-  ui_core.set_value _q_o9 "help" (ui_js.str "Automatic follows the desktop's light or dark mode (hearth's setting).")
-  ui_core.bind_sub _q_o10 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_26 _q_ctx _q_o10)
-  ui_core.bind _q_o10 "model" (fn () -> ui_js.Val = _q_bind_27 _q_ctx _q_o10)
-  ui_core.bind _q_o10 "currentIndex" (fn () -> ui_js.Val = _q_bind_28 _q_ctx _q_o10)
-  ui_core.set_value _q_o10 "tip" (ui_js.str "Light or dark windows.")
-  ui_core.on _q_o10 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_29 _q_ctx _q_o10 _q_args)
-  ui_core.set_value _q_o11 "label" (ui_js.str "Save as")
-  ui_core.set_value _q_o11 "help" (ui_js.str "The format Save… suggests. PDF puts every page in one document.")
-  ui_core.bind_sub _q_o12 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_30 _q_ctx _q_o12)
-  ui_core.bind _q_o12 "model" (fn () -> ui_js.Val = _q_bind_31 _q_ctx _q_o12)
-  ui_core.bind _q_o12 "currentIndex" (fn () -> ui_js.Val = _q_bind_32 _q_ctx _q_o12)
-  ui_core.set_value _q_o12 "tip" (ui_js.str "The suggested file format.")
-  ui_core.on _q_o12 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_33 _q_ctx _q_o12 _q_args)
-  ui_core.set_value _q_o13 "label" (ui_js.str "Name")
-  ui_core.set_value _q_o13 "help" (ui_js.str "The name Save… suggests. {date} becomes today's date, {time} the time.")
-  ui_core.bind_sub _q_o14 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_34 _q_ctx _q_o14)
-  ui_core.bind _q_o14 "text" (fn () -> ui_js.Val = _q_bind_35 _q_ctx _q_o14)
-  ui_core.set_value _q_o14 "tip" (ui_js.str "For example: Scan {date} at {time}")
-  ui_core.on _q_o14 "editingFinished" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_36 _q_ctx _q_o14 _q_args)
-  ui_core.set_value _q_o15 "label" (ui_js.str "Save in")
-  ui_core.set_value _q_o15 "help" (ui_js.str "The folder Save… suggests. Save… can always choose another.")
-  ui_core.bind_sub _q_o16 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_37 _q_ctx _q_o16)
-  ui_core.bind _q_o16 "model" (fn () -> ui_js.Val = _q_bind_38 _q_ctx _q_o16)
-  ui_core.bind _q_o16 "currentIndex" (fn () -> ui_js.Val = _q_bind_40 _q_ctx _q_o16)
-  ui_core.bind _q_o16 "displayText" (fn () -> ui_js.Val = _q_bind_42 _q_ctx _q_o16)
-  ui_core.set_value _q_o16 "tip" (ui_js.str "The suggested folder.")
-  ui_core.on _q_o16 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_43 _q_ctx _q_o16 _q_args)
-  ui_core.set_value _q_o17 "label" (ui_js.str "After saving")
-  ui_core.set_value _q_o17 "help" (ui_js.str "What happens once the file is saved.")
-  ui_core.bind_sub _q_o18 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_44 _q_ctx _q_o18)
-  ui_core.bind _q_o18 "model" (fn () -> ui_js.Val = _q_bind_45 _q_ctx _q_o18)
-  ui_core.bind _q_o18 "currentIndex" (fn () -> ui_js.Val = _q_bind_46 _q_ctx _q_o18)
-  ui_core.set_value _q_o18 "tip" (ui_js.str "Show the saved file in the file manager, open it, or do nothing.")
-  ui_core.on _q_o18 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_47 _q_ctx _q_o18 _q_args)
-  ui_core.set_value _q_o19 "label" (ui_js.str "Picture quality")
-  ui_core.set_value _q_o19 "help" (ui_js.str "For JPEG files and the pictures inside PDFs. Higher keeps more detail; lower makes smaller files.")
-  ui_core.bind_sub _q_o20 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_48 _q_ctx _q_o20)
-  ui_core.set_value _q_o20 "spacing" (ui_js.num 8.0)
-  ui_items.mark_explicit_w _q_o21
-  ui_core.bind _q_o21 "width" (fn () -> ui_js.Val = _q_bind_49 _q_ctx _q_o21)
-  ui_core.set_value _q_o21 "from" (ui_js.num 30.0)
-  ui_core.set_value _q_o21 "to" (ui_js.num 100.0)
-  ui_core.set_value _q_o21 "stepSize" (ui_js.num 5.0)
-  ui_core.bind _q_o21 "value" (fn () -> ui_js.Val = _q_bind_50 _q_ctx _q_o21)
-  ui_core.set_value _q_o21 "tip" (ui_js.str "JPEG quality")
-  ui_core.on _q_o21 "pressedChanged" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_51 _q_ctx _q_o21 _q_args)
-  ui_core.bind_sub _q_o22 "anchors" "verticalCenter" (fn () -> ui_js.Val = _q_bind_52 _q_ctx _q_o22)
-  ui_core.bind _q_o22 "text" (fn () -> ui_js.Val = _q_bind_53 _q_ctx _q_o22)
-  ui_core.set_value _q_o23 "label" (ui_js.str "Searchable PDFs")
-  ui_core.set_value _q_o23 "help" (ui_js.str "Recognise the words on each page when saving a PDF, so it can be searched and its text copied.")
-  ui_core.bind_sub _q_o24 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_54 _q_ctx _q_o24)
-  ui_core.bind _q_o24 "enabled" (fn () -> ui_js.Val = _q_bind_55 _q_ctx _q_o24)
-  ui_core.bind _q_o24 "checked" (fn () -> ui_js.Val = _q_bind_56 _q_ctx _q_o24)
-  ui_core.set_value _q_o24 "tip" (ui_js.str "Text recognition (OCR) on by default in Save…")
-  ui_core.on _q_o24 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_57 _q_ctx _q_o24 _q_args)
-  ui_core.set_value _q_o25 "label" (ui_js.str "Text language")
-  ui_core.bind _q_o25 "help" (fn () -> ui_js.Val = _q_bind_58 _q_ctx _q_o25)
-  ui_core.bind_sub _q_o26 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_59 _q_ctx _q_o26)
-  ui_core.bind _q_o26 "enabled" (fn () -> ui_js.Val = _q_bind_60 _q_ctx _q_o26)
-  ui_core.bind _q_o26 "model" (fn () -> ui_js.Val = _q_bind_61 _q_ctx _q_o26)
-  ui_core.bind _q_o26 "currentIndex" (fn () -> ui_js.Val = _q_bind_62 _q_ctx _q_o26)
-  ui_core.set_value _q_o26 "tip" (ui_js.str "Language of the scanned text (tesseract language code).")
-  ui_core.on _q_o26 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_63 _q_ctx _q_o26 _q_args)
-  ui_core.set_value _q_o27 "label" (ui_js.str "Straighten new pages")
-  ui_core.set_value _q_o27 "help" (ui_js.str "Level every page as it's scanned (also on the scan panel).")
-  ui_core.bind_sub _q_o28 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_64 _q_ctx _q_o28)
-  ui_core.bind _q_o28 "checked" (fn () -> ui_js.Val = _q_bind_65 _q_ctx _q_o28)
-  ui_core.set_value _q_o28 "tip" (ui_js.str "Straighten each new page automatically.")
-  ui_core.on _q_o28 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_66 _q_ctx _q_o28 _q_args)
-  ui_core.set_value _q_o29 "label" (ui_js.str "Crop new pages")
-  ui_core.set_value _q_o29 "help" (ui_js.str "Trim the empty glass around each page as it's scanned (also on the scan panel).")
-  ui_core.bind_sub _q_o30 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_67 _q_ctx _q_o30)
-  ui_core.bind _q_o30 "checked" (fn () -> ui_js.Val = _q_bind_68 _q_ctx _q_o30)
-  ui_core.set_value _q_o30 "tip" (ui_js.str "Crop each new page automatically.")
-  ui_core.on _q_o30 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_69 _q_ctx _q_o30 _q_args)
-  ui_core.set_value _q_o31 "text" (ui_js.str "Show the Welcome Tour")
-  ui_core.set_value _q_o31 "tip" (ui_js.str "The short introduction shown the first time sheaf starts.")
-  ui_core.on _q_o31 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_70 _q_ctx _q_o31 _q_args)
+  _q_t6 = ui_core.attached _q_o7 "ScrollBar"
+  ui_core.set_value _q_t6 "vertical" (ui_js.ref _q_o8)
+  ui_items.mark_explicit_w _q_o9
+  ui_core.bind _q_o9 "width" (fn () -> ui_js.Val = _q_bind_25 _q_ctx _q_o9)
+  ui_core.set_value _q_o9 "spacing" (ui_js.num 14.0)
+  ui_core.set_value _q_o10 "label" (ui_js.str "Appearance")
+  ui_core.set_value _q_o10 "help" (ui_js.str "Automatic follows the desktop's light or dark mode (hearth's setting).")
+  ui_core.bind_sub _q_o11 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_26 _q_ctx _q_o11)
+  ui_core.bind _q_o11 "model" (fn () -> ui_js.Val = _q_bind_27 _q_ctx _q_o11)
+  ui_core.bind _q_o11 "currentIndex" (fn () -> ui_js.Val = _q_bind_28 _q_ctx _q_o11)
+  ui_core.set_value _q_o11 "tip" (ui_js.str "Light or dark windows.")
+  ui_core.on _q_o11 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_29 _q_ctx _q_o11 _q_args)
+  ui_core.set_value _q_o12 "label" (ui_js.str "Save as")
+  ui_core.set_value _q_o12 "help" (ui_js.str "The format Save… suggests. PDF puts every page in one document.")
+  ui_core.bind_sub _q_o13 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_30 _q_ctx _q_o13)
+  ui_core.bind _q_o13 "model" (fn () -> ui_js.Val = _q_bind_31 _q_ctx _q_o13)
+  ui_core.bind _q_o13 "currentIndex" (fn () -> ui_js.Val = _q_bind_32 _q_ctx _q_o13)
+  ui_core.set_value _q_o13 "tip" (ui_js.str "The suggested file format.")
+  ui_core.on _q_o13 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_33 _q_ctx _q_o13 _q_args)
+  ui_core.set_value _q_o14 "label" (ui_js.str "Name")
+  ui_core.set_value _q_o14 "help" (ui_js.str "The name Save… suggests. {date} becomes today's date, {time} the time.")
+  ui_core.bind_sub _q_o15 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_34 _q_ctx _q_o15)
+  ui_core.bind _q_o15 "text" (fn () -> ui_js.Val = _q_bind_35 _q_ctx _q_o15)
+  ui_core.set_value _q_o15 "tip" (ui_js.str "For example: Scan {date} at {time}")
+  ui_core.on _q_o15 "editingFinished" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_36 _q_ctx _q_o15 _q_args)
+  ui_core.set_value _q_o16 "label" (ui_js.str "Save in")
+  ui_core.set_value _q_o16 "help" (ui_js.str "The folder Save… suggests. Save… can always choose another.")
+  ui_core.bind_sub _q_o17 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_37 _q_ctx _q_o17)
+  ui_core.bind _q_o17 "model" (fn () -> ui_js.Val = _q_bind_38 _q_ctx _q_o17)
+  ui_core.bind _q_o17 "currentIndex" (fn () -> ui_js.Val = _q_bind_40 _q_ctx _q_o17)
+  ui_core.bind _q_o17 "displayText" (fn () -> ui_js.Val = _q_bind_42 _q_ctx _q_o17)
+  ui_core.set_value _q_o17 "tip" (ui_js.str "The suggested folder.")
+  ui_core.on _q_o17 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_43 _q_ctx _q_o17 _q_args)
+  ui_core.set_value _q_o18 "label" (ui_js.str "After saving")
+  ui_core.set_value _q_o18 "help" (ui_js.str "What happens once the file is saved.")
+  ui_core.bind_sub _q_o19 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_44 _q_ctx _q_o19)
+  ui_core.bind _q_o19 "model" (fn () -> ui_js.Val = _q_bind_45 _q_ctx _q_o19)
+  ui_core.bind _q_o19 "currentIndex" (fn () -> ui_js.Val = _q_bind_46 _q_ctx _q_o19)
+  ui_core.set_value _q_o19 "tip" (ui_js.str "Show the saved file in the file manager, open it, or do nothing.")
+  ui_core.on _q_o19 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_47 _q_ctx _q_o19 _q_args)
+  ui_core.set_value _q_o20 "label" (ui_js.str "Picture quality")
+  ui_core.set_value _q_o20 "help" (ui_js.str "For JPEG files and the pictures inside PDFs. Higher keeps more detail; lower makes smaller files.")
+  ui_core.bind_sub _q_o21 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_48 _q_ctx _q_o21)
+  ui_core.set_value _q_o21 "spacing" (ui_js.num 8.0)
+  ui_items.mark_explicit_w _q_o22
+  ui_core.bind _q_o22 "width" (fn () -> ui_js.Val = _q_bind_49 _q_ctx _q_o22)
+  ui_core.set_value _q_o22 "from" (ui_js.num 30.0)
+  ui_core.set_value _q_o22 "to" (ui_js.num 100.0)
+  ui_core.set_value _q_o22 "stepSize" (ui_js.num 5.0)
+  ui_core.bind _q_o22 "value" (fn () -> ui_js.Val = _q_bind_50 _q_ctx _q_o22)
+  ui_core.set_value _q_o22 "tip" (ui_js.str "JPEG quality")
+  ui_core.on _q_o22 "pressedChanged" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_51 _q_ctx _q_o22 _q_args)
+  ui_core.bind_sub _q_o23 "anchors" "verticalCenter" (fn () -> ui_js.Val = _q_bind_52 _q_ctx _q_o23)
+  ui_core.bind _q_o23 "text" (fn () -> ui_js.Val = _q_bind_53 _q_ctx _q_o23)
+  ui_core.set_value _q_o24 "label" (ui_js.str "Searchable PDFs")
+  ui_core.set_value _q_o24 "help" (ui_js.str "Recognise the words on each page when saving a PDF, so it can be searched and its text copied.")
+  ui_core.bind_sub _q_o25 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_54 _q_ctx _q_o25)
+  ui_core.bind _q_o25 "enabled" (fn () -> ui_js.Val = _q_bind_55 _q_ctx _q_o25)
+  ui_core.bind _q_o25 "checked" (fn () -> ui_js.Val = _q_bind_56 _q_ctx _q_o25)
+  ui_core.set_value _q_o25 "tip" (ui_js.str "Text recognition (OCR) on by default in Save…")
+  ui_core.on _q_o25 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_57 _q_ctx _q_o25 _q_args)
+  ui_core.set_value _q_o26 "label" (ui_js.str "Text language")
+  ui_core.bind _q_o26 "help" (fn () -> ui_js.Val = _q_bind_58 _q_ctx _q_o26)
+  ui_core.bind_sub _q_o27 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_59 _q_ctx _q_o27)
+  ui_core.bind _q_o27 "enabled" (fn () -> ui_js.Val = _q_bind_60 _q_ctx _q_o27)
+  ui_core.bind _q_o27 "model" (fn () -> ui_js.Val = _q_bind_61 _q_ctx _q_o27)
+  ui_core.bind _q_o27 "currentIndex" (fn () -> ui_js.Val = _q_bind_62 _q_ctx _q_o27)
+  ui_core.set_value _q_o27 "tip" (ui_js.str "Language of the scanned text (tesseract language code).")
+  ui_core.on _q_o27 "activated" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_63 _q_ctx _q_o27 _q_args)
+  ui_core.set_value _q_o28 "label" (ui_js.str "Straighten new pages")
+  ui_core.set_value _q_o28 "help" (ui_js.str "Level every page as it's scanned (also on the scan panel).")
+  ui_core.bind_sub _q_o29 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_64 _q_ctx _q_o29)
+  ui_core.bind _q_o29 "checked" (fn () -> ui_js.Val = _q_bind_65 _q_ctx _q_o29)
+  ui_core.set_value _q_o29 "tip" (ui_js.str "Straighten each new page automatically.")
+  ui_core.on _q_o29 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_66 _q_ctx _q_o29 _q_args)
+  ui_core.set_value _q_o30 "label" (ui_js.str "Crop new pages")
+  ui_core.set_value _q_o30 "help" (ui_js.str "Trim the empty glass around each page as it's scanned (also on the scan panel).")
+  ui_core.bind_sub _q_o31 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_67 _q_ctx _q_o31)
+  ui_core.bind _q_o31 "checked" (fn () -> ui_js.Val = _q_bind_68 _q_ctx _q_o31)
+  ui_core.set_value _q_o31 "tip" (ui_js.str "Crop each new page automatically.")
+  ui_core.on _q_o31 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_69 _q_ctx _q_o31 _q_args)
+  ui_core.set_value _q_o32 "text" (ui_js.str "Show the Welcome Tour")
+  ui_core.set_value _q_o32 "tip" (ui_js.str "The short introduction shown the first time sheaf starts.")
+  ui_core.on _q_o32 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_70 _q_ctx _q_o32 _q_args)
   ui_core.defer_bindings_end ()
   _q_o0
 

@@ -50,6 +50,7 @@ Rectangle {
         clip: true
         model: dl.devices
         spacing: 2
+        ScrollBar.vertical: GScrollBar {}
         delegate: AbstractButton {
             id: row
             required property var modelData

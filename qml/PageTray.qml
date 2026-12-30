@@ -34,7 +34,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         interactive: !dragging
         property bool dragging: false
-        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded; height: 8 }
+        ScrollBar.horizontal: GScrollBar { orientation: Qt.Horizontal }
 
         delegate: DropArea {
             id: slot

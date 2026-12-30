@@ -50,9 +50,10 @@ Sheet {
         height: Math.min(inner.implicitHeight, (st.parent ? st.parent.height : 700) - 220)
         contentHeight: inner.implicitHeight
         clip: true
+        ScrollBar.vertical: GScrollBar {}
         Column {
             id: inner
-            width: parent.width - 8
+            width: parent.width - 14
             spacing: 14
 
             Setting {

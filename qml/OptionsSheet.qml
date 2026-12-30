@@ -37,7 +37,7 @@ Sheet {
         clip: true
         model: os.shown
         spacing: 4
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: GScrollBar {}
         delegate: Item {
             id: row
             required property var modelData

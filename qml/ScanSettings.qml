@@ -94,6 +94,7 @@ Rectangle {
         anchors.fill: parent
         contentHeight: col.implicitHeight + 24
         clip: true
+        ScrollBar.vertical: GScrollBar {}
         Column {
             id: col
             x: 14; y: 12

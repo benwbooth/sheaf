@@ -11,6 +11,7 @@ import GCombo
 import GField
 import GIcon
 import GLabel
+import GScrollBar
 import GSlider
 import GSwitch
 import GTip
@@ -57,6 +58,7 @@ pub def register_all -> ()
   GField.register ()
   GIcon.register ()
   GLabel.register ()
+  GScrollBar.register ()
   GSlider.register ()
   GSwitch.register ()
   GTip.register ()
