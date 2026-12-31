@@ -191,9 +191,9 @@ impl Worker
     dir = self.store.dir
     cancel = self.cancel
     live_seq = self.live_seq
-    last_ts = atomic_new (os_monotonic_ms ())
+    last_ts = atomic_new os_monotonic_ms
     res = d.scan cancel fn (p) -> ()
-      now = os_monotonic_ms ()
+      now = os_monotonic_ms
       if (now - last_ts.load) < 250
         return ()
       last_ts.store now
@@ -424,7 +424,7 @@ pub def spawn_scanner store:Store -> Scanner
 test "scanner_worker_refresh_open_and_scan"
   if (env.get "SHEAF_SANE_TEST").is_none
     return ()
-  tmp_dir = Path "/tmp/sheaf-scanner-test-${os_monotonic_ms ()}"
+  tmp_dir = Path "/tmp/sheaf-scanner-test-${os_monotonic_ms}"
   _ = fs.mkdir_p tmp_dir.str
   st = Store
     dir: tmp_dir

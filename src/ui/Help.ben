@@ -4,10 +4,10 @@ import ui_items
 import ui_js
 
 def _q_env_root -> Arc[ui_js.JsObj]
-  ui_js.new_obj ()
+  ui_js.new_obj
 
 def _q_env_new _q_p:Arc[ui_js.JsObj] -> Arc[ui_js.JsObj]
-  _q_e = ui_js.new_obj ()
+  _q_e = ui_js.new_obj
   ui_js.obj_put _q_e "@p" (ui_js.Val.Obj _q_p)
   _q_e
 
@@ -46,7 +46,7 @@ def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_a
   ui_core.lookup_call _q_ctx _q_scope _q_k _q_args
 
 def _q_hdl_0 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "id" (ui_js.arg _q_args 0)
   for _q_t0 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "shortcuts")
     ui_js.obj_put _q_env "s" _q_t0
@@ -56,7 +56,7 @@ def _q_hdl_0 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_1 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "id" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "e" (_q_env_call _q_ctx _q_scope _q_env "entry" [(_q_env_get _q_ctx _q_scope _q_env "id")])
   mut _q_t1 = (_q_env_get _q_ctx _q_scope _q_env "e")
@@ -71,7 +71,7 @@ def _q_hdl_1 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_2 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "text" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "id" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "k" (_q_env_call _q_ctx _q_scope _q_env "key" [(_q_env_get _q_ctx _q_scope _q_env "id")])
@@ -84,148 +84,148 @@ def _q_hdl_2 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_bind_3 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
-  _q_t4 = ui_js.new_obj ()
+  _q_env = _q_env_root
+  _q_t4 = ui_js.new_obj
   ui_js.obj_put _q_t4 "id" (ui_js.str "overview")
   ui_js.obj_put _q_t4 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t4 "action" (ui_js.str "Overview (a quick look at what's on the glass)")
   ui_js.obj_put _q_t4 "keys" (ui_js.arr [(ui_js.str "Ctrl+Shift+P")])
-  _q_t5 = ui_js.new_obj ()
+  _q_t5 = ui_js.new_obj
   ui_js.obj_put _q_t5 "id" (ui_js.str "scan")
   ui_js.obj_put _q_t5 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t5 "action" (ui_js.str "Scan")
   ui_js.obj_put _q_t5 "keys" (ui_js.arr [(ui_js.str "Ctrl+Return")])
-  _q_t6 = ui_js.new_obj ()
+  _q_t6 = ui_js.new_obj
   ui_js.obj_put _q_t6 "id" (ui_js.str "stop")
   ui_js.obj_put _q_t6 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t6 "action" (ui_js.str "Stop scanning")
   ui_js.obj_put _q_t6 "keys" (ui_js.arr [(ui_js.str "Esc")])
-  _q_t7 = ui_js.new_obj ()
+  _q_t7 = ui_js.new_obj
   ui_js.obj_put _q_t7 "id" (ui_js.str "wholearea")
   ui_js.obj_put _q_t7 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t7 "action" (ui_js.str "Scan the whole glass (clear the selection)")
   ui_js.obj_put _q_t7 "keys" (ui_js.arr [(ui_js.str "Ctrl+Shift+A")])
-  _q_t8 = ui_js.new_obj ()
+  _q_t8 = ui_js.new_obj
   ui_js.obj_put _q_t8 "id" (ui_js.str "detect")
   ui_js.obj_put _q_t8 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t8 "action" (ui_js.str "Select the document found on the overview")
   ui_js.obj_put _q_t8 "keys" (ui_js.arr [(ui_js.str "Ctrl+D")])
-  _q_t9 = ui_js.new_obj ()
+  _q_t9 = ui_js.new_obj
   ui_js.obj_put _q_t9 "id" (ui_js.str "moreoptions")
   ui_js.obj_put _q_t9 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t9 "action" (ui_js.str "More scanner options")
   ui_js.obj_put _q_t9 "keys" (ui_js.arr [(ui_js.str "Ctrl+Shift+O")])
-  _q_t10 = ui_js.new_obj ()
+  _q_t10 = ui_js.new_obj
   ui_js.obj_put _q_t10 "id" (ui_js.str "refresh")
   ui_js.obj_put _q_t10 "group" (ui_js.str "Scanning")
   ui_js.obj_put _q_t10 "action" (ui_js.str "Look for scanners again")
   ui_js.obj_put _q_t10 "keys" (ui_js.arr [(ui_js.str "F5")])
-  _q_t11 = ui_js.new_obj ()
+  _q_t11 = ui_js.new_obj
   ui_js.obj_put _q_t11 "id" (ui_js.str "rotleft")
   ui_js.obj_put _q_t11 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t11 "action" (ui_js.str "Rotate left")
   ui_js.obj_put _q_t11 "keys" (ui_js.arr [(ui_js.str "Ctrl+L")])
-  _q_t12 = ui_js.new_obj ()
+  _q_t12 = ui_js.new_obj
   ui_js.obj_put _q_t12 "id" (ui_js.str "rotright")
   ui_js.obj_put _q_t12 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t12 "action" (ui_js.str "Rotate right")
   ui_js.obj_put _q_t12 "keys" (ui_js.arr [(ui_js.str "Ctrl+R")])
-  _q_t13 = ui_js.new_obj ()
+  _q_t13 = ui_js.new_obj
   ui_js.obj_put _q_t13 "id" (ui_js.str "straighten")
   ui_js.obj_put _q_t13 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t13 "action" (ui_js.str "Straighten (fix a tilted page)")
   ui_js.obj_put _q_t13 "keys" (ui_js.arr [(ui_js.str "Ctrl+T")])
-  _q_t14 = ui_js.new_obj ()
+  _q_t14 = ui_js.new_obj
   ui_js.obj_put _q_t14 "id" (ui_js.str "autocrop")
   ui_js.obj_put _q_t14 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t14 "action" (ui_js.str "Crop to the content")
   ui_js.obj_put _q_t14 "keys" (ui_js.arr [(ui_js.str "Ctrl+K")])
-  _q_t15 = ui_js.new_obj ()
+  _q_t15 = ui_js.new_obj
   ui_js.obj_put _q_t15 "id" (ui_js.str "crop")
   ui_js.obj_put _q_t15 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t15 "action" (ui_js.str "Crop by hand (drag a box, then Crop)")
   ui_js.obj_put _q_t15 "keys" (ui_js.arr [(ui_js.str "Ctrl+Shift+K")])
-  _q_t16 = ui_js.new_obj ()
+  _q_t16 = ui_js.new_obj
   ui_js.obj_put _q_t16 "id" (ui_js.str "moveup")
   ui_js.obj_put _q_t16 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t16 "action" (ui_js.str "Move page earlier")
   ui_js.obj_put _q_t16 "keys" (ui_js.arr [(ui_js.str "Ctrl+Left")])
-  _q_t17 = ui_js.new_obj ()
+  _q_t17 = ui_js.new_obj
   ui_js.obj_put _q_t17 "id" (ui_js.str "movedown")
   ui_js.obj_put _q_t17 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t17 "action" (ui_js.str "Move page later")
   ui_js.obj_put _q_t17 "keys" (ui_js.arr [(ui_js.str "Ctrl+Right")])
-  _q_t18 = ui_js.new_obj ()
+  _q_t18 = ui_js.new_obj
   ui_js.obj_put _q_t18 "id" (ui_js.str "delete")
   ui_js.obj_put _q_t18 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t18 "action" (ui_js.str "Delete the selected pages")
   ui_js.obj_put _q_t18 "keys" (ui_js.arr [(ui_js.str "Delete"), (ui_js.str "Backspace")])
-  _q_t19 = ui_js.new_obj ()
+  _q_t19 = ui_js.new_obj
   ui_js.obj_put _q_t19 "id" (ui_js.str "selectall")
   ui_js.obj_put _q_t19 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t19 "action" (ui_js.str "Select all pages")
   ui_js.obj_put _q_t19 "keys" (ui_js.arr [(ui_js.str "Ctrl+A")])
-  _q_t20 = ui_js.new_obj ()
+  _q_t20 = ui_js.new_obj
   ui_js.obj_put _q_t20 "id" (ui_js.str "openpage")
   ui_js.obj_put _q_t20 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t20 "action" (ui_js.str "Look at a page up close")
   ui_js.obj_put _q_t20 "keys" (ui_js.arr [(ui_js.str "Return")])
-  _q_t21 = ui_js.new_obj ()
+  _q_t21 = ui_js.new_obj
   ui_js.obj_put _q_t21 "id" (ui_js.str "prevpage")
   ui_js.obj_put _q_t21 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t21 "action" (ui_js.str "Previous / next page")
   ui_js.obj_put _q_t21 "keys" (ui_js.arr [(ui_js.str "Left"), (ui_js.str "Right")])
-  _q_t22 = ui_js.new_obj ()
+  _q_t22 = ui_js.new_obj
   ui_js.obj_put _q_t22 "id" (ui_js.str "backtoscanner")
   ui_js.obj_put _q_t22 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t22 "action" (ui_js.str "Back to the scanner")
   ui_js.obj_put _q_t22 "keys" (ui_js.arr [(ui_js.str "Ctrl+1")])
-  _q_t23 = ui_js.new_obj ()
+  _q_t23 = ui_js.new_obj
   ui_js.obj_put _q_t23 "id" (ui_js.str "pagesview")
   ui_js.obj_put _q_t23 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t23 "action" (ui_js.str "Show the selected page")
   ui_js.obj_put _q_t23 "keys" (ui_js.arr [(ui_js.str "Ctrl+2")])
-  _q_t24 = ui_js.new_obj ()
+  _q_t24 = ui_js.new_obj
   ui_js.obj_put _q_t24 "id" (ui_js.str "undo")
   ui_js.obj_put _q_t24 "group" (ui_js.str "Pages")
   ui_js.obj_put _q_t24 "action" (ui_js.str "Undo")
   ui_js.obj_put _q_t24 "keys" (ui_js.arr [(ui_js.str "Ctrl+Z")])
-  _q_t25 = ui_js.new_obj ()
+  _q_t25 = ui_js.new_obj
   ui_js.obj_put _q_t25 "id" (ui_js.str "save")
   ui_js.obj_put _q_t25 "group" (ui_js.str "File")
   ui_js.obj_put _q_t25 "action" (ui_js.str "Save…")
   ui_js.obj_put _q_t25 "keys" (ui_js.arr [(ui_js.str "Ctrl+S")])
-  _q_t26 = ui_js.new_obj ()
+  _q_t26 = ui_js.new_obj
   ui_js.obj_put _q_t26 "id" (ui_js.str "startover")
   ui_js.obj_put _q_t26 "group" (ui_js.str "File")
   ui_js.obj_put _q_t26 "action" (ui_js.str "Start over (remove every page)")
   ui_js.obj_put _q_t26 "keys" (ui_js.arr [(ui_js.str "Ctrl+Shift+N")])
-  _q_t27 = ui_js.new_obj ()
+  _q_t27 = ui_js.new_obj
   ui_js.obj_put _q_t27 "id" (ui_js.str "settings")
   ui_js.obj_put _q_t27 "group" (ui_js.str "File")
   ui_js.obj_put _q_t27 "action" (ui_js.str "Settings")
   ui_js.obj_put _q_t27 "keys" (ui_js.arr [(ui_js.str "Ctrl+,")])
-  _q_t28 = ui_js.new_obj ()
+  _q_t28 = ui_js.new_obj
   ui_js.obj_put _q_t28 "id" (ui_js.str "sidebar")
   ui_js.obj_put _q_t28 "group" (ui_js.str "File")
   ui_js.obj_put _q_t28 "action" (ui_js.str "Show or hide the scanner list")
   ui_js.obj_put _q_t28 "keys" (ui_js.arr [(ui_js.str "Ctrl+Alt+S")])
-  _q_t29 = ui_js.new_obj ()
+  _q_t29 = ui_js.new_obj
   ui_js.obj_put _q_t29 "id" (ui_js.str "close")
   ui_js.obj_put _q_t29 "group" (ui_js.str "File")
   ui_js.obj_put _q_t29 "action" (ui_js.str "Close the window")
   ui_js.obj_put _q_t29 "keys" (ui_js.arr [(ui_js.str "Ctrl+W")])
-  _q_t30 = ui_js.new_obj ()
+  _q_t30 = ui_js.new_obj
   ui_js.obj_put _q_t30 "id" (ui_js.str "quit")
   ui_js.obj_put _q_t30 "group" (ui_js.str "File")
   ui_js.obj_put _q_t30 "action" (ui_js.str "Quit")
   ui_js.obj_put _q_t30 "keys" (ui_js.arr [(ui_js.str "Ctrl+Q")])
-  _q_t31 = ui_js.new_obj ()
+  _q_t31 = ui_js.new_obj
   ui_js.obj_put _q_t31 "id" (ui_js.str "help")
   ui_js.obj_put _q_t31 "group" (ui_js.str "Help")
   ui_js.obj_put _q_t31 "action" (ui_js.str "Sheaf Help")
   ui_js.obj_put _q_t31 "keys" (ui_js.arr [(ui_js.str "F1")])
-  _q_t32 = ui_js.new_obj ()
+  _q_t32 = ui_js.new_obj
   ui_js.obj_put _q_t32 "id" (ui_js.str "shortcutlist")
   ui_js.obj_put _q_t32 "group" (ui_js.str "Help")
   ui_js.obj_put _q_t32 "action" (ui_js.str "Keyboard shortcuts")
@@ -233,41 +233,41 @@ def _q_bind_3 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   (ui_js.arr [(ui_js.Val.Obj _q_t4), (ui_js.Val.Obj _q_t5), (ui_js.Val.Obj _q_t6), (ui_js.Val.Obj _q_t7), (ui_js.Val.Obj _q_t8), (ui_js.Val.Obj _q_t9), (ui_js.Val.Obj _q_t10), (ui_js.Val.Obj _q_t11), (ui_js.Val.Obj _q_t12), (ui_js.Val.Obj _q_t13), (ui_js.Val.Obj _q_t14), (ui_js.Val.Obj _q_t15), (ui_js.Val.Obj _q_t16), (ui_js.Val.Obj _q_t17), (ui_js.Val.Obj _q_t18), (ui_js.Val.Obj _q_t19), (ui_js.Val.Obj _q_t20), (ui_js.Val.Obj _q_t21), (ui_js.Val.Obj _q_t22), (ui_js.Val.Obj _q_t23), (ui_js.Val.Obj _q_t24), (ui_js.Val.Obj _q_t25), (ui_js.Val.Obj _q_t26), (ui_js.Val.Obj _q_t27), (ui_js.Val.Obj _q_t28), (ui_js.Val.Obj _q_t29), (ui_js.Val.Obj _q_t30), (ui_js.Val.Obj _q_t31), (ui_js.Val.Obj _q_t32)])
 
 def _q_bind_4 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
-  _q_t33 = ui_js.new_obj ()
+  _q_env = _q_env_root
+  _q_t33 = ui_js.new_obj
   ui_js.obj_put _q_t33 "title" (ui_js.str "Scanning a page")
   ui_js.obj_put _q_t33 "body" (ui_js.str "1. Pick your scanner in the list on the left.\n2. Put the page face down on the glass and click Overview: a quick, rough scan shows what's there.\n3. Drag a box over the part you want (or leave it, to scan the whole glass).\n4. Choose the kind of picture and the resolution on the right, then click Scan.\nThe page appears in the tray at the bottom. Scan more pages the same way; they all go into one document when you save.")
-  _q_t34 = ui_js.new_obj ()
+  _q_t34 = ui_js.new_obj
   ui_js.obj_put _q_t34 "title" (ui_js.str "Scanning many pages with the document feeder")
   ui_js.obj_put _q_t34 "body" (ui_js.str "If your scanner has a document feeder (ADF), choose it under Source on the right, put the pages in the feeder and click Scan. Sheaf scans every page until the feeder is empty.\nTo scan both sides of each sheet, choose the source that says Duplex, or turn on Both Sides when your scanner has it.\nAn overview can't be made from the feeder: it needs the flatbed.")
-  _q_t35 = ui_js.new_obj ()
+  _q_t35 = ui_js.new_obj
   ui_js.obj_put _q_t35 "title" (ui_js.str "Choosing a resolution")
   ui_js.obj_put _q_t35 "body" (ui_js.str "Resolution is how many dots per inch (dpi) are scanned.\n• 150 dpi: fine for reading on screen and emailing.\n• 300 dpi: the usual choice for documents and for text recognition.\n• 600 dpi or more: photos you want to enlarge or print, small print.\nHigher resolutions take longer and make bigger files.")
-  _q_t36 = ui_js.new_obj ()
+  _q_t36 = ui_js.new_obj
   ui_js.obj_put _q_t36 "title" (ui_js.str "Kind of picture (colour, gray, text)")
   ui_js.obj_put _q_t36 "body" (ui_js.str "Colour keeps colours (photos, forms with coloured stamps).\nGray is black and white with shades in between: good for most letters and receipts, and smaller than colour.\nText (line art) is pure black and white: the smallest files, crisp text, but photos turn into dots.")
-  _q_t37 = ui_js.new_obj ()
+  _q_t37 = ui_js.new_obj
   ui_js.obj_put _q_t37 "title" (ui_js.str "Selecting part of the glass")
   ui_js.obj_put _q_t37 "body" (ui_js.str "On the overview, drag to draw a box around what you want. Drag inside the box to move it, or drag its corners and edges to change its size.\nDetect Document draws the box around the document sheaf found on the overview.\nWhole Glass removes the box, so the whole glass is scanned.\nThe Size menu on the right has common paper sizes (A4, Letter…).")
-  _q_t38 = ui_js.new_obj ()
+  _q_t38 = ui_js.new_obj
   ui_js.obj_put _q_t38 "title" (ui_js.str "Fixing pages: rotate, straighten, crop")
   ui_js.obj_put _q_t38 "body" (ui_js.str "Hover over a page in the tray for quick rotate and delete buttons, or select it and use the Page menu.\nStraighten turns a page that was put on the glass a little crooked so its lines of text are level.\nCrop to Content trims the empty border around what's on the page.\nCrop by Hand: open the page (double-click it), click Crop, drag a box and click Crop again.\nSheaf can straighten and crop every new page by itself: see Straighten and Crop on the right.\nEvery change can be undone with Undo (Ctrl+Z).")
-  _q_t39 = ui_js.new_obj ()
+  _q_t39 = ui_js.new_obj
   ui_js.obj_put _q_t39 "title" (ui_js.str "Putting pages in order")
   ui_js.obj_put _q_t39 "body" (ui_js.str "Drag a page in the tray to where it should go, or select it and press Ctrl+Left / Ctrl+Right.\nTo delete pages, select them (Ctrl-click or Shift-click selects several) and press Delete.")
-  _q_t40 = ui_js.new_obj ()
+  _q_t40 = ui_js.new_obj
   ui_js.obj_put _q_t40 "title" (ui_js.str "Saving")
   ui_js.obj_put _q_t40 "body" (ui_js.str "Click Save… (Ctrl+S). Give the file a name, choose a folder and a format:\n• PDF: every page in one document. Turn on Searchable Text to recognise the words on the pages, so you can search and copy them.\n• PNG: a picture file per page, without any loss of quality.\n• JPEG: a smaller picture file per page (good for photos).\nAfter saving, sheaf shows the file in Grove (you can change this in Settings).")
-  _q_t41 = ui_js.new_obj ()
+  _q_t41 = ui_js.new_obj
   ui_js.obj_put _q_t41 "title" (ui_js.str "Searchable text (OCR)")
   ui_js.obj_put _q_t41 "body" (ui_js.str "When you save a PDF with Searchable Text, sheaf reads the words on each page (text recognition, with tesseract) and puts them invisibly over the picture. You can then search the PDF, select and copy its text.\nIt works best at 300 dpi in gray or colour. The language to read is in Settings.")
-  _q_t42 = ui_js.new_obj ()
+  _q_t42 = ui_js.new_obj
   ui_js.obj_put _q_t42 "title" (ui_js.str "My scanner isn't in the list")
   ui_js.obj_put _q_t42 "body" (ui_js.str "• Make sure it's turned on and finished starting up.\n• USB scanners: check the cable; try another port.\n• Network scanners: the computer and the scanner must be on the same network. Most scanners from the last ten years work through AirScan (eSCL).\n• Click ↻ (or press F5) to look again; network scanners can take a few seconds to answer.\n• Some older scanners need a driver from their maker (a SANE backend) installed on the system.")
-  _q_t43 = ui_js.new_obj ()
+  _q_t43 = ui_js.new_obj
   ui_js.obj_put _q_t43 "title" (ui_js.str "The scanner is busy or doesn't answer")
   ui_js.obj_put _q_t43 "body" (ui_js.str "Only one app can use a scanner at a time: close other scanning apps. If a scan stopped half way, turn the scanner off and on, then pick it again in the list.")
-  _q_t44 = ui_js.new_obj ()
+  _q_t44 = ui_js.new_obj
   ui_js.obj_put _q_t44 "title" (ui_js.str "More scanner options")
   ui_js.obj_put _q_t44 "body" (ui_js.str "Scanner > More Options shows everything your scanner can be set to (brightness, contrast, sharpness, colour correction…). Which ones there are depends on the scanner. Hover over an option to see what it does. Sheaf remembers your choices for each scanner.")
   (ui_js.arr [(ui_js.Val.Obj _q_t33), (ui_js.Val.Obj _q_t34), (ui_js.Val.Obj _q_t35), (ui_js.Val.Obj _q_t36), (ui_js.Val.Obj _q_t37), (ui_js.Val.Obj _q_t38), (ui_js.Val.Obj _q_t39), (ui_js.Val.Obj _q_t40), (ui_js.Val.Obj _q_t41), (ui_js.Val.Obj _q_t42), (ui_js.Val.Obj _q_t43), (ui_js.Val.Obj _q_t44)])
@@ -281,13 +281,13 @@ def build_Help _q_req:ui_core.BuildReq -> i64
   ui_core.declare_method _q_o0 "entry" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_0 _q_ctx _q_o0 _q_call.args)
   ui_core.declare_method _q_o0 "key" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_1 _q_ctx _q_o0 _q_call.args)
   ui_core.declare_method _q_o0 "tip" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_2 _q_ctx _q_o0 _q_call.args)
-  ui_core.defer_bindings_begin ()
+  ui_core.defer_bindings_begin
   ui_core.bind _q_o0 "shortcuts" (fn () -> ui_js.Val = _q_bind_3 _q_ctx _q_o0)
   ui_core.bind _q_o0 "topics" (fn () -> ui_js.Val = _q_bind_4 _q_ctx _q_o0)
-  ui_core.defer_bindings_end ()
+  ui_core.defer_bindings_end
   _q_o0
 
 pub def register -> ()
-  ui_items.init ()
-  _q_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx (), parent: -1, into: -1 })
+  ui_items.init
+  _q_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
   ui_core.register_singleton "Help" _q_s

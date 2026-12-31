@@ -285,7 +285,7 @@ def ensure_system_dbus -> ()
 
 impl Sane
   pub def init -> Result[Sane, String]
-    ensure_system_dbus ()
+    ensure_system_dbus
     api = sane_api
     if api.lib == 0 or api.fn_init == 0
       return Err "libsane.so.1 not found"
@@ -939,12 +939,12 @@ test "feeder_names"
 test "ensure_system_dbus_sets_socket_when_unset"
   if (Path "/run/dbus/system_bus_socket").exists
     env.set_var "DBUS_SYSTEM_BUS_ADDRESS" ""
-    ensure_system_dbus ()
+    ensure_system_dbus
     got = (env.get "DBUS_SYSTEM_BUS_ADDRESS") ?? ""
     assert_eq got "unix:path=/run/dbus/system_bus_socket"
     ## Must not clobber an explicit override
     env.set_var "DBUS_SYSTEM_BUS_ADDRESS" "unix:path=/tmp/custom-dbus"
-    ensure_system_dbus ()
+    ensure_system_dbus
     assert_eq ((env.get "DBUS_SYSTEM_BUS_ADDRESS") ?? "") "unix:path=/tmp/custom-dbus"
     env.set_var "DBUS_SYSTEM_BUS_ADDRESS" ""
 

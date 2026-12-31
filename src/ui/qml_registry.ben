@@ -46,48 +46,48 @@ import Help
 import Theme
 
 pub def register_all -> ()
-  AppMenu.register ()
-  BusyDots.register ()
-  ChromeButtons.register ()
-  ChromeResizeEdges.register ()
-  ChromeTitleArea.register ()
-  DeviceList.register ()
-  GButton.register ()
-  GCheck.register ()
-  GCombo.register ()
-  GField.register ()
-  GIcon.register ()
-  GLabel.register ()
-  GScrollBar.register ()
-  GSlider.register ()
-  GSwitch.register ()
-  GTip.register ()
-  GlassPanel.register ()
-  HelpWindow.register ()
-  MacComboBox.register ()
-  MacComboItem.register ()
-  MacComboPopup.register ()
-  MacMenu.register ()
-  MacMenuBackground.register ()
-  MacMenuButton.register ()
-  MacMenuIcon.register ()
-  MacMenuItem.register ()
-  MacMenuSeparator.register ()
-  MacMenuStyle.register ()
-  Main.register ()
-  OptionsSheet.register ()
-  PageTray.register ()
-  PageView.register ()
-  PushButton.register ()
-  SaveSheet.register ()
-  ScanSettings.register ()
-  ScanView.register ()
-  Segmented.register ()
-  SelectionBox.register ()
-  SettingsSheet.register ()
-  Sheet.register ()
-  Toast.register ()
-  Welcome.register ()
-  Async.register ()
-  Help.register ()
-  Theme.register ()
+  AppMenu.register
+  BusyDots.register
+  ChromeButtons.register
+  ChromeResizeEdges.register
+  ChromeTitleArea.register
+  DeviceList.register
+  GButton.register
+  GCheck.register
+  GCombo.register
+  GField.register
+  GIcon.register
+  GLabel.register
+  GScrollBar.register
+  GSlider.register
+  GSwitch.register
+  GTip.register
+  GlassPanel.register
+  HelpWindow.register
+  MacComboBox.register
+  MacComboItem.register
+  MacComboPopup.register
+  MacMenu.register
+  MacMenuBackground.register
+  MacMenuButton.register
+  MacMenuIcon.register
+  MacMenuItem.register
+  MacMenuSeparator.register
+  MacMenuStyle.register
+  Main.register
+  OptionsSheet.register
+  PageTray.register
+  PageView.register
+  PushButton.register
+  SaveSheet.register
+  ScanSettings.register
+  ScanView.register
+  Segmented.register
+  SelectionBox.register
+  SettingsSheet.register
+  Sheet.register
+  Toast.register
+  Welcome.register
+  Async.register
+  Help.register
+  Theme.register

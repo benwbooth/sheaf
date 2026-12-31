@@ -631,8 +631,8 @@ pub def open_file path:String -> Result[DynamicImage, String]
     data: out
 
 test "image_png_jpeg_zlib_roundtrip"
-  tmp_png = "/tmp/sheaf_test_img_${os_monotonic_ms ()}.png"
-  tmp_jpg = "/tmp/sheaf_test_img_${os_monotonic_ms ()}.jpg"
+  tmp_png = "/tmp/sheaf_test_img_${os_monotonic_ms}.png"
+  tmp_jpg = "/tmp/sheaf_test_img_${os_monotonic_ms}.jpg"
   g = gray_from_fn 32 24 fn (x, _y) -> i64
     if (x % 2) == 0 then 0 else 255
   _ = (save_png g tmp_png 300.0).unwrap
