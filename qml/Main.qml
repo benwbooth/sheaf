@@ -64,7 +64,58 @@ ApplicationWindow {
         for (const d of devices) if (d.name === device) return d.label
         return device
     }
+    readonly property int sidebarDefaultWidth: Math.round(220 * Theme.pt)
+    readonly property int sidebarMinWidth: Math.round(170 * Theme.pt)
+    readonly property int sidebarMaxWidth: Math.round(400 * Theme.pt)
+    readonly property int settingsDefaultWidth: Math.round(270 * Theme.pt)
+    readonly property int settingsMinWidth: Math.round(220 * Theme.pt)
+    readonly property int settingsMaxWidth: Math.round(420 * Theme.pt)
+
     property bool sidebarShown: true
+    property int sidebarWidth: sidebarDefaultWidth
+    property bool sidebarDragging: false
+    property int settingsWidth: settingsDefaultWidth
+    property bool settingsDragging: false
+    property bool _sidebarAnimReady: false
+
+    readonly property int effectiveSidebarWidth: clampSidebarWidth(sidebarWidth)
+    readonly property int effectiveSettingsWidth: clampSettingsWidth(settingsWidth)
+
+    property real sidebarReveal: win.sidebarShown ? 1.0 : 0.0
+    Behavior on sidebarReveal {
+        enabled: win._sidebarAnimReady && !Theme.reduceMotion && !win.sidebarDragging
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
+
+    function clampSidebarWidth(w) {
+        const hi = Math.max(sidebarMinWidth, Math.min(sidebarMaxWidth, Math.round(win.width * 0.45)))
+        return Math.max(sidebarMinWidth, Math.min(hi, Math.round(w)))
+    }
+    function clampSettingsWidth(w) {
+        const hi = Math.max(settingsMinWidth, Math.min(settingsMaxWidth, Math.round(win.width * 0.45)))
+        return Math.max(settingsMinWidth, Math.min(hi, Math.round(w)))
+    }
+    function toggleSidebar() {
+        sidebarShown = !sidebarShown
+        persistLayout()
+    }
+    Timer {
+        id: layoutSaveTimer
+        interval: 80
+        onTriggered: win.flushLayoutSettings()
+    }
+    function persistLayout() {
+        layoutSaveTimer.restart()
+    }
+    function flushLayoutSettings() {
+        layoutSaveTimer.stop()
+        const s = Object.assign({}, settings)
+        s.sidebar_shown = sidebarShown
+        s.sidebar_width = Math.round(sidebarWidth)
+        s.settings_width = Math.round(settingsWidth)
+        putSettings(s)
+    }
+
     property int view: 0                       // 0 the scanner, 1 a page
     property var area: null                    // box to scan, fractions
     property int current: -1                   // the page in focus
@@ -74,6 +125,7 @@ ApplicationWindow {
     property bool autoOpened: false
     property var scanBatch: []
     readonly property bool anySheet: saveSheet.visible || optionsSheet.visible || settingsSheet.visible || helpWindow.visible || welcome.visible || closeSheet.visible || aboutSheet.visible || startOverSheet.visible
+    onAnySheetChanged: if (!anySheet) shell.forceActiveFocus()
     readonly property int selectedCount: { pagesRev; let n = 0; for (let i = 0; i < pages.count; i++) if (pages.get(i).selected) n++; return n }
     property int pagesRev: 0                   // bumped when pages change
 
@@ -88,8 +140,12 @@ ApplicationWindow {
     Binding { target: Theme; property: "mode"; value: win.settings.appearance || "auto" }
     Component.onCompleted: {
         try { Theme.hearth = JSON.parse(sheaf.env("SHEAF_HEARTH") || "{}") || {} } catch (e) {}
+        if (settings.sidebar_shown === false) sidebarShown = false
+        if (settings.sidebar_width > 0) sidebarWidth = clampSidebarWidth(settings.sidebar_width)
+        if (settings.settings_width > 0) settingsWidth = clampSettingsWidth(settings.settings_width)
         sheaf.setIconTheme(Theme.dark)
         sheaf.start()
+        Qt.callLater(() => { win._sidebarAnimReady = true })
         if (!testing) recoverPages()
         if (!settings.welcomed && !testing) welcome.open()
         if (testing) testTimer.start()
@@ -99,6 +155,7 @@ ApplicationWindow {
         target: Qt.application
         // Unsaved pages are kept for the next start, unless Don't Save threw them away.
         function onAboutToQuit() {
+            if (layoutSaveTimer.running) win.flushLayoutSettings()
             if (win.dirty && pages.count > 0 && !win.reallyClose && !win.testing) sheaf.keepPages(win.pageListJson())
             else sheaf.clearSession()
         }
@@ -362,7 +419,7 @@ ApplicationWindow {
             mk("backtoscanner", "Back to the Scanner", "scanner", view !== 0)
         ] },
         { title: "View", items: [
-            Object.assign(mk("sidebar", "Scanner List", "sidebar-show|view-left-pane"), { checkable: true, checked: sidebarShown })
+            Object.assign(mk("sidebar", "Scanner List", "sidebar-show-symbolic"), { checkable: true, checked: sidebarShown })
         ] },
         { title: "Help", items: [
             mk("help", "Sheaf Help", "help-about"),
@@ -397,7 +454,7 @@ ApplicationWindow {
         case "movedown": movePage(1); break
         case "pagesview": if (current >= 0) view = 1; break
         case "backtoscanner": view = 0; break
-        case "sidebar": sidebarShown = !sidebarShown; break
+        case "sidebar": toggleSidebar(); break
         case "help": helpWindow.openAt(0); break
         case "shortcutlist": helpWindow.openAt(1); break
         case "welcome": welcome.open(); break
@@ -468,10 +525,10 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
                 GButton {
-                    iconName: "sidebar-show|view-left-pane|view-sidetree"
+                    iconName: "sidebar-show-symbolic"
                     checked: win.sidebarShown
                     tip: Help.tip("Show or hide the scanner list", "sidebar")
-                    onClicked: win.sidebarShown = !win.sidebarShown
+                    onClicked: win.toggleSidebar()
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
@@ -516,11 +573,12 @@ ApplicationWindow {
                     tip: Help.tip("Save the pages as a PDF or as pictures.", "save")
                     onClicked: saveSheet.open()
                 }
-                GButton {
+                MacMenuButton {
                     id: menuButton
-                    iconName: "overflow-menu-symbolic|view-more-symbolic|application-menu"
-                    tip: "All menus (also in the menu bar at the top of the screen)"
-                    onClicked: appMenu.openBelow(menuButton)
+                    menu: appMenu
+                    dark: Theme.dark
+                    fg: Theme.fg
+                    tip: qsTr("Menu")
                 }
                 GButton {
                     iconName: "help-about"
@@ -537,22 +595,101 @@ ApplicationWindow {
             anchors.bottom: tray.top
             width: parent.width
 
-            DeviceList {
-                id: deviceList
-                visible: win.sidebarShown
-                width: visible ? Math.round(220 * Theme.pt) : 0
+            Item {
+                id: deviceListWrap
+                x: 0
+                y: 0
+                width: Math.round(win.effectiveSidebarWidth * win.sidebarReveal)
                 height: parent.height
-                devices: win.devices
-                current: win.device
-                searching: sheaf.searching
-                opening: sheaf.opening
-                onPick: name => sheaf.openDevice(name)
-                onRefresh: sheaf.refreshDevices()
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.separator }
+                clip: true
+                visible: win.sidebarReveal > 0.005
+
+                DeviceList {
+                    id: deviceList
+                    width: win.effectiveSidebarWidth
+                    x: deviceListWrap.width - width
+                    height: parent.height
+                    devices: win.devices
+                    current: win.device
+                    searching: sheaf.searching
+                    opening: sheaf.opening
+                    onPick: name => sheaf.openDevice(name)
+                    onRefresh: sheaf.refreshDevices()
+                    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.separator }
+                }
+            }
+            MouseArea {
+                id: sidebarResizeArea
+                visible: win.sidebarShown && win.sidebarReveal > 0.95
+                x: deviceListWrap.width - 5
+                y: 0
+                width: 9
+                height: parent.height
+                z: 1000
+                hoverEnabled: true
+                preventStealing: true
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.SplitHCursor
+                property real startX: 0
+                property real startWidth: 0
+                property bool hoverReset: false
+                onEntered: hoverReset = false
+                onExited: hoverReset = false
+                onPressed: mouse => {
+                    if (mouse.button !== Qt.LeftButton) return
+                    hoverReset = false
+                    const p = mapToItem(null, mouse.x, mouse.y)
+                    if (!p || !isFinite(p.x) || p.x < 0) return
+                    startX = p.x
+                    startWidth = win.effectiveSidebarWidth
+                    win.sidebarDragging = true
+                }
+                onPositionChanged: mouse => {
+                    hoverReset = false
+                    if (!win.sidebarDragging || !pressed) return
+                    if ((mouse.buttons & Qt.LeftButton) === 0) return
+                    const p = mapToItem(null, mouse.x, mouse.y)
+                    if (!p || !isFinite(p.x) || p.x < 0) return
+                    win.sidebarWidth = win.clampSidebarWidth(startWidth + (p.x - startX))
+                }
+                onReleased: {
+                    if (!win.sidebarDragging) return
+                    win.sidebarDragging = false
+                    win.sidebarWidth = win.clampSidebarWidth(win.sidebarWidth)
+                    win.persistLayout()
+                }
+                onCanceled: {
+                    if (!win.sidebarDragging) return
+                    win.sidebarDragging = false
+                    win.sidebarWidth = win.clampSidebarWidth(win.sidebarWidth)
+                    win.persistLayout()
+                }
+                onDoubleClicked: {
+                    win.sidebarDragging = false
+                    hoverReset = true
+                    win.sidebarWidth = win.sidebarDefaultWidth
+                    win.persistLayout()
+                }
+                Rectangle {
+                    readonly property bool hot: sidebarResizeArea.pressed || (sidebarResizeArea.containsMouse && !sidebarResizeArea.hoverReset)
+                    x: hot ? 3 : 4
+                    width: hot ? 2 : 1
+                    height: parent.height
+                    color: sidebarResizeArea.pressed ? Theme.accent
+                         : hot ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.85)
+                         : "transparent"
+                    Behavior on color { enabled: !Theme.reduceMotion; ColorAnimation { duration: 100 } }
+                }
+                GTip {
+                    visible: sidebarResizeArea.containsMouse && !sidebarResizeArea.pressed && !sidebarResizeArea.hoverReset
+                    text: "Drag to resize · double-click to reset"
+                    x: parent.width + 4
+                    y: Math.max(8, Math.min(parent.height - 40, Math.round(sidebarResizeArea.mouseY) + 14))
+                }
             }
             ScanView {
                 visible: win.view === 0
-                anchors.left: deviceList.right
+                anchors.left: deviceListWrap.right
                 anchors.right: scanSettings.left
                 height: parent.height
                 sheaf: sheaf
@@ -566,7 +703,7 @@ ApplicationWindow {
             PageView {
                 id: pageView
                 visible: win.view === 1
-                anchors.left: deviceList.right
+                anchors.left: deviceListWrap.right
                 anchors.right: parent.right
                 height: parent.height
                 index: win.current
@@ -582,7 +719,7 @@ ApplicationWindow {
                 id: scanSettings
                 visible: win.view === 0
                 anchors.right: parent.right
-                width: visible ? Math.round(270 * Theme.pt) : 0
+                width: visible ? win.effectiveSettingsWidth : 0
                 height: parent.height
                 sheaf: sheaf
                 options: win.options
@@ -595,6 +732,75 @@ ApplicationWindow {
                 onCropToggled: on => win.putSetting("auto_crop", on)
                 onMoreOptions: optionsSheet.open()
                 Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: Theme.separator }
+            }
+            MouseArea {
+                id: settingsResizeArea
+                visible: win.view === 0
+                x: body.width - scanSettings.width - 4
+                y: 0
+                width: 9
+                height: parent.height
+                z: 1000
+                hoverEnabled: true
+                preventStealing: true
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.SplitHCursor
+                property real startX: 0
+                property real startWidth: 0
+                property bool hoverReset: false
+                onEntered: hoverReset = false
+                onExited: hoverReset = false
+                onPressed: mouse => {
+                    if (mouse.button !== Qt.LeftButton) return
+                    hoverReset = false
+                    const p = mapToItem(null, mouse.x, mouse.y)
+                    if (!p || !isFinite(p.x) || p.x < 0) return
+                    startX = p.x
+                    startWidth = win.effectiveSettingsWidth
+                    win.settingsDragging = true
+                }
+                onPositionChanged: mouse => {
+                    hoverReset = false
+                    if (!win.settingsDragging || !pressed) return
+                    if ((mouse.buttons & Qt.LeftButton) === 0) return
+                    const p = mapToItem(null, mouse.x, mouse.y)
+                    if (!p || !isFinite(p.x) || p.x < 0) return
+                    win.settingsWidth = win.clampSettingsWidth(startWidth + (startX - p.x))
+                }
+                onReleased: {
+                    if (!win.settingsDragging) return
+                    win.settingsDragging = false
+                    win.settingsWidth = win.clampSettingsWidth(win.settingsWidth)
+                    win.persistLayout()
+                }
+                onCanceled: {
+                    if (!win.settingsDragging) return
+                    win.settingsDragging = false
+                    win.settingsWidth = win.clampSettingsWidth(win.settingsWidth)
+                    win.persistLayout()
+                }
+                onDoubleClicked: {
+                    win.settingsDragging = false
+                    hoverReset = true
+                    win.settingsWidth = win.settingsDefaultWidth
+                    win.persistLayout()
+                }
+                Rectangle {
+                    readonly property bool hot: settingsResizeArea.pressed || (settingsResizeArea.containsMouse && !settingsResizeArea.hoverReset)
+                    x: hot ? 3 : 4
+                    width: hot ? 2 : 1
+                    height: parent.height
+                    color: settingsResizeArea.pressed ? Theme.accent
+                         : hot ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.85)
+                         : "transparent"
+                    Behavior on color { enabled: !Theme.reduceMotion; ColorAnimation { duration: 100 } }
+                }
+                GTip {
+                    visible: settingsResizeArea.containsMouse && !settingsResizeArea.pressed && !settingsResizeArea.hoverReset
+                    text: "Drag to resize · double-click to reset"
+                    x: -(implicitWidth > 0 ? implicitWidth : 210) - 4
+                    y: Math.max(8, Math.min(parent.height - 40, Math.round(settingsResizeArea.mouseY) + 14))
+                }
             }
         }
 

@@ -84,6 +84,10 @@ pub struct Settings
   ## Show the advanced scanner options in More Options.
   show_advanced: bool
   welcomed: bool
+  ## Persisted sidebar / right-pane layout.
+  sidebar_shown: bool
+  sidebar_width: i64
+  settings_width: i64
 
 impl Settings
   pub def default -> Settings
@@ -102,6 +106,9 @@ impl Settings
       auto_crop: false
       show_advanced: false
       welcomed: false
+      sidebar_shown: true
+      sidebar_width: 0
+      settings_width: 0
 
   pub def default_val -> Settings = Settings.default
 
@@ -123,6 +130,9 @@ impl Settings
     crop_v = if (j.get "auto_crop").is_bool then (j.get "auto_crop").is_truthy else d.auto_crop
     adv_v = if (j.get "show_advanced").is_bool then (j.get "show_advanced").is_truthy else d.show_advanced
     wel_v = if (j.get "welcomed").is_bool then (j.get "welcomed").is_truthy else d.welcomed
+    sb_shown = if (j.get "sidebar_shown").is_bool then (j.get "sidebar_shown").is_truthy else d.sidebar_shown
+    sb_w = if (j.get "sidebar_width").is_number then (j.get "sidebar_width").to_i64 else d.sidebar_width
+    st_w = if (j.get "settings_width").is_number then (j.get "settings_width").to_i64 else d.settings_width
     Settings
       appearance: app
       last_device: last_dev
@@ -138,6 +148,9 @@ impl Settings
       auto_crop: crop_v
       show_advanced: adv_v
       welcomed: wel_v
+      sidebar_shown: sb_shown
+      sidebar_width: sb_w
+      settings_width: st_w
 
   pub def to_json_val self -> json.Json
     json.from_entries [
@@ -154,7 +167,10 @@ impl Settings
       ("auto_straighten", json.from_bool self.auto_straighten),
       ("auto_crop", json.from_bool self.auto_crop),
       ("show_advanced", json.from_bool self.show_advanced),
-      ("welcomed", json.from_bool self.welcomed)
+      ("welcomed", json.from_bool self.welcomed),
+      ("sidebar_shown", json.from_bool self.sidebar_shown),
+      ("sidebar_width", json.from_i64 self.sidebar_width),
+      ("settings_width", json.from_i64 self.settings_width)
     ]
 
   pub def to_json_str self -> String
@@ -183,14 +199,24 @@ impl Settings
     Ok ()
 
 test "settings_roundtrip_and_defaults"
-  j = json.parse "{\"ocr\": true, \"jpeg_quality\": 92, \"welcomed\": true}"
+  j = json.parse "{\"ocr\": true, \"jpeg_quality\": 92, \"welcomed\": true, \"sidebar_shown\": false, \"sidebar_width\": 310, \"settings_width\": 360}"
   s = Settings.from_json_val j
   assert s.ocr
   assert_eq s.jpeg_quality 92
   assert s.welcomed
+  assert (not s.sidebar_shown)
+  assert_eq s.sidebar_width 310
+  assert_eq s.settings_width 360
   assert_eq s.format "pdf"
   assert_eq s.ocr_language "eng"
   s2 = Settings.from_json_val (json.parse s.to_json_str)
   assert s2.ocr
   assert_eq s2.jpeg_quality 92
   assert_eq s2.after_save "grove"
+  assert (not s2.sidebar_shown)
+  assert_eq s2.sidebar_width 310
+  assert_eq s2.settings_width 360
+  d = Settings.from_json_val (json.parse "{}")
+  assert d.sidebar_shown
+  assert_eq d.sidebar_width 0
+  assert_eq d.settings_width 0

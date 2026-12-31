@@ -26,11 +26,14 @@ struct TestOutcome
   detail: String
 
 def find_binary -> String
-  p1 = "/home/ben/src/sheaf/out/sheaf"
+  override = env.get_env_or "SHEAF_BIN" ""
+  if not override.is_empty and (fs.path_exists override)
+    return override
+  home = env.get_env_or "HOME" "/home/ben"
+  p1 = "$home/.local/bin/sheaf"
   if fs.path_exists p1
     return p1
-  home = env.get_env_or "HOME" "/home/ben"
-  p2 = "$home/.local/bin/sheaf"
+  p2 = "/home/ben/src/sheaf/out/sheaf"
   if fs.path_exists p2
     return p2
   ""
@@ -380,10 +383,10 @@ def test_sidebar_appmenu_scroll_titlebar_close bin:String -> Result[String, Stri
     "wait 600",
     "dump initial",
     "click 28 30",
-    "wait 200",
+    "wait 350",
     "dump sidebar_off",
     "key S ctrl+alt",
-    "wait 200",
+    "wait 350",
     "dump sidebar_on",
     "click 1036 30",
     "wait 250",
@@ -630,6 +633,131 @@ def test_populated_pages_views_and_sheets bin:String -> Result[String, String]
 
   Ok "session recovery (2 pages), Scanner<->Pages view switch, SaveSheet, StartOverSheet, Delete page verified"
 
+## ── 6. Sidebar Drag-to-Resize (Left & Right), Double-Click Reset, Persistence ─
+
+def find_pane_width dump:json.Json type_name:String -> f64
+  for it in (all_items dump)
+    if (it.s "t") == type_name
+      return it.f "w"
+  -1.0
+
+def test_sidebar_resize_reset_and_persistence bin:String -> Result[String, String]
+  td = mk_temp "sheaf-resize-"
+  write_welcomed td
+  pr1 = run_probe bin td [
+    "wait 500",
+    "dump init",
+    "press 248 260",
+    "move 290 260",
+    "move 330 260",
+    "release 330 260",
+    "wait 200",
+    "dump left_dragged",
+    "press 876 260",
+    "move 836 260",
+    "move 796 260",
+    "release 796 260",
+    "wait 200",
+    "dump right_dragged",
+    "dblclick 330 260",
+    "wait 200",
+    "dump left_reset",
+    "dblclick 796 260",
+    "wait 200",
+    "dump right_reset",
+    "press 248 260",
+    "move 310 260",
+    "release 310 260",
+    "wait 150",
+    "press 876 260",
+    "move 816 260",
+    "release 816 260",
+    "wait 150",
+    "click 28 30",
+    "wait 350",
+    "quit"
+  ]
+  if pr1.0.rc != 0
+    _ = fs.remove_tree td
+    return Err "run1 exit=${pr1.0.rc} stderr=${tail_str pr1.0.stderr 400}"
+
+  out1 = pr1.1
+  d_init = (load_dump out1 "init").unwrap
+  w_l0 = find_pane_width d_init "DeviceList"
+  w_r0 = find_pane_width d_init "ScanSettings"
+  if w_l0 < 240.0 or w_l0 > 256.0
+    _ = fs.remove_tree td
+    return Err "unexpected initial DeviceList width=$w_l0"
+  if w_r0 < 296.0 or w_r0 > 312.0
+    _ = fs.remove_tree td
+    return Err "unexpected initial ScanSettings width=$w_r0"
+
+  w_l1 = find_pane_width ((load_dump out1 "left_dragged").unwrap) "DeviceList"
+  if w_l1 < 320.0 or w_l1 > 340.0
+    _ = fs.remove_tree td
+    return Err "left drag did not resize DeviceList to ~330 (got $w_l1)"
+
+  w_r1 = find_pane_width ((load_dump out1 "right_dragged").unwrap) "ScanSettings"
+  if w_r1 < 374.0 or w_r1 > 394.0
+    _ = fs.remove_tree td
+    return Err "right drag did not resize ScanSettings to ~384 (got $w_r1)"
+
+  w_lr = find_pane_width ((load_dump out1 "left_reset").unwrap) "DeviceList"
+  if w_lr < 240.0 or w_lr > 256.0
+    _ = fs.remove_tree td
+    return Err "double-click did not reset DeviceList to ~248 (got $w_lr)"
+
+  w_rr = find_pane_width ((load_dump out1 "right_reset").unwrap) "ScanSettings"
+  if w_rr < 296.0 or w_rr > 312.0
+    _ = fs.remove_tree td
+    return Err "double-click did not reset ScanSettings to ~304 (got $w_rr)"
+
+  saved = json.parse ((fs.read_text "$td/cfg/sheaf/settings.json") ?? "")
+  if (saved.g "sidebar_shown").as_bool != (Some false)
+    _ = fs.remove_tree td
+    return Err "sidebar_shown=false not persisted: ${saved.raw}"
+  sb_w = (saved.g "sidebar_width").as_i64 ?? 0
+  st_w = (saved.g "settings_width").as_i64 ?? 0
+  if sb_w < 300 or sb_w > 320
+    _ = fs.remove_tree td
+    return Err "sidebar_width ~310 not persisted: $sb_w"
+  if st_w < 354 or st_w > 374
+    _ = fs.remove_tree td
+    return Err "settings_width ~364 not persisted: $st_w"
+
+  ## Restart against same config dir and verify persisted layout restores before first frame
+  pr2 = run_probe bin td [
+    "wait 500",
+    "dump restored",
+    "key S ctrl+alt",
+    "wait 350",
+    "dump reopened",
+    "quit"
+  ]
+  if pr2.0.rc != 0
+    _ = fs.remove_tree td
+    return Err "run2 exit=${pr2.0.rc} stderr=${tail_str pr2.0.stderr 400}"
+
+  d_rest = (load_dump pr2.1 "restored").unwrap
+  if has_text d_rest "Scanners"
+    _ = fs.remove_tree td
+    return Err "persisted sidebar_shown=false did not restore hidden on startup"
+  w_r_rest = find_pane_width d_rest "ScanSettings"
+  if w_r_rest < 354.0 or w_r_rest > 374.0
+    _ = fs.remove_tree td
+    return Err "persisted settings_width ~364 did not restore (got $w_r_rest)"
+
+  d_reopen = (load_dump pr2.1 "reopened").unwrap
+  if not (has_text d_reopen "Scanners")
+    _ = fs.remove_tree td
+    return Err "sidebar did not reopen via Ctrl+Alt+S after hidden restart"
+  w_l_reopen = find_pane_width d_reopen "DeviceList"
+  _ = fs.remove_tree td
+  if w_l_reopen < 300.0 or w_l_reopen > 320.0
+    return Err "persisted sidebar_width ~310 did not restore on reopen (got $w_l_reopen)"
+
+  Ok "left ($w_l0->$w_l1->$w_lr) & right ($w_r0->$w_r1->$w_rr) resize/reset + restart persistence ($sb_w/$st_w/hidden) verified"
+
 def run_test inout results:Array[TestOutcome] name:String res:Result[String, String] -> ()
   match res
     Ok(detail) ->
@@ -654,6 +782,7 @@ def main -> ()
   run_test results "Sidebar Toggle, AppMenu, ScanSettings Scroll, Titlebar Drag, Clean Close" (test_sidebar_appmenu_scroll_titlebar_close bin)
   run_test results "HelpWindow (Tabs & Search) & SettingsSheet" (test_help_and_settings_dialogs bin)
   run_test results "Session Recovery, View Tabs (Scanner/Pages), SaveSheet, StartOverSheet, Delete" (test_populated_pages_views_and_sheets bin)
+  run_test results "Sidebar Drag-to-Resize (Left & Right), Double-Click Reset, Restart Persistence" (test_sidebar_resize_reset_and_persistence bin)
 
   mut passed: i64 = 0
   for r in results
