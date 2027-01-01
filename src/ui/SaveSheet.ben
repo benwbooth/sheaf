@@ -1,409 +1,355 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, construct, lookup, Call, childScope, arg
+from ui_values import truthy, lt, num, str, add, fun, call_method, invoke
+from ui_values import get, undefined, Object, arr, new_obj, object, lnot, get_idx
+from ui_values import set_idx, bool, for_of_values, assign, set, seq, gt, sub
+from ui_values import mul, sne
 
 
-pub def suggestName context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "d" (dataValue.construct (dataValue.lookup context scopeObject locals "Date") [])
-  onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-    callbackScope1 = dataValue.childScope locals
-    dataValue.obj_put callbackScope1 "n" (dataValue.arg inputs1.args 0)
-    mut _q_t0 = dataValue.undefined
-    if dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject callbackScope1 "n") (dataValue.num 10.0))
-      _q_t0 = (dataValue.str "0")
+pub def suggestName context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "d" (construct (lookup context scopeObject locals "Date") [])
+  onResult1 = fn (inputs1:Call) -> Value
+    callbackScope1 = childScope locals
+    obj_put callbackScope1 "n" (arg inputs1.args 0)
+    value0 = if truthy (lt (lookup context scopeObject callbackScope1 "n") (num 10.0)) then (str "0") else (str "")
+    (add value0 (lookup context scopeObject callbackScope1 "n"))
+  obj_put locals "pad" (fun "" onResult1)
+  obj_put locals "date" (add (add (add (add (call_method (lookup context scopeObject locals "d") "getFullYear" []) (str "-")) (invoke context scopeObject locals "pad" [(add (call_method (lookup context scopeObject locals "d") "getMonth" []) (num 1.0))])) (str "-")) (invoke context scopeObject locals "pad" [(call_method (lookup context scopeObject locals "d") "getDate" [])]))
+  obj_put locals "time" (add (add (add (add (invoke context scopeObject locals "pad" [(call_method (lookup context scopeObject locals "d") "getHours" [])]) (str ".")) (invoke context scopeObject locals "pad" [(call_method (lookup context scopeObject locals "d") "getMinutes" [])])) (str ".")) (invoke context scopeObject locals "pad" [(call_method (lookup context scopeObject locals "d") "getSeconds" [])]))
+  value1 = orDefault (get (lookup context scopeObject locals "settings") "name_pattern") (str "Scan {date} at {time}")
+  return (call_method (call_method value1 "replace" [(str "{date}"), (lookup context scopeObject locals "date")]) "replace" [(str "{time}"), (lookup context scopeObject locals "time")])
+  undefined
+
+pub def s_folderChoicesCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "out" (arr [])
+  value7 = new_obj
+  obj_put locals "seen" (object value7)
+  onResult2 = fn (inputs2:Call) -> Value
+    callbackScope2 = childScope locals
+    obj_put callbackScope2 "name" (arg inputs2.args 0)
+    obj_put callbackScope2 "path" (arg inputs2.args 1)
+    mut value8 = (lookup context scopeObject callbackScope2 "path")
+    if truthy value8
+      value8 = (lnot (get_idx (lookup context scopeObject callbackScope2 "seen") (lookup context scopeObject callbackScope2 "path")))
+    if truthy value8
+      set_idx (lookup context scopeObject callbackScope2 "seen") (lookup context scopeObject callbackScope2 "path") (bool true)
+      value9 = new_obj
+      obj_put value9 "name" (lookup context scopeObject callbackScope2 "name")
+      obj_put value9 "path" (lookup context scopeObject callbackScope2 "path")
+      call_method (lookup context scopeObject callbackScope2 "out") "push" [(object value9)]
+    undefined
+  obj_put locals "add" (fun "" onResult2)
+  if truthy (lookup context scopeObject locals "folder")
+    mut value10 = (call_method (call_method (lookup context scopeObject locals "folder") "split" [(str "/")]) "pop" [])
+    if not (truthy value10)
+      value10 = (lookup context scopeObject locals "folder")
+    invoke context scopeObject locals "add" [value10, (lookup context scopeObject locals "folder")]
+  for value11 in for_of_values (lookup context scopeObject locals "folders")
+    obj_put locals "f" value11
+    invoke context scopeObject locals "add" [(get (lookup context scopeObject locals "f") "name"), (get (lookup context scopeObject locals "f") "path")]
+  value12 = new_obj
+  obj_put value12 "name" (str "Other…")
+  obj_put value12 "path" (str "")
+  call_method (lookup context scopeObject locals "out") "push" [(object value12)]
+  return (lookup context scopeObject locals "out")
+  undefined
+
+pub def s_aboutToShow context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "saving" (bool false)
+  assign context scopeObject locals "saveProgress" (num 0.0)
+  set (lookup context scopeObject locals "nameField") "text" (invoke context scopeObject locals "suggestName" [])
+  assign context scopeObject locals "folders" (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "sheaf") "userFolders" [])])
+  mut value22 = (get (lookup context scopeObject locals "settings") "save_folder")
+  if not (truthy value22)
+    value23 = if truthy (get_idx (lookup context scopeObject locals "folders") (num 0.0)) then (get (get_idx (lookup context scopeObject locals "folders") (num 0.0)) "path") else (str "")
+    value22 = value23
+  assign context scopeObject locals "folder" value22
+  assign context scopeObject locals "languages" (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "sheaf") "ocrLanguages" [])])
+  onResult3 = fn (inputs3:Call) -> Value
+    callbackScope3 = childScope locals
+    obj_put callbackScope3 "f" (arg inputs3.args 0)
+    value24 = orDefault (get (lookup context scopeObject callbackScope3 "settings") "format") (str "pdf")
+    (seq (get (lookup context scopeObject callbackScope3 "f") "id") value24)
+  set (lookup context scopeObject locals "formatBox") "currentIndex" (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (lookup context scopeObject locals "formats") "findIndex" [(fun "" onResult3)])])
+  mut value25 = (seq (get (lookup context scopeObject locals "settings") "ocr") (bool true))
+  if truthy value25
+    value25 = (gt (get (lookup context scopeObject locals "languages") "length") (num 0.0))
+  set (lookup context scopeObject locals "ocrCheck") "checked" value25
+  value26 = orDefault (get (lookup context scopeObject locals "settings") "jpeg_quality") (num 85.0)
+  set (lookup context scopeObject locals "quality") "value" value26
+  mut value27 = (gt (lookup context scopeObject locals "selectedCount") (num 0.0))
+  if truthy value27
+    value27 = (lt (lookup context scopeObject locals "selectedCount") (lookup context scopeObject locals "pageCount"))
+  value28 = if truthy value27 then (num 1.0) else (num 0.0)
+  set (lookup context scopeObject locals "which") "current" value28
+  call_method (lookup context scopeObject locals "nameField") "forceActiveFocus" []
+  call_method (lookup context scopeObject locals "nameField") "selectAll" []
+  undefined
+
+pub def whereBox_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "f" (arg arguments 0)
+  value29 = if truthy (seq (get (lookup context scopeObject locals "f") "name") (str "Other…")) then (get (lookup context scopeObject locals "f") "name") else (add (add (get (lookup context scopeObject locals "f") "name") (str "  —  ")) (get (lookup context scopeObject locals "f") "path"))
+  value29
+
+pub def whereBox_activated context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "i" (arg arguments 0)
+  obj_put locals "f" (get_idx (get (lookup context scopeObject locals "s") "folderChoices") (lookup context scopeObject locals "i"))
+  if truthy (get (lookup context scopeObject locals "f") "path")
+    set (lookup context scopeObject locals "s") "folder" (get (lookup context scopeObject locals "f") "path")
+    return undefined
+  onResult4 = fn (inputs4:Call) -> Value
+    callbackScope4 = childScope locals
+    obj_put callbackScope4 "k" (arg inputs4.args 0)
+    (call_method (get (lookup context scopeObject callbackScope4 "s") "sheaf") "chooseFolder" [(lookup context scopeObject callbackScope4 "k"), (get (lookup context scopeObject callbackScope4 "s") "folder")])
+  onResult5 = fn (inputs5:Call) -> Value
+    callbackScope5 = childScope locals
+    obj_put callbackScope5 "r" (arg inputs5.args 0)
+    if truthy (get (lookup context scopeObject callbackScope5 "r") "folder")
+      set (lookup context scopeObject callbackScope5 "s") "folder" (get (lookup context scopeObject callbackScope5 "r") "folder")
     else
-      _q_t0 = (dataValue.str "")
-    (dataValue.add _q_t0 (dataValue.lookup context scopeObject callbackScope1 "n"))
-  dataValue.obj_put locals "pad" (dataValue.fun "" onResult1)
-  dataValue.obj_put locals "date" (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "d") "getFullYear" []) (dataValue.str "-")) (dataValue.invoke context scopeObject locals "pad" [(dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "d") "getMonth" []) (dataValue.num 1.0))])) (dataValue.str "-")) (dataValue.invoke context scopeObject locals "pad" [(dataValue.call_method (dataValue.lookup context scopeObject locals "d") "getDate" [])]))
-  dataValue.obj_put locals "time" (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.invoke context scopeObject locals "pad" [(dataValue.call_method (dataValue.lookup context scopeObject locals "d") "getHours" [])]) (dataValue.str ".")) (dataValue.invoke context scopeObject locals "pad" [(dataValue.call_method (dataValue.lookup context scopeObject locals "d") "getMinutes" [])])) (dataValue.str ".")) (dataValue.invoke context scopeObject locals "pad" [(dataValue.call_method (dataValue.lookup context scopeObject locals "d") "getSeconds" [])]))
-  mut _q_t1 = (dataValue.get (dataValue.lookup context scopeObject locals "settings") "name_pattern")
-  if not (dataValue.truthy _q_t1)
-    _q_t1 = (dataValue.str "Scan {date} at {time}")
-  return (dataValue.call_method (dataValue.call_method _q_t1 "replace" [(dataValue.str "{date}"), (dataValue.lookup context scopeObject locals "date")]) "replace" [(dataValue.str "{time}"), (dataValue.lookup context scopeObject locals "time")])
-  dataValue.undefined
-
-pub def s_folderChoicesCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "out" (dataValue.arr [])
-  _q_t7 = dataValue.new_obj
-  dataValue.obj_put locals "seen" (dataValue.object _q_t7)
-  onResult2 = fn (inputs2:dataValue.Call) -> dataValue.Value
-    callbackScope2 = dataValue.childScope locals
-    dataValue.obj_put callbackScope2 "name" (dataValue.arg inputs2.args 0)
-    dataValue.obj_put callbackScope2 "path" (dataValue.arg inputs2.args 1)
-    mut _q_t8 = (dataValue.lookup context scopeObject callbackScope2 "path")
-    if dataValue.truthy _q_t8
-      _q_t8 = (dataValue.lnot (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope2 "seen") (dataValue.lookup context scopeObject callbackScope2 "path")))
-    if dataValue.truthy _q_t8
-      _ = (dataValue.set_idx (dataValue.lookup context scopeObject callbackScope2 "seen") (dataValue.lookup context scopeObject callbackScope2 "path") (dataValue.bool true))
-      _q_t9 = dataValue.new_obj
-      dataValue.obj_put _q_t9 "name" (dataValue.lookup context scopeObject callbackScope2 "name")
-      dataValue.obj_put _q_t9 "path" (dataValue.lookup context scopeObject callbackScope2 "path")
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope2 "out") "push" [(dataValue.object _q_t9)])
-    dataValue.undefined
-  dataValue.obj_put locals "add" (dataValue.fun "" onResult2)
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "folder")
-    mut _q_t10 = (dataValue.call_method (dataValue.call_method (dataValue.lookup context scopeObject locals "folder") "split" [(dataValue.str "/")]) "pop" [])
-    if not (dataValue.truthy _q_t10)
-      _q_t10 = (dataValue.lookup context scopeObject locals "folder")
-    _ = (dataValue.invoke context scopeObject locals "add" [_q_t10, (dataValue.lookup context scopeObject locals "folder")])
-  for _q_t11 in dataValue.for_of_values (dataValue.lookup context scopeObject locals "folders")
-    dataValue.obj_put locals "f" _q_t11
-    _ = (dataValue.invoke context scopeObject locals "add" [(dataValue.get (dataValue.lookup context scopeObject locals "f") "name"), (dataValue.get (dataValue.lookup context scopeObject locals "f") "path")])
-  _q_t12 = dataValue.new_obj
-  dataValue.obj_put _q_t12 "name" (dataValue.str "Other…")
-  dataValue.obj_put _q_t12 "path" (dataValue.str "")
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "out") "push" [(dataValue.object _q_t12)])
-  return (dataValue.lookup context scopeObject locals "out")
-  dataValue.undefined
-
-pub def s_aboutToShow context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "saving" (dataValue.bool false))
-  _ = (dataValue.assign context scopeObject locals "saveProgress" (dataValue.num 0.0))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "nameField") "text" (dataValue.invoke context scopeObject locals "suggestName" []))
-  _ = (dataValue.assign context scopeObject locals "folders" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.call_method (dataValue.lookup context scopeObject locals "sheaf") "userFolders" [])]))
-  mut _q_t22 = (dataValue.get (dataValue.lookup context scopeObject locals "settings") "save_folder")
-  if not (dataValue.truthy _q_t22)
-    mut _q_t23 = dataValue.undefined
-    if dataValue.truthy (dataValue.get_idx (dataValue.lookup context scopeObject locals "folders") (dataValue.num 0.0))
-      _q_t23 = (dataValue.get (dataValue.get_idx (dataValue.lookup context scopeObject locals "folders") (dataValue.num 0.0)) "path")
-    else
-      _q_t23 = (dataValue.str "")
-    _q_t22 = _q_t23
-  _ = (dataValue.assign context scopeObject locals "folder" _q_t22)
-  _ = (dataValue.assign context scopeObject locals "languages" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.call_method (dataValue.lookup context scopeObject locals "sheaf") "ocrLanguages" [])]))
-  onResult3 = fn (inputs3:dataValue.Call) -> dataValue.Value
-    callbackScope3 = dataValue.childScope locals
-    dataValue.obj_put callbackScope3 "f" (dataValue.arg inputs3.args 0)
-    mut _q_t24 = (dataValue.get (dataValue.lookup context scopeObject callbackScope3 "settings") "format")
-    if not (dataValue.truthy _q_t24)
-      _q_t24 = (dataValue.str "pdf")
-    (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject callbackScope3 "f") "id") _q_t24)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "formatBox") "currentIndex" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "formats") "findIndex" [(dataValue.fun "" onResult3)])]))
-  mut _q_t25 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "settings") "ocr") (dataValue.bool true))
-  if dataValue.truthy _q_t25
-    _q_t25 = (dataValue.gt (dataValue.get (dataValue.lookup context scopeObject locals "languages") "length") (dataValue.num 0.0))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ocrCheck") "checked" _q_t25)
-  mut _q_t26 = (dataValue.get (dataValue.lookup context scopeObject locals "settings") "jpeg_quality")
-  if not (dataValue.truthy _q_t26)
-    _q_t26 = (dataValue.num 85.0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "quality") "value" _q_t26)
-  mut _q_t27 = (dataValue.gt (dataValue.lookup context scopeObject locals "selectedCount") (dataValue.num 0.0))
-  if dataValue.truthy _q_t27
-    _q_t27 = (dataValue.lt (dataValue.lookup context scopeObject locals "selectedCount") (dataValue.lookup context scopeObject locals "pageCount"))
-  mut _q_t28 = dataValue.undefined
-  if dataValue.truthy _q_t27
-    _q_t28 = (dataValue.num 1.0)
-  else
-    _q_t28 = (dataValue.num 0.0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "which") "current" _q_t28)
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "nameField") "forceActiveFocus" [])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "nameField") "selectAll" [])
-  dataValue.undefined
-
-pub def whereBox_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "f" (dataValue.arg arguments 0)
-  mut _q_t29 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "f") "name") (dataValue.str "Other…"))
-    _q_t29 = (dataValue.get (dataValue.lookup context scopeObject locals "f") "name")
-  else
-    _q_t29 = (dataValue.add (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "f") "name") (dataValue.str "  —  ")) (dataValue.get (dataValue.lookup context scopeObject locals "f") "path"))
-  _q_t29
-
-pub def whereBox_activated context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "f" (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "s") "folderChoices") (dataValue.lookup context scopeObject locals "i"))
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "f") "path")
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "s") "folder" (dataValue.get (dataValue.lookup context scopeObject locals "f") "path"))
-    return dataValue.undefined
-  onResult4 = fn (inputs4:dataValue.Call) -> dataValue.Value
-    callbackScope4 = dataValue.childScope locals
-    dataValue.obj_put callbackScope4 "k" (dataValue.arg inputs4.args 0)
-    (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope4 "s") "sheaf") "chooseFolder" [(dataValue.lookup context scopeObject callbackScope4 "k"), (dataValue.get (dataValue.lookup context scopeObject callbackScope4 "s") "folder")])
-  onResult5 = fn (inputs5:dataValue.Call) -> dataValue.Value
-    callbackScope5 = dataValue.childScope locals
-    dataValue.obj_put callbackScope5 "r" (dataValue.arg inputs5.args 0)
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "r") "folder")
-      _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope5 "s") "folder" (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "r") "folder"))
-    else
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "r") "error")
-        _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope5 "otherField") "visible" (dataValue.bool true))
-        _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope5 "otherField") "text" (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "s") "folder"))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope5 "otherField") "forceActiveFocus" [])
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.get (dataValue.lookup context scopeObject locals "s") "sheaf"), (dataValue.fun "" onResult4), (dataValue.fun "" onResult5)])
-  dataValue.undefined
+      if truthy (get (lookup context scopeObject callbackScope5 "r") "error")
+        set (lookup context scopeObject callbackScope5 "otherField") "visible" (bool true)
+        set (lookup context scopeObject callbackScope5 "otherField") "text" (get (lookup context scopeObject callbackScope5 "s") "folder")
+        call_method (lookup context scopeObject callbackScope5 "otherField") "forceActiveFocus" []
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(get (lookup context scopeObject locals "s") "sheaf"), (fun "" onResult4), (fun "" onResult5)]
+  undefined
 
 pub def build_SaveSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "SaveSheet" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "s"
-    ui.property "sheaf" "var" (dataValue.undefined)
-    ui.property "settings" "var" (dataValue.undefined)
-    ui.property "pageCount" "int" (dataValue.num 0.0)
-    ui.property "selectedCount" "int" (dataValue.num 0.0)
-    ui.property "saving" "bool" (dataValue.bool false)
-    ui.property "saveProgress" "real" (dataValue.num 0.0)
-    ui.property "folders" "var" (dataValue.undefined)
-    ui.property "folder" "string" (dataValue.str "")
-    ui.property "languages" "var" (dataValue.undefined)
-    ui.readonly "formats" "var" (dataValue.undefined)
-    ui.readonly "format" "string" (dataValue.str "")
-    ui.readonly "folderChoices" "var" (dataValue.undefined)
+  Sheet
+    @id s
+    @property sheaf: var = (undefined)
+    @property settings: var = (undefined)
+    @property pageCount: int = (num 0.0)
+    @property selectedCount: int = (num 0.0)
+    @property saving: bool = (bool false)
+    @property saveProgress: real = (num 0.0)
+    @property folders: var = (undefined)
+    @property folder: string = (str "")
+    @property languages: var = (undefined)
+    @readonly formats: var = (undefined)
+    @readonly format: string = (str "")
+    @readonly folderChoices: var = (undefined)
     ui.signal "saveRequested" ["request"]
     ui.method "suggestName" suggestName
-    ui.live "settings" fn (s:ui.Scope) -> ui.Value
-      _q_t2 = dataValue.new_obj
-      (dataValue.object _q_t2)
-    ui.num "pageCount" 0.0
-    ui.num "selectedCount" 0.0
-    ui.flag "saving" false
-    ui.num "saveProgress" 0.0
-    ui.live "folders" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "folder" ""
-    ui.live "languages" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "formats" fn (s:ui.Scope) -> ui.Value
-      _q_t3 = dataValue.new_obj
-      dataValue.obj_put _q_t3 "id" (dataValue.str "pdf")
-      dataValue.obj_put _q_t3 "text" (dataValue.str "PDF — one document with every page")
-      _q_t4 = dataValue.new_obj
-      dataValue.obj_put _q_t4 "id" (dataValue.str "png")
-      dataValue.obj_put _q_t4 "text" (dataValue.str "PNG — a picture per page, full quality")
-      _q_t5 = dataValue.new_obj
-      dataValue.obj_put _q_t5 "id" (dataValue.str "jpeg")
-      dataValue.obj_put _q_t5 "text" (dataValue.str "JPEG — a smaller picture per page")
-      (dataValue.arr [(dataValue.object _q_t3), (dataValue.object _q_t4), (dataValue.object _q_t5)])
-    ui.live "format" fn (s:ui.Scope) -> ui.Value
-      mut _q_t6 = dataValue.undefined
-      if dataValue.truthy (dataValue.get_idx (ui.lookup s "formats") (dataValue.get (ui.lookup s "formatBox") "currentIndex"))
-        _q_t6 = (dataValue.get (dataValue.get_idx (ui.lookup s "formats") (dataValue.get (ui.lookup s "formatBox") "currentIndex")) "id")
-      else
-        _q_t6 = (dataValue.str "pdf")
-      _q_t6
+    settings:
+      value2 = new_obj
+      (object value2)
+    pageCount: 0.0
+    selectedCount: 0.0
+    saving: false
+    saveProgress: 0.0
+    folders: arr []
+    folder: ""
+    languages: arr []
+    formats:
+      value3 = new_obj
+      obj_put value3 "id" (str "pdf")
+      obj_put value3 "text" (str "PDF — one document with every page")
+      value4 = new_obj
+      obj_put value4 "id" (str "png")
+      obj_put value4 "text" (str "PNG — a picture per page, full quality")
+      value5 = new_obj
+      obj_put value5 "id" (str "jpeg")
+      obj_put value5 "text" (str "JPEG — a smaller picture per page")
+      (arr [(object value3), (object value4), (object value5)])
+    format:
+      value6 = if truthy (get_idx (ui.lookup s "formats") (get (ui.lookup s "formatBox") "currentIndex")) then (get (get_idx (ui.lookup s "formats") (get (ui.lookup s "formatBox") "currentIndex")) "id") else (str "pdf")
+      value6
     ui.bind "folderChoices" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
+      locals = rootScope
       (s_folderChoicesCallback context scopeObject locals [])
-    ui.text "title" "Save Scans"
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t13 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t13 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t13 = (dataValue.num 520.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [_q_t13, (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 480.0) (dataValue.get (ui.lookup s "Theme") "pt"))])])
-    ui.live "closePolicy" fn (s:ui.Scope) -> ui.Value
-      mut _q_t14 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "saving")
-        _q_t14 = (dataValue.get (ui.lookup s "Popup") "NoAutoClose")
-      else
-        _q_t14 = (dataValue.get (ui.lookup s "Popup") "CloseOnEscape")
-      _q_t14
+    title: "Save Scans"
+    width:
+      value13 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 520.0)
+      (call_method (ui.lookup s "Math") "min" [value13, (call_method (ui.lookup s "Math") "round" [(mul (num 480.0) (get (ui.lookup s "Theme") "pt"))])])
+    closePolicy:
+      value14 = if truthy (ui.lookup s "saving") then (get (ui.lookup s "Popup") "NoAutoClose") else (get (ui.lookup s "Popup") "CloseOnEscape")
+      value14
     ui.references "buttons" [1, 2]
     ui.on "aboutToShow" s_aboutToShow
-    ui.Widget "PushButton"
-      ui.text "text" "Cancel"
-      ui.live "tip" fn (s:ui.Scope) -> ui.Value
-        mut _q_t15 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "s") "saving")
-          _q_t15 = (dataValue.str "Stop saving")
-        else
-          _q_t15 = (dataValue.str "Don't save")
-        _q_t15
+    PushButton
+      text: "Cancel"
+      tip:
+        value15 = if truthy (get (ui.lookup s "s") "saving") then (str "Stop saving") else (str "Don't save")
+        value15
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "s") "saving")
-          _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "s") "sheaf") "cancelSave" [])
+        locals = rootScope
+        if truthy (get (lookup context scopeObject locals "s") "saving")
+          call_method (get (lookup context scopeObject locals "s") "sheaf") "cancelSave" []
         else
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "s") "close" [])
-        dataValue.undefined
-    ui.Widget "PushButton"
-      ui.id "saveButton"
-      ui.flag "primary" true
-      ui.text "text" "Save"
-      ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-        mut _q_t18 = (dataValue.lnot (dataValue.get (ui.lookup s "s") "saving"))
-        if dataValue.truthy _q_t18
-          _q_t18 = (dataValue.sne (dataValue.call_method (dataValue.get (ui.lookup s "nameField") "text") "trim" []) (dataValue.str ""))
-        mut _q_t17 = _q_t18
-        if dataValue.truthy _q_t17
-          _q_t17 = (dataValue.sne (dataValue.get (ui.lookup s "s") "folder") (dataValue.str ""))
-        mut _q_t16 = _q_t17
-        if dataValue.truthy _q_t16
-          _q_t16 = (dataValue.gt (dataValue.get (ui.lookup s "s") "pageCount") (dataValue.num 0.0))
-        _q_t16
-      ui.live "tip" fn (s:ui.Scope) -> ui.Value
-        (dataValue.add (dataValue.str "Save to ") (dataValue.get (ui.lookup s "s") "folder"))
+          call_method (lookup context scopeObject locals "s") "close" []
+        undefined
+    PushButton
+      @id saveButton
+      primary: true
+      text: "Save"
+      enabled:
+        mut value18 = (lnot (get (ui.lookup s "s") "saving"))
+        if truthy value18
+          value18 = (sne (call_method (get (ui.lookup s "nameField") "text") "trim" []) (str ""))
+        mut value17 = value18
+        if truthy value17
+          value17 = (sne (get (ui.lookup s "s") "folder") (str ""))
+        mut value16 = value17
+        if truthy value16
+          value16 = (gt (get (ui.lookup s "s") "pageCount") (num 0.0))
+        value16
+      tip:
+        (add (str "Save to ") (get (ui.lookup s "s") "folder"))
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "s") "saving" (dataValue.bool true))
-        _q_t19 = dataValue.new_obj
-        dataValue.obj_put _q_t19 "name" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "nameField") "text") "trim" [])
-        dataValue.obj_put _q_t19 "folder" (dataValue.get (dataValue.lookup context scopeObject locals "s") "folder")
-        dataValue.obj_put _q_t19 "format" (dataValue.get (dataValue.lookup context scopeObject locals "s") "format")
-        mut _q_t20 = (dataValue.get (dataValue.lookup context scopeObject locals "ocrCheck") "checked")
-        if dataValue.truthy _q_t20
-          _q_t20 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "s") "format") (dataValue.str "pdf"))
-        dataValue.obj_put _q_t19 "ocr" _q_t20
-        dataValue.obj_put _q_t19 "quality" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.get (dataValue.lookup context scopeObject locals "quality") "value")])
-        mut _q_t21 = (dataValue.get (dataValue.lookup context scopeObject locals "which") "visible")
-        if dataValue.truthy _q_t21
-          _q_t21 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "which") "current") (dataValue.num 1.0))
-        dataValue.obj_put _q_t19 "onlySelected" _q_t21
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "s") "saveRequested" [(dataValue.object _q_t19)])
-        dataValue.undefined
-    ui.Widget "GLabel"
-      ui.text "text" "Name"
-    ui.Widget "GField"
-      ui.id "nameField"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.text "tip" "The file's name. With several pages saved as pictures, each gets a number after it."
+        locals = rootScope
+        set (lookup context scopeObject locals "s") "saving" (bool true)
+        value19 = new_obj
+        obj_put value19 "name" (call_method (get (lookup context scopeObject locals "nameField") "text") "trim" [])
+        obj_put value19 "folder" (get (lookup context scopeObject locals "s") "folder")
+        obj_put value19 "format" (get (lookup context scopeObject locals "s") "format")
+        mut value20 = (get (lookup context scopeObject locals "ocrCheck") "checked")
+        if truthy value20
+          value20 = (seq (get (lookup context scopeObject locals "s") "format") (str "pdf"))
+        obj_put value19 "ocr" value20
+        obj_put value19 "quality" (call_method (lookup context scopeObject locals "Math") "round" [(get (lookup context scopeObject locals "quality") "value")])
+        mut value21 = (get (lookup context scopeObject locals "which") "visible")
+        if truthy value21
+          value21 = (seq (get (lookup context scopeObject locals "which") "current") (num 1.0))
+        obj_put value19 "onlySelected" value21
+        call_method (lookup context scopeObject locals "s") "saveRequested" [(object value19)]
+        undefined
+    GLabel
+      text: "Name"
+    GField
+      @id nameField
+      width: get (ui.lookup s "parent") "width"
+      tip: "The file's name. With several pages saved as pictures, each gets a number after it."
       ui.on "accepted" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "saveButton") "enabled")
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "saveButton") "clicked" [])
-        dataValue.undefined
-    ui.Widget "GLabel"
-      ui.text "text" "Where"
-    ui.Widget "GCombo"
-      ui.id "whereBox"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
+        locals = rootScope
+        if truthy (get (lookup context scopeObject locals "saveButton") "enabled")
+          call_method (lookup context scopeObject locals "saveButton") "clicked" []
+        undefined
+    GLabel
+      text: "Where"
+    GCombo
+      @id whereBox
+      width: get (ui.lookup s "parent") "width"
       ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-        locals = dataValue.rootScope
-        (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "s") "folderChoices") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = whereBox_modelCallback context scopeObject locals invocation.args))])
-      ui.num "currentIndex" 0.0
-      ui.live "displayText" fn (s:ui.Scope) -> ui.Value
-        mut _q_t30 = (dataValue.get (ui.lookup s "s") "folder")
-        if not (dataValue.truthy _q_t30)
-          _q_t30 = (dataValue.str "Choose a folder…")
-        _q_t30
-      ui.text "tip" "The folder to save in. Other… opens the folder chooser."
+        locals = rootScope
+        (call_method (get (lookup context scopeObject locals "s") "folderChoices") "map" [(fun "" (fn (invocation:Call) -> Value = whereBox_modelCallback context scopeObject locals invocation.args))])
+      currentIndex: 0.0
+      displayText:
+        value30 = orDefault (get (ui.lookup s "s") "folder") (str "Choose a folder…")
+        value30
+      tip: "The folder to save in. Other… opens the folder chooser."
       ui.on "activated" whereBox_activated
-    ui.Widget "GField"
-      ui.id "otherField"
-      ui.flag "visible" false
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.text "placeholderText" "Type the folder's path"
-      ui.text "tip" "The desktop's folder chooser isn't available: type the folder instead."
+    GField
+      @id otherField
+      visible: false
+      width: get (ui.lookup s "parent") "width"
+      placeholderText: "Type the folder's path"
+      tip: "The desktop's folder chooser isn't available: type the folder instead."
       ui.on "textChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        mut _q_t31 = (dataValue.lookup context scopeObject locals "visible")
-        if dataValue.truthy _q_t31
-          _q_t31 = (dataValue.lookup context scopeObject locals "text")
-        if dataValue.truthy _q_t31
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "s") "folder" (dataValue.lookup context scopeObject locals "text"))
-        dataValue.undefined
-    ui.Widget "GLabel"
-      ui.text "text" "Format"
-    ui.Widget "GCombo"
-      ui.id "formatBox"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
+        locals = rootScope
+        mut value31 = (lookup context scopeObject locals "visible")
+        if truthy value31
+          value31 = (lookup context scopeObject locals "text")
+        if truthy value31
+          set (lookup context scopeObject locals "s") "folder" (lookup context scopeObject locals "text")
+        undefined
+    GLabel
+      text: "Format"
+    GCombo
+      @id formatBox
+      width: get (ui.lookup s "parent") "width"
       ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-        locals = dataValue.rootScope
-        (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "s") "formats") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.get (dataValue.arg invocation.args 0) "text")))])
-      ui.text "tip" "PDF keeps every page in one document. PNG and JPEG save each page as a picture."
-    ui.Widget "GCheck"
-      ui.id "ocrCheck"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "s") "format") (dataValue.str "pdf"))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-        (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "s") "languages") "length") (dataValue.num 0.0))
-      ui.text "text" "Searchable text (recognise the words on the pages)"
-      ui.live "tip" fn (s:ui.Scope) -> ui.Value
-        mut _q_t32 = dataValue.undefined
-        if dataValue.truthy (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "s") "languages") "length") (dataValue.num 0.0))
-          mut _q_t33 = (dataValue.get (dataValue.get (ui.lookup s "s") "settings") "ocr_language")
-          if not (dataValue.truthy _q_t33)
-            _q_t33 = (dataValue.str "eng")
-          _q_t32 = (dataValue.add (dataValue.add (dataValue.str "Reads the text on each page so you can search, select and copy it in the PDF. Takes a few seconds per page. Language: ") _q_t33) (dataValue.str " (Settings)."))
+        locals = rootScope
+        (call_method (get (lookup context scopeObject locals "s") "formats") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "text")))])
+      tip: "PDF keeps every page in one document. PNG and JPEG save each page as a picture."
+    GCheck
+      @id ocrCheck
+      visible: seq (get (ui.lookup s "s") "format") (str "pdf")
+      width: get (ui.lookup s "parent") "width"
+      enabled:
+        (gt (get (get (ui.lookup s "s") "languages") "length") (num 0.0))
+      text: "Searchable text (recognise the words on the pages)"
+      tip:
+        mut value32 = undefined
+        if truthy (gt (get (get (ui.lookup s "s") "languages") "length") (num 0.0))
+          value33 = orDefault (get (get (ui.lookup s "s") "settings") "ocr_language") (str "eng")
+          value32 = (add (add (str "Reads the text on each page so you can search, select and copy it in the PDF. Takes a few seconds per page. Language: ") value33) (str " (Settings)."))
         else
-          _q_t32 = (dataValue.str "Text recognition isn't installed.")
-        _q_t32
-    ui.Widget "Row"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "s") "format") (dataValue.str "png"))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "GLabel"
-        ui.text "text" "Quality"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GSlider"
-        ui.id "quality"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 140.0))
-        ui.num "from" 30.0
-        ui.num "to" 100.0
-        ui.num "stepSize" 5.0
-        ui.text "tip" "Higher keeps more detail; lower makes smaller files. Text-only (black and white) pages are always kept exactly."
-      ui.Widget "GLabel"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.get (ui.lookup s "quality") "value")]) (dataValue.str "%"))
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-    ui.Widget "Segmented"
-      ui.id "which"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t34 = (dataValue.gt (dataValue.get (ui.lookup s "s") "selectedCount") (dataValue.num 0.0))
-        if dataValue.truthy _q_t34
-          _q_t34 = (dataValue.lt (dataValue.get (ui.lookup s "s") "selectedCount") (dataValue.get (ui.lookup s "s") "pageCount"))
-        _q_t34
-      ui.live "model" fn (s:ui.Scope) -> ui.Value
-        _q_t35 = dataValue.new_obj
-        dataValue.obj_put _q_t35 "text" (dataValue.add (dataValue.add (dataValue.str "All ") (dataValue.get (ui.lookup s "s") "pageCount")) (dataValue.str " pages"))
-        dataValue.obj_put _q_t35 "tip" (dataValue.str "Save every page, in order.")
-        _q_t36 = dataValue.new_obj
-        dataValue.obj_put _q_t36 "text" (dataValue.add (dataValue.add (dataValue.str "The ") (dataValue.get (ui.lookup s "s") "selectedCount")) (dataValue.str " selected"))
-        dataValue.obj_put _q_t36 "tip" (dataValue.str "Save only the pages selected in the tray.")
-        (dataValue.arr [(dataValue.object _q_t35), (dataValue.object _q_t36)])
+          value32 = (str "Text recognition isn't installed.")
+        value32
+    Row
+      visible: sne (get (ui.lookup s "s") "format") (str "png")
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      GLabel
+        text: "Quality"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GSlider
+        @id quality
+        width:
+          (sub (get (ui.lookup s "parent") "width") (num 140.0))
+        from: 30.0
+        to: 100.0
+        stepSize: 5.0
+        tip: "Higher keeps more detail; lower makes smaller files. Text-only (black and white) pages are always kept exactly."
+      GLabel
+        text:
+          (add (call_method (ui.lookup s "Math") "round" [(get (ui.lookup s "quality") "value")]) (str "%"))
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+    Segmented
+      @id which
+      visible:
+        mut value34 = (gt (get (ui.lookup s "s") "selectedCount") (num 0.0))
+        if truthy value34
+          value34 = (lt (get (ui.lookup s "s") "selectedCount") (get (ui.lookup s "s") "pageCount"))
+        value34
+      model:
+        value35 = new_obj
+        obj_put value35 "text" (add (add (str "All ") (get (ui.lookup s "s") "pageCount")) (str " pages"))
+        obj_put value35 "tip" (str "Save every page, in order.")
+        value36 = new_obj
+        obj_put value36 "text" (add (add (str "The ") (get (ui.lookup s "s") "selectedCount")) (str " selected"))
+        obj_put value36 "tip" (str "Save only the pages selected in the tray.")
+        (arr [(object value35), (object value36)])
       ui.on "picked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-        (dataValue.set (dataValue.lookup context scopeObject locals "which") "current" (dataValue.lookup context scopeObject locals "i"))
-    ui.Widget "Column"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "s") "saving")
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 6.0
-      ui.Widget "GLabel"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t37 = (dataValue.get (ui.lookup s "ocrCheck") "checked")
-          if dataValue.truthy _q_t37
-            _q_t37 = (dataValue.seq (dataValue.get (ui.lookup s "s") "format") (dataValue.str "pdf"))
-          mut _q_t38 = dataValue.undefined
-          if dataValue.truthy _q_t37
-            _q_t38 = (dataValue.str "Saving and recognising text…")
-          else
-            _q_t38 = (dataValue.str "Saving…")
-          _q_t38
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-      ui.Widget "Rectangle"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.explicit "height"
-        ui.num "height" 6.0
-        ui.num "radius" 3.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
-        ui.Widget "Rectangle"
-          ui.explicit "width"
-          ui.live "width" fn (s:ui.Scope) -> ui.Value
-            (dataValue.mul (dataValue.get (ui.lookup s "parent") "width") (dataValue.get (ui.lookup s "s") "saveProgress"))
-          ui.explicit "height"
-          ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "height")
-          ui.num "radius" 3.0
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
+        locals = rootScope
+        obj_put locals "i" (arg arguments 0)
+        (set (lookup context scopeObject locals "which") "current" (lookup context scopeObject locals "i"))
+    Column
+      visible: get (ui.lookup s "s") "saving"
+      width: get (ui.lookup s "parent") "width"
+      spacing: 6.0
+      GLabel
+        text:
+          mut value37 = (get (ui.lookup s "ocrCheck") "checked")
+          if truthy value37
+            value37 = (seq (get (ui.lookup s "s") "format") (str "pdf"))
+          value38 = if truthy value37 then (str "Saving and recognising text…") else (str "Saving…")
+          value38
+        color: get (ui.lookup s "Theme") "fgSecondary"
+      Rectangle
+        width: get (ui.lookup s "parent") "width"
+        height: 6.0
+        radius: 3.0
+        color: get (ui.lookup s "Theme") "field"
+        Rectangle
+          width:
+            (mul (get (ui.lookup s "parent") "width") (get (ui.lookup s "s") "saveProgress"))
+          height: get (ui.lookup s "parent") "height"
+          radius: 3.0
+          color: get (ui.lookup s "Theme") "accent"
 
 pub def register -> ()
   ui_items.init

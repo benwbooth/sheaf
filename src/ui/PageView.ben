@@ -1,253 +1,215 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, truthy, lnot, get, lookup, set, bool
+from ui_values import undefined, call_method, add, str, nullValue, num, mul, neg
+from ui_values import assign, gt, ge, lt, sub, div, obj_put, arg
+from ui_values import seq, sne
 
 
-pub def GButton_clicked context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "pv") "cropping"))
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "cropping" (dataValue.bool true))
-    return dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "pv") "cropArea")
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "pv") "edit" [(dataValue.add (dataValue.str "crop:") (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "pv") "cropArea") "join" [(dataValue.str ",")]))])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "cropping" (dataValue.bool false))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "cropArea" dataValue.nullValue)
-  dataValue.undefined
+pub def GButton_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (lnot (get (lookup context scopeObject locals "pv") "cropping"))
+    set (lookup context scopeObject locals "pv") "cropping" (bool true)
+    return undefined
+  if truthy (get (lookup context scopeObject locals "pv") "cropArea")
+    call_method (lookup context scopeObject locals "pv") "edit" [(add (str "crop:") (call_method (get (lookup context scopeObject locals "pv") "cropArea") "join" [(str ",")]))]
+  set (lookup context scopeObject locals "pv") "cropping" (bool false)
+  set (lookup context scopeObject locals "pv") "cropArea" nullValue
+  undefined
 
-pub def img_sourceSize_width context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t6 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "pv") "page")
-    _q_t6 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "pv") "page") "width")
-  else
-    _q_t6 = (dataValue.num 4000.0)
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [_q_t6, (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "ceil" [(dataValue.mul (dataValue.lookup context scopeObject locals "width") (dataValue.num 2.0))])])
+pub def img_sourceSize_width context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value6 = if truthy (get (lookup context scopeObject locals "pv") "page") then (get (get (lookup context scopeObject locals "pv") "page") "width") else (num 4000.0)
+  (call_method (lookup context scopeObject locals "Math") "min" [value6, (call_method (lookup context scopeObject locals "Math") "ceil" [(mul (lookup context scopeObject locals "width") (num 2.0))])])
 
-pub def img_sourceSize_height context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t7 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "pv") "page")
-    _q_t7 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "pv") "page") "height")
-  else
-    _q_t7 = (dataValue.num 4000.0)
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [_q_t7, (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "ceil" [(dataValue.mul (dataValue.lookup context scopeObject locals "height") (dataValue.num 2.0))])])
+pub def img_sourceSize_height context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value7 = if truthy (get (lookup context scopeObject locals "pv") "page") then (get (get (lookup context scopeObject locals "pv") "page") "height") else (num 4000.0)
+  (call_method (lookup context scopeObject locals "Math") "min" [value7, (call_method (lookup context scopeObject locals "Math") "ceil" [(mul (lookup context scopeObject locals "height") (num 2.0))])])
 
 pub def build_PageView buildRequest:ui_core.BuildReq -> i64
   ui.mount "PageView" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "pv"
-    ui.property "page" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.property "count" "int" (dataValue.num 0.0)
-    ui.property "working" "bool" (dataValue.bool false)
-    ui.property "cropping" "bool" (dataValue.bool false)
-    ui.property "cropArea" "var" (dataValue.undefined)
+  Rectangle
+    @id pv
+    @property page: var = (undefined)
+    @property index: int = (num 0.0)
+    @property count: int = (num 0.0)
+    @property working: bool = (bool false)
+    @property cropping: bool = (bool false)
+    @property cropArea: var = (undefined)
     ui.signal "edit" ["op"]
     ui.signal "remove" []
     ui.signal "go" ["delta"]
     ui.signal "back" []
-    ui.value "page" (dataValue.nullValue)
-    ui.live "index" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.num "count" 0.0
-    ui.flag "working" false
-    ui.flag "cropping" false
-    ui.value "cropArea" (dataValue.nullValue)
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t0 = (dataValue.str "#161618")
-      else
-        _q_t0 = (dataValue.str "#ececee")
-      _q_t0
+    ui.value "page" (nullValue)
+    index: neg (num 1.0)
+    count: 0.0
+    working: false
+    cropping: false
+    ui.value "cropArea" (nullValue)
+    color:
+      value0 = if truthy (get (ui.lookup s "Theme") "dark") then (str "#161618") else (str "#ececee")
+      value0
     ui.on "pageChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.assign context scopeObject locals "cropping" (dataValue.bool false))
-      _ = (dataValue.assign context scopeObject locals "cropArea" dataValue.nullValue)
-      dataValue.undefined
-    ui.Widget "Row"
-      ui.id "tools"
-      ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-      ui.num "y" 10.0
-      ui.num "spacing" 6.0
-      ui.Widget "GButton"
-        ui.text "iconName" "go-previous"
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.gt (dataValue.get (ui.lookup s "pv") "index") (dataValue.num 0.0))
-        ui.text "tip" "Previous page  (Left)"
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "go" [(dataValue.neg (dataValue.num 1.0))]))
-      ui.Widget "GLabel"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t1 = dataValue.undefined
-          if dataValue.truthy (dataValue.ge (dataValue.get (ui.lookup s "pv") "index") (dataValue.num 0.0))
-            _q_t1 = (dataValue.add (dataValue.add (dataValue.add (dataValue.str "Page ") (dataValue.add (dataValue.get (ui.lookup s "pv") "index") (dataValue.num 1.0))) (dataValue.str " of ")) (dataValue.get (ui.lookup s "pv") "count"))
+      locals = rootScope
+      assign context scopeObject locals "cropping" (bool false)
+      assign context scopeObject locals "cropArea" nullValue
+      undefined
+    Row
+      @id tools
+      anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+      y: 10.0
+      spacing: 6.0
+      GButton
+        iconName: "go-previous"
+        enabled: gt (get (ui.lookup s "pv") "index") (num 0.0)
+        tip: "Previous page  (Left)"
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "go" [(neg (num 1.0))]))
+      GLabel
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        text:
+          value1 = if truthy (ge (get (ui.lookup s "pv") "index") (num 0.0)) then (add (add (add (str "Page ") (add (get (ui.lookup s "pv") "index") (num 1.0))) (str " of ")) (get (ui.lookup s "pv") "count")) else (str "")
+          value1
+        width: 110.0
+        horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
+      GButton
+        iconName: "go-next"
+        enabled:
+          (lt (get (ui.lookup s "pv") "index") (sub (get (ui.lookup s "pv") "count") (num 1.0)))
+        tip: "Next page  (Right)"
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "go" [(num 1.0)]))
+      Rectangle
+        width: 1.0
+        height: 20.0
+        color: get (ui.lookup s "Theme") "separator"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GButton
+        iconName: "object-rotate-left"
+        enabled: lnot (get (ui.lookup s "pv") "working")
+        tip:
+          (call_method (ui.lookup s "Help") "tip" [(str "Rotate left"), (str "rotleft")])
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "edit" [(str "rotate:-90")]))
+      GButton
+        iconName: "object-rotate-right"
+        enabled: lnot (get (ui.lookup s "pv") "working")
+        tip:
+          (call_method (ui.lookup s "Help") "tip" [(str "Rotate right"), (str "rotright")])
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "edit" [(str "rotate:90")]))
+      GButton
+        text: "Straighten"
+        enabled: lnot (get (ui.lookup s "pv") "working")
+        tip:
+          (call_method (ui.lookup s "Help") "tip" [(str "Level a page that was scanned a little crooked."), (str "straighten")])
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "edit" [(str "straighten")]))
+      GButton
+        text: "Crop to Content"
+        enabled: lnot (get (ui.lookup s "pv") "working")
+        tip:
+          (call_method (ui.lookup s "Help") "tip" [(str "Trim the empty border around what's on the page."), (str "autocrop")])
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "edit" [(str "autocrop")]))
+      GButton
+        text:
+          mut value2 = undefined
+          if truthy (get (ui.lookup s "pv") "cropping")
+            value3 = if truthy (get (ui.lookup s "pv") "cropArea") then (str "Crop") else (str "Drag a box…")
+            value2 = value3
           else
-            _q_t1 = (dataValue.str "")
-          _q_t1
-        ui.explicit "width"
-        ui.num "width" 110.0
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignHCenter")
-      ui.Widget "GButton"
-        ui.text "iconName" "go-next"
-        ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-          (dataValue.lt (dataValue.get (ui.lookup s "pv") "index") (dataValue.sub (dataValue.get (ui.lookup s "pv") "count") (dataValue.num 1.0)))
-        ui.text "tip" "Next page  (Right)"
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "go" [(dataValue.num 1.0)]))
-      ui.Widget "Rectangle"
-        ui.explicit "width"
-        ui.num "width" 1.0
-        ui.explicit "height"
-        ui.num "height" 20.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator")
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GButton"
-        ui.text "iconName" "object-rotate-left"
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "pv") "working"))
-        ui.live "tip" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Rotate left"), (dataValue.str "rotleft")])
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "edit" [(dataValue.str "rotate:-90")]))
-      ui.Widget "GButton"
-        ui.text "iconName" "object-rotate-right"
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "pv") "working"))
-        ui.live "tip" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Rotate right"), (dataValue.str "rotright")])
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "edit" [(dataValue.str "rotate:90")]))
-      ui.Widget "GButton"
-        ui.text "text" "Straighten"
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "pv") "working"))
-        ui.live "tip" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Level a page that was scanned a little crooked."), (dataValue.str "straighten")])
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "edit" [(dataValue.str "straighten")]))
-      ui.Widget "GButton"
-        ui.text "text" "Crop to Content"
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "pv") "working"))
-        ui.live "tip" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Trim the empty border around what's on the page."), (dataValue.str "autocrop")])
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "edit" [(dataValue.str "autocrop")]))
-      ui.Widget "GButton"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t2 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "pv") "cropping")
-            mut _q_t3 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "pv") "cropArea")
-              _q_t3 = (dataValue.str "Crop")
-            else
-              _q_t3 = (dataValue.str "Drag a box…")
-            _q_t2 = _q_t3
-          else
-            _q_t2 = (dataValue.str "Crop…")
-          _q_t2
-        ui.live "checked" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "cropping")
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "pv") "working"))
-        ui.live "tip" fn (s:ui.Scope) -> ui.Value
-          mut _q_t4 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "pv") "cropping")
-            _q_t4 = (dataValue.str "Cut the page down to the box you drew.")
-          else
-            _q_t4 = (dataValue.str "Draw a box on the page, then click Crop to cut it down to the box.")
-          (dataValue.call_method (ui.lookup s "Help") "tip" [_q_t4, (dataValue.str "crop")])
+            value2 = (str "Crop…")
+          value2
+        checked: get (ui.lookup s "pv") "cropping"
+        enabled: lnot (get (ui.lookup s "pv") "working")
+        tip:
+          value4 = if truthy (get (ui.lookup s "pv") "cropping") then (str "Cut the page down to the box you drew.") else (str "Draw a box on the page, then click Crop to cut it down to the box.")
+          (call_method (ui.lookup s "Help") "tip" [value4, (str "crop")])
         ui.on "clicked" GButton_clicked
-      ui.Widget "GButton"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "cropping")
-        ui.text "text" "Cancel"
-        ui.text "tip" "Don't crop  (Esc)"
+      GButton
+        visible: get (ui.lookup s "pv") "cropping"
+        text: "Cancel"
+        tip: "Don't crop  (Esc)"
         ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "cropping" (dataValue.bool false))
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "cropArea" dataValue.nullValue)
-          dataValue.undefined
-      ui.Widget "Rectangle"
-        ui.explicit "width"
-        ui.num "width" 1.0
-        ui.explicit "height"
-        ui.num "height" 20.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator")
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GButton"
-        ui.text "iconName" "edit-delete"
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "pv") "working"))
-        ui.text "tip" "Delete this page  (Delete)"
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "remove" []))
-      ui.Widget "GButton"
-        ui.text "text" "Back to Scanner"
-        ui.live "tip" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Show the scanner's glass again."), (dataValue.str "backtoscanner")])
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "back" []))
-    ui.Widget "Item"
-      ui.id "area"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tools") "bottom") "anchors"
-      ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "left") "anchors"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-      ui.value "margins" (dataValue.num 20.0) "anchors"
-      ui.Widget "Image"
-        ui.id "img"
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "source" fn (s:ui.Scope) -> ui.Value
-          mut _q_t5 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "pv") "page")
-            _q_t5 = (dataValue.add (dataValue.str "file://") (dataValue.get (dataValue.get (ui.lookup s "pv") "page") "path"))
-          else
-            _q_t5 = (dataValue.str "")
-          _q_t5
-        ui.live "fillMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Image") "PreserveAspectFit")
-        ui.flag "asynchronous" true
+          locals = rootScope
+          set (lookup context scopeObject locals "pv") "cropping" (bool false)
+          set (lookup context scopeObject locals "pv") "cropArea" nullValue
+          undefined
+      Rectangle
+        width: 1.0
+        height: 20.0
+        color: get (ui.lookup s "Theme") "separator"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GButton
+        iconName: "edit-delete"
+        enabled: lnot (get (ui.lookup s "pv") "working")
+        tip: "Delete this page  (Delete)"
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "remove" []))
+      GButton
+        text: "Back to Scanner"
+        tip:
+          (call_method (ui.lookup s "Help") "tip" [(str "Show the scanner's glass again."), (str "backtoscanner")])
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "back" []))
+    Item
+      @id area
+      anchors.top: get (ui.lookup s "tools") "bottom"
+      anchors.left: get (ui.lookup s "parent") "left"
+      anchors.right: get (ui.lookup s "parent") "right"
+      anchors.bottom: get (ui.lookup s "parent") "bottom"
+      ui.value "margins" (num 20.0) "anchors"
+      Image
+        @id img
+        anchors.fill: ui.lookup s "parent"
+        source:
+          value5 = if truthy (get (ui.lookup s "pv") "page") then (add (str "file://") (get (get (ui.lookup s "pv") "page") "path")) else (str "")
+          value5
+        fillMode: get (ui.lookup s "Image") "PreserveAspectFit"
+        asynchronous: true
         ui.bind "width" img_sourceSize_width "sourceSize"
         ui.bind "height" img_sourceSize_height "sourceSize"
-        ui.flag "smooth" true
-        ui.flag "mipmap" true
-      ui.Widget "Rectangle"
-        ui.live "x" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.add (dataValue.get (ui.lookup s "img") "x") (dataValue.div (dataValue.sub (dataValue.get (ui.lookup s "img") "width") (dataValue.get (ui.lookup s "img") "paintedWidth")) (dataValue.num 2.0))) (dataValue.num 1.0))
-        ui.live "y" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.add (dataValue.get (ui.lookup s "img") "y") (dataValue.div (dataValue.sub (dataValue.get (ui.lookup s "img") "height") (dataValue.get (ui.lookup s "img") "paintedHeight")) (dataValue.num 2.0))) (dataValue.num 1.0))
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.get (ui.lookup s "img") "paintedWidth") (dataValue.num 2.0))
-        ui.explicit "height"
-        ui.live "height" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.get (ui.lookup s "img") "paintedHeight") (dataValue.num 2.0))
-        ui.text "color" "transparent"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator") "border"
-        ui.live "z" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-      ui.Widget "SelectionBox"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "cropping")
-        ui.live "x" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.get (ui.lookup s "img") "x") (dataValue.div (dataValue.sub (dataValue.get (ui.lookup s "img") "width") (dataValue.get (ui.lookup s "img") "paintedWidth")) (dataValue.num 2.0)))
-        ui.live "y" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.get (ui.lookup s "img") "y") (dataValue.div (dataValue.sub (dataValue.get (ui.lookup s "img") "height") (dataValue.get (ui.lookup s "img") "paintedHeight")) (dataValue.num 2.0)))
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "img") "paintedWidth")
-        ui.explicit "height"
-        ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "img") "paintedHeight")
-        ui.live "area" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "cropArea")
+        smooth: true
+        mipmap: true
+      Rectangle
+        x:
+          (sub (add (get (ui.lookup s "img") "x") (div (sub (get (ui.lookup s "img") "width") (get (ui.lookup s "img") "paintedWidth")) (num 2.0))) (num 1.0))
+        y:
+          (sub (add (get (ui.lookup s "img") "y") (div (sub (get (ui.lookup s "img") "height") (get (ui.lookup s "img") "paintedHeight")) (num 2.0))) (num 1.0))
+        width:
+          (add (get (ui.lookup s "img") "paintedWidth") (num 2.0))
+        height:
+          (add (get (ui.lookup s "img") "paintedHeight") (num 2.0))
+        color: "transparent"
+        border.color: get (ui.lookup s "Theme") "separator"
+        z: neg (num 1.0)
+      SelectionBox
+        visible: get (ui.lookup s "pv") "cropping"
+        x:
+          (add (get (ui.lookup s "img") "x") (div (sub (get (ui.lookup s "img") "width") (get (ui.lookup s "img") "paintedWidth")) (num 2.0)))
+        y:
+          (add (get (ui.lookup s "img") "y") (div (sub (get (ui.lookup s "img") "height") (get (ui.lookup s "img") "paintedHeight")) (num 2.0)))
+        width: get (ui.lookup s "img") "paintedWidth"
+        height: get (ui.lookup s "img") "paintedHeight"
+        area: get (ui.lookup s "pv") "cropArea"
         ui.on "edited" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          dataValue.obj_put locals "a" (dataValue.arg arguments 0)
-          (dataValue.set (dataValue.lookup context scopeObject locals "pv") "cropArea" (dataValue.lookup context scopeObject locals "a"))
-      ui.Widget "BusyDots"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "running" fn (s:ui.Scope) -> ui.Value
-          mut _q_t8 = (dataValue.get (ui.lookup s "pv") "working")
-          if not (dataValue.truthy _q_t8)
-            _q_t8 = (dataValue.seq (dataValue.get (ui.lookup s "img") "status") (dataValue.get (ui.lookup s "Image") "Loading"))
-          _q_t8
-      ui.Widget "GLabel"
-        ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-        ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-        ui.live "bottomMargin" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 16.0)) "anchors"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "pv") "page") dataValue.nullValue)
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t9 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "pv") "page")
-            _q_t9 = (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.get (dataValue.get (ui.lookup s "pv") "page") "width") (dataValue.str " × ")) (dataValue.get (dataValue.get (ui.lookup s "pv") "page") "height")) (dataValue.str " pixels · ")) (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.get (dataValue.get (ui.lookup s "pv") "page") "dpi")])) (dataValue.str " dpi"))
-          else
-            _q_t9 = (dataValue.str "")
-          _q_t9
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "caption") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
+          locals = rootScope
+          obj_put locals "a" (arg arguments 0)
+          (set (lookup context scopeObject locals "pv") "cropArea" (lookup context scopeObject locals "a"))
+      BusyDots
+        anchors.centerIn: ui.lookup s "parent"
+        running:
+          mut value8 = (get (ui.lookup s "pv") "working")
+          if not (truthy value8)
+            value8 = (seq (get (ui.lookup s "img") "status") (get (ui.lookup s "Image") "Loading"))
+          value8
+      GLabel
+        anchors.bottom: get (ui.lookup s "parent") "bottom"
+        anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+        anchors.bottomMargin: neg (num 16.0)
+        visible: sne (get (ui.lookup s "pv") "page") nullValue
+        text:
+          value9 = if truthy (get (ui.lookup s "pv") "page") then (add (add (add (add (add (get (get (ui.lookup s "pv") "page") "width") (str " × ")) (get (get (ui.lookup s "pv") "page") "height")) (str " pixels · ")) (call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "pv") "page") "dpi")])) (str " dpi")) else (str "")
+          value9
+        font.pixelSize: get (ui.lookup s "Theme") "caption"
+        color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def register -> ()
   ui_items.init

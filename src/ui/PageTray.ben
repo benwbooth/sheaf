@@ -1,232 +1,209 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, truthy, gt, get, lookup
+from ui_values import num, call_method, div, mul, undefined, Object, childScope, set
+from ui_values import lnot, sne, neg, str, add, assign, new_obj, fun
+from ui_values import Call, arr, object, sub, bool, seq
 
 
-pub def cardW context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "m" (dataValue.arg arguments 0)
-  mut _q_t0 = dataValue.undefined
-  if dataValue.truthy (dataValue.gt (dataValue.get (dataValue.lookup context scopeObject locals "m") "height") (dataValue.num 0.0))
-    _q_t0 = (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 40.0), (dataValue.div (dataValue.mul (dataValue.lookup context scopeObject locals "cardH") (dataValue.get (dataValue.lookup context scopeObject locals "m") "width")) (dataValue.get (dataValue.lookup context scopeObject locals "m") "height"))])
-  else
-    _q_t0 = (dataValue.mul (dataValue.lookup context scopeObject locals "cardH") (dataValue.num 0.77))
-  return _q_t0
-  dataValue.undefined
+pub def cardW context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "m" (arg arguments 0)
+  value0 = if truthy (gt (get (lookup context scopeObject locals "m") "height") (num 0.0)) then (call_method (lookup context scopeObject locals "Math") "max" [(num 40.0), (div (mul (lookup context scopeObject locals "cardH") (get (lookup context scopeObject locals "m") "width")) (get (lookup context scopeObject locals "m") "height"))]) else (mul (lookup context scopeObject locals "cardH") (num 0.77))
+  return value0
+  undefined
 
 pub def buildGButton_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "GButton"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.explicit "width"
-    ui.num "width" 26.0
-    ui.explicit "height"
-    ui.num "height" 26.0
-    ui.live "iconName" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "icon")
-    ui.num "iconSize" 14.0
-    ui.flag "flat" false
-    ui.live "tip" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "tip")
+  GButton
+    @property modelData: var = (undefined)
+    width: 26.0
+    height: 26.0
+    iconName: get (ui.lookup s "modelData") "icon"
+    iconSize: 14.0
+    flat: false
+    tip: get (ui.lookup s "modelData") "tip"
     ui.reference "background" 1
-    ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "modelData") "act" []))
-    ui.Widget "Rectangle"
-      ui.num "radius" 6.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "glassMenu")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "glassEdge") "border"
+    ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "modelData") "act" []))
+    Rectangle
+      radius: 6.0
+      color: get (ui.lookup s "Theme") "glassMenu"
+      border.color: get (ui.lookup s "Theme") "glassEdge"
 
-pub def Rectangle_border_width context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t7 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "slot") "model") "selected")
-    _q_t7 = (dataValue.num 2.0)
-  else
-    _q_t7 = (dataValue.num 0.0)
-  _q_t7
+pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value7 = if truthy (get (get (lookup context scopeObject locals "slot") "model") "selected") then (num 2.0) else (num 0.0)
+  value7
 
-pub def Image_sourceSize_height context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "ceil" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "tray") "cardH") (dataValue.num 2.0))])
+pub def Image_sourceSize_height context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "ceil" [(mul (get (lookup context scopeObject locals "tray") "cardH") (num 2.0))])
 
-pub def bind_drag_39Callback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "list") "dragging" (dataValue.get (dataValue.lookup context scopeObject locals "drag") "active"))
-  if dataValue.truthy (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "drag") "active"))
-    if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "card") "slotIndex") (dataValue.lookup context scopeObject locals "startIndex"))
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tray") "dragDone" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "slot") "model") "pid"), (dataValue.lookup context scopeObject locals "startIndex"), (dataValue.get (dataValue.lookup context scopeObject locals "card") "slotIndex")])
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "card") "x" (dataValue.num 0.0))
-  dataValue.undefined
+pub def bind_drag_39Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  set (lookup context scopeObject locals "list") "dragging" (get (lookup context scopeObject locals "drag") "active")
+  if truthy (lnot (get (lookup context scopeObject locals "drag") "active"))
+    if truthy (sne (get (lookup context scopeObject locals "card") "slotIndex") (lookup context scopeObject locals "startIndex"))
+      call_method (lookup context scopeObject locals "tray") "dragDone" [(get (get (lookup context scopeObject locals "slot") "model") "pid"), (lookup context scopeObject locals "startIndex"), (get (lookup context scopeObject locals "card") "slotIndex")]
+    set (lookup context scopeObject locals "card") "x" (num 0.0)
+  undefined
 
-pub def ma_drag_onActiveChanged context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
+pub def ma_drag_onActiveChanged context:i64 scopeObject:i64 -> Value
+  locals = rootScope
   (bind_drag_39Callback context scopeObject locals [])
 
-pub def Repeater_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "tray") "rotate" [(dataValue.get (dataValue.lookup context scopeObject locals "slot") "index"), (dataValue.neg (dataValue.num 90.0))])
+pub def Repeater_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  (call_method (lookup context scopeObject locals "tray") "rotate" [(get (lookup context scopeObject locals "slot") "index"), (neg (num 90.0))])
 
-pub def Repeater_modelCallback2 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "tray") "rotate" [(dataValue.get (dataValue.lookup context scopeObject locals "slot") "index"), (dataValue.num 90.0)])
+pub def Repeater_modelCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  (call_method (lookup context scopeObject locals "tray") "rotate" [(get (lookup context scopeObject locals "slot") "index"), (num 90.0)])
 
-pub def Repeater_modelCallback3 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "tray") "remove" [(dataValue.get (dataValue.lookup context scopeObject locals "slot") "index")])
+pub def Repeater_modelCallback3 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  (call_method (lookup context scopeObject locals "tray") "remove" [(get (lookup context scopeObject locals "slot") "index")])
 
 pub def buildDropArea_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "DropArea"
-    ui.id "slot"
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.property "model" "var" (dataValue.undefined)
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.call_method (ui.lookup s "tray") "cardW" [(ui.lookup s "model")])
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "list") "height")
+  DropArea
+    @id slot
+    @property index: int = (num 0.0)
+    @property model: var = (undefined)
+    width: call_method (ui.lookup s "tray") "cardW" [(ui.lookup s "model")]
+    height: get (ui.lookup s "list") "height"
     ui.on "entered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "d" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "from" (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "d") "source") "slotIndex")
-      mut _q_t1 = (dataValue.sne (dataValue.lookup context scopeObject locals "from") dataValue.undefined)
-      if dataValue.truthy _q_t1
-        _q_t1 = (dataValue.sne (dataValue.lookup context scopeObject locals "from") (dataValue.get (dataValue.lookup context scopeObject locals "slot") "index"))
-      if dataValue.truthy _q_t1
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tray") "moveStep" [(dataValue.lookup context scopeObject locals "from"), (dataValue.get (dataValue.lookup context scopeObject locals "slot") "index")])
-      dataValue.undefined
-    ui.Widget "Item"
-      ui.id "card"
-      ui.property "slotIndex" "int" (dataValue.num 0.0)
-      ui.live "slotIndex" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "slot") "index")
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "slot") "width")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tray") "cardH")
-      ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "top") "anchors"
-      ui.Attached "Drag"
-        ui.live "active" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "ma") "drag") "active")
-      ui.Attached "Drag"
-        ui.live "source" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "card")
-      ui.Attached "hotSpot"
-        ui.live "x" (fn (s:ui.Scope) -> ui.Value = dataValue.div (ui.lookup s "width") (dataValue.num 2.0))
-      ui.Attached "hotSpot"
-        ui.live "y" (fn (s:ui.Scope) -> ui.Value = dataValue.div (ui.lookup s "height") (dataValue.num 2.0))
+      locals = rootScope
+      obj_put locals "d" (arg arguments 0)
+      obj_put locals "from" (get (get (lookup context scopeObject locals "d") "source") "slotIndex")
+      mut value1 = (sne (lookup context scopeObject locals "from") undefined)
+      if truthy value1
+        value1 = (sne (lookup context scopeObject locals "from") (get (lookup context scopeObject locals "slot") "index"))
+      if truthy value1
+        call_method (lookup context scopeObject locals "tray") "moveStep" [(lookup context scopeObject locals "from"), (get (lookup context scopeObject locals "slot") "index")]
+      undefined
+    Item
+      @id card
+      @property slotIndex: int = (num 0.0)
+      slotIndex: get (ui.lookup s "slot") "index"
+      width: get (ui.lookup s "slot") "width"
+      height: get (ui.lookup s "tray") "cardH"
+      anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+      anchors.top: get (ui.lookup s "parent") "top"
+      @attached Drag
+        active: get (get (ui.lookup s "ma") "drag") "active"
+      @attached Drag
+        source: ui.lookup s "card"
+      @attached hotSpot
+        x: div (ui.lookup s "width") (num 2.0)
+      @attached hotSpot
+        y: div (ui.lookup s "height") (num 2.0)
       ui.reference "states" 2
-      ui.Widget "State"
-        ui.live "when" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "ma") "drag") "active")
-        ui.Widget "ParentChange"
-          ui.live "target" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "card")
-          ui.live "parent" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "tray")
-        ui.Widget "AnchorChanges"
-          ui.live "target" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "card")
-          ui.value "horizontalCenter" (dataValue.undefined) "anchors"
-          ui.value "top" (dataValue.undefined) "anchors"
-        ui.Widget "PropertyChanges"
-          ui.value "z" (dataValue.num 10.0) "card"
-          ui.value "opacity" (dataValue.num 0.85) "card"
-          ui.value "scale" (dataValue.num 1.05) "card"
-      ui.Widget "Rectangle"
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "margins" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 4.0)) "anchors"
-        ui.num "radius" 6.0
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          mut _q_t6 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "slot") "model") "selected")
-            _q_t6 = (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.get (dataValue.get (ui.lookup s "Theme") "accent") "r"), (dataValue.get (dataValue.get (ui.lookup s "Theme") "accent") "g"), (dataValue.get (dataValue.get (ui.lookup s "Theme") "accent") "b"), (dataValue.num 0.25)])
-          else
-            _q_t6 = (dataValue.str "transparent")
-          _q_t6
+      State
+        when: get (get (ui.lookup s "ma") "drag") "active"
+        ParentChange
+          target: ui.lookup s "card"
+          parent: ui.lookup s "tray"
+        AnchorChanges
+          target: ui.lookup s "card"
+          ui.value "horizontalCenter" (undefined) "anchors"
+          ui.value "top" (undefined) "anchors"
+        PropertyChanges
+          ui.value "z" (num 10.0) "card"
+          ui.value "opacity" (num 0.85) "card"
+          ui.value "scale" (num 1.05) "card"
+      Rectangle
+        anchors.fill: ui.lookup s "parent"
+        anchors.margins: neg (num 4.0)
+        radius: 6.0
+        color:
+          value6 = if truthy (get (get (ui.lookup s "slot") "model") "selected") then (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "Theme") "accent") "r"), (get (get (ui.lookup s "Theme") "accent") "g"), (get (get (ui.lookup s "Theme") "accent") "b"), (num 0.25)]) else (str "transparent")
+          value6
         ui.bind "width" Rectangle_border_width "border"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent") "border"
-      ui.Widget "Rectangle"
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.text "color" "white"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator") "border"
-        ui.Widget "Image"
-          ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-          ui.value "margins" (dataValue.num 1.0) "anchors"
-          ui.live "source" fn (s:ui.Scope) -> ui.Value
-            mut _q_t8 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "slot") "model") "thumb")
-              _q_t8 = (dataValue.add (dataValue.str "file://") (dataValue.get (dataValue.get (ui.lookup s "slot") "model") "thumb"))
-            else
-              _q_t8 = (dataValue.str "")
-            _q_t8
-          ui.live "fillMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Image") "PreserveAspectFit")
-          ui.flag "asynchronous" true
+        border.color: get (ui.lookup s "Theme") "accent"
+      Rectangle
+        anchors.fill: ui.lookup s "parent"
+        color: "white"
+        border.color: get (ui.lookup s "Theme") "separator"
+        Image
+          anchors.fill: ui.lookup s "parent"
+          ui.value "margins" (num 1.0) "anchors"
+          source:
+            value8 = if truthy (get (get (ui.lookup s "slot") "model") "thumb") then (add (str "file://") (get (get (ui.lookup s "slot") "model") "thumb")) else (str "")
+            value8
+          fillMode: get (ui.lookup s "Image") "PreserveAspectFit"
+          asynchronous: true
           ui.bind "height" Image_sourceSize_height "sourceSize"
-      ui.Widget "MouseArea"
-        ui.id "ma"
-        ui.property "startIndex" "int" (dataValue.num 0.0)
-        ui.live "startIndex" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.flag "hoverEnabled" true
-        ui.live "target" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "card") "drag"
-        ui.live "axis" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Drag") "XAxis") "drag"
-        ui.value "threshold" (dataValue.num 8.0) "drag"
+      MouseArea
+        @id ma
+        @property startIndex: int = (num 0.0)
+        startIndex: neg (num 1.0)
+        anchors.fill: ui.lookup s "parent"
+        hoverEnabled: true
+        drag.target: ui.lookup s "card"
+        drag.axis: get (ui.lookup s "Drag") "XAxis"
+        ui.value "threshold" (num 8.0) "drag"
         ui.bind "onActiveChanged" ma_drag_onActiveChanged "drag"
         ui.on "pressed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.assign context scopeObject locals "startIndex" (dataValue.get (dataValue.lookup context scopeObject locals "slot") "index"))
-          dataValue.undefined
+          locals = rootScope
+          assign context scopeObject locals "startIndex" (get (lookup context scopeObject locals "slot") "index")
+          undefined
         ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          dataValue.obj_put locals "m" (dataValue.arg arguments 0)
-          (dataValue.call_method (dataValue.lookup context scopeObject locals "tray") "clicked" [(dataValue.get (dataValue.lookup context scopeObject locals "slot") "index"), (dataValue.get (dataValue.lookup context scopeObject locals "m") "modifiers")])
-        ui.action "doubleClicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tray") "opened" [(dataValue.get (ui.lookup s "slot") "index")]))
-      ui.Widget "Row"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t9 = (dataValue.get (ui.lookup s "ma") "containsMouse")
-          if dataValue.truthy _q_t9
-            _q_t9 = (dataValue.lnot (dataValue.get (dataValue.get (ui.lookup s "ma") "drag") "active"))
-          _q_t9
-        ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-        ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-        ui.value "bottomMargin" (dataValue.num 4.0) "anchors"
-        ui.num "spacing" 2.0
-        ui.Widget "Repeater"
+          locals = rootScope
+          obj_put locals "m" (arg arguments 0)
+          (call_method (lookup context scopeObject locals "tray") "clicked" [(get (lookup context scopeObject locals "slot") "index"), (get (lookup context scopeObject locals "m") "modifiers")])
+        ui.action "doubleClicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tray") "opened" [(get (ui.lookup s "slot") "index")]))
+      Row
+        visible:
+          mut value9 = (get (ui.lookup s "ma") "containsMouse")
+          if truthy value9
+            value9 = (lnot (get (get (ui.lookup s "ma") "drag") "active"))
+          value9
+        anchors.bottom: get (ui.lookup s "parent") "bottom"
+        anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+        ui.value "bottomMargin" (num 4.0) "anchors"
+        spacing: 2.0
+        Repeater
           ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            _q_t10 = dataValue.new_obj
-            dataValue.obj_put _q_t10 "icon" (dataValue.str "object-rotate-left")
-            dataValue.obj_put _q_t10 "tip" (dataValue.call_method (dataValue.lookup context scopeObject locals "Help") "tip" [(dataValue.str "Rotate left"), (dataValue.str "rotleft")])
-            dataValue.obj_put _q_t10 "act" (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = Repeater_modelCallback context scopeObject locals invocation.args))
-            _q_t11 = dataValue.new_obj
-            dataValue.obj_put _q_t11 "icon" (dataValue.str "object-rotate-right")
-            dataValue.obj_put _q_t11 "tip" (dataValue.call_method (dataValue.lookup context scopeObject locals "Help") "tip" [(dataValue.str "Rotate right"), (dataValue.str "rotright")])
-            dataValue.obj_put _q_t11 "act" (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = Repeater_modelCallback2 context scopeObject locals invocation.args))
-            _q_t12 = dataValue.new_obj
-            dataValue.obj_put _q_t12 "icon" (dataValue.str "edit-delete")
-            dataValue.obj_put _q_t12 "tip" (dataValue.str "Delete this page  (Delete)")
-            dataValue.obj_put _q_t12 "act" (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = Repeater_modelCallback3 context scopeObject locals invocation.args))
-            (dataValue.arr [(dataValue.object _q_t10), (dataValue.object _q_t11), (dataValue.object _q_t12)])
+            locals = rootScope
+            value10 = new_obj
+            obj_put value10 "icon" (str "object-rotate-left")
+            obj_put value10 "tip" (call_method (lookup context scopeObject locals "Help") "tip" [(str "Rotate left"), (str "rotleft")])
+            obj_put value10 "act" (fun "" (fn (invocation:Call) -> Value = Repeater_modelCallback context scopeObject locals invocation.args))
+            value11 = new_obj
+            obj_put value11 "icon" (str "object-rotate-right")
+            obj_put value11 "tip" (call_method (lookup context scopeObject locals "Help") "tip" [(str "Rotate right"), (str "rotright")])
+            obj_put value11 "act" (fun "" (fn (invocation:Call) -> Value = Repeater_modelCallback2 context scopeObject locals invocation.args))
+            value12 = new_obj
+            obj_put value12 "icon" (str "edit-delete")
+            obj_put value12 "tip" (str "Delete this page  (Delete)")
+            obj_put value12 "act" (fun "" (fn (invocation:Call) -> Value = Repeater_modelCallback3 context scopeObject locals invocation.args))
+            (arr [(object value10), (object value11), (object value12)])
           ui.delegate "delegate" "GButton" buildGButton_delegate
-    ui.Widget "GLabel"
-      ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-      ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-      ui.value "bottomMargin" (dataValue.num 6.0) "anchors"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.add (dataValue.get (ui.lookup s "slot") "index") (dataValue.num 1.0))
-      ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t13 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "slot") "model") "selected")
-          _q_t13 = (dataValue.get (ui.lookup s "Theme") "accent")
-        else
-          _q_t13 = (dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        _q_t13
+    GLabel
+      anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+      anchors.bottom: get (ui.lookup s "parent") "bottom"
+      ui.value "bottomMargin" (num 6.0) "anchors"
+      text: add (get (ui.lookup s "slot") "index") (num 1.0)
+      font.pixelSize: get (ui.lookup s "Theme") "small"
+      color:
+        value13 = if truthy (get (get (ui.lookup s "slot") "model") "selected") then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "fgSecondary")
+        value13
 
 pub def build_PageTray buildRequest:ui_core.BuildReq -> i64
   ui.mount "PageTray" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "tray"
-    ui.property "pages" "var" (dataValue.undefined)
-    ui.property "current" "int" (dataValue.num 0.0)
-    ui.readonly "cardH" "real" (dataValue.num 0.0)
+  Rectangle
+    @id tray
+    @property pages: var = (undefined)
+    @property current: int = (num 0.0)
+    @readonly cardH: real = (num 0.0)
     ui.signal "clicked" ["index", "modifiers"]
     ui.signal "opened" ["index"]
     ui.signal "moveStep" ["from", "to"]
@@ -235,40 +212,38 @@ def view3 -> ui.Entry
     ui.signal "remove" ["index"]
     ui.method "cardW" cardW
     ui.factoryId "slot" "DropArea" buildDropArea_delegate
-    ui.live "current" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.live "cardH" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (ui.lookup s "height") (dataValue.num 44.0))
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "toolbar")
-    ui.Widget "Rectangle"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "top") "anchors"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.explicit "height"
-      ui.num "height" 1.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator")
-    ui.Widget "ListView"
-      ui.id "list"
-      ui.property "dragging" "bool" (dataValue.bool false)
-      ui.flag "dragging" false
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.value "leftMargin" (dataValue.num 12.0) "anchors"
-      ui.value "rightMargin" (dataValue.num 12.0) "anchors"
-      ui.value "topMargin" (dataValue.num 10.0) "anchors"
-      ui.live "orientation" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ListView") "Horizontal")
-      ui.num "spacing" 14.0
-      ui.flag "clip" true
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tray") "pages")
-      ui.live "boundsBehavior" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Flickable") "StopAtBounds")
-      ui.live "interactive" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (ui.lookup s "dragging"))
-      ui.Attached "ScrollBar"
+    current: neg (num 1.0)
+    cardH: sub (ui.lookup s "height") (num 44.0)
+    color: get (ui.lookup s "Theme") "toolbar"
+    Rectangle
+      anchors.top: get (ui.lookup s "parent") "top"
+      width: get (ui.lookup s "parent") "width"
+      height: 1.0
+      color: get (ui.lookup s "Theme") "separator"
+    ListView
+      @id list
+      @property dragging: bool = (bool false)
+      dragging: false
+      anchors.fill: ui.lookup s "parent"
+      ui.value "leftMargin" (num 12.0) "anchors"
+      ui.value "rightMargin" (num 12.0) "anchors"
+      ui.value "topMargin" (num 10.0) "anchors"
+      orientation: get (ui.lookup s "ListView") "Horizontal"
+      spacing: 14.0
+      clip: true
+      model: get (ui.lookup s "tray") "pages"
+      boundsBehavior: get (ui.lookup s "Flickable") "StopAtBounds"
+      interactive: lnot (ui.lookup s "dragging")
+      @attached ScrollBar
         ui.reference "horizontal" 3
       ui.delegate "delegate" "DropArea" buildDropArea_delegate
-      ui.Widget "GScrollBar"
-        ui.live "orientation" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "Horizontal")
-    ui.Widget "GLabel"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "list") "count") (dataValue.num 0.0))
-      ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.text "text" "Scanned pages appear here. Drag them to put them in order."
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
+      GScrollBar
+        orientation: get (ui.lookup s "Qt") "Horizontal"
+    GLabel
+      visible: seq (get (ui.lookup s "list") "count") (num 0.0)
+      anchors.centerIn: ui.lookup s "parent"
+      text: "Scanned pages appear here. Drag them to put them in order."
+      color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def register -> ()
   ui_items.init

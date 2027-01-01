@@ -1,112 +1,106 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import num, undefined, new_obj, obj_put, str, arr, object, get
+from ui_values import get_idx, rootScope, assign, lt, sub, call_method, lookup, gt
+from ui_values import to_num, add, set, truthy
 
 
 pub def build_Welcome buildRequest:ui_core.BuildReq -> i64
   ui.mount "Welcome" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "w"
-    ui.property "step" "int" (dataValue.num 0.0)
-    ui.readonly "steps" "var" (dataValue.undefined)
+  Sheet
+    @id w
+    @property step: int = (num 0.0)
+    @readonly steps: var = (undefined)
     ui.signal "finished" []
-    ui.num "step" 0.0
-    ui.live "steps" fn (s:ui.Scope) -> ui.Value
-      _q_t0 = dataValue.new_obj
-      dataValue.obj_put _q_t0 "icon" (dataValue.str "scanner")
-      dataValue.obj_put _q_t0 "title" (dataValue.str "Welcome to Sheaf")
-      dataValue.obj_put _q_t0 "text" (dataValue.str "Sheaf scans documents and photos from your scanner, USB or network, and saves them as PDFs or pictures.")
-      _q_t1 = dataValue.new_obj
-      dataValue.obj_put _q_t1 "icon" (dataValue.str "zoom-fit-best|view-preview")
-      dataValue.obj_put _q_t1 "title" (dataValue.str "1. Look, then choose")
-      dataValue.obj_put _q_t1 "text" (dataValue.str "Pick your scanner on the left. Put a page on the glass and click Overview for a quick look, then drag a box around what you want.")
-      _q_t2 = dataValue.new_obj
-      dataValue.obj_put _q_t2 "icon" (dataValue.str "document-scan|scanner")
-      dataValue.obj_put _q_t2 "title" (dataValue.str "2. Scan")
-      dataValue.obj_put _q_t2 "text" (dataValue.str "Choose the kind of picture and the resolution on the right and click Scan. Scan as many pages as you like; with a document feeder, Scan does them all.")
-      _q_t3 = dataValue.new_obj
-      dataValue.obj_put _q_t3 "icon" (dataValue.str "document-save")
-      dataValue.obj_put _q_t3 "title" (dataValue.str "3. Fix and save")
-      dataValue.obj_put _q_t3 "text" (dataValue.str "Drag pages in the tray to reorder them; hover for rotate and delete. Then Save… makes one PDF (searchable if you like) or a picture per page.")
-      (dataValue.arr [(dataValue.object _q_t0), (dataValue.object _q_t1), (dataValue.object _q_t2), (dataValue.object _q_t3)])
-    ui.live "title" fn (s:ui.Scope) -> ui.Value
-      (dataValue.get (dataValue.get_idx (ui.lookup s "steps") (ui.lookup s "step")) "title")
-    ui.live "closePolicy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Popup") "NoAutoClose")
+    step: 0.0
+    steps:
+      value0 = new_obj
+      obj_put value0 "icon" (str "scanner")
+      obj_put value0 "title" (str "Welcome to Sheaf")
+      obj_put value0 "text" (str "Sheaf scans documents and photos from your scanner, USB or network, and saves them as PDFs or pictures.")
+      value1 = new_obj
+      obj_put value1 "icon" (str "zoom-fit-best|view-preview")
+      obj_put value1 "title" (str "1. Look, then choose")
+      obj_put value1 "text" (str "Pick your scanner on the left. Put a page on the glass and click Overview for a quick look, then drag a box around what you want.")
+      value2 = new_obj
+      obj_put value2 "icon" (str "document-scan|scanner")
+      obj_put value2 "title" (str "2. Scan")
+      obj_put value2 "text" (str "Choose the kind of picture and the resolution on the right and click Scan. Scan as many pages as you like; with a document feeder, Scan does them all.")
+      value3 = new_obj
+      obj_put value3 "icon" (str "document-save")
+      obj_put value3 "title" (str "3. Fix and save")
+      obj_put value3 "text" (str "Drag pages in the tray to reorder them; hover for rotate and delete. Then Save… makes one PDF (searchable if you like) or a picture per page.")
+      (arr [(object value0), (object value1), (object value2), (object value3)])
+    title:
+      (get (get_idx (ui.lookup s "steps") (ui.lookup s "step")) "title")
+    closePolicy: get (ui.lookup s "Popup") "NoAutoClose"
     ui.references "buttons" [1, 2, 3]
     ui.on "aboutToShow" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.assign context scopeObject locals "step" (dataValue.num 0.0))
-      dataValue.undefined
-    ui.Widget "PushButton"
-      ui.text "text" "Skip"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        (dataValue.lt (dataValue.get (ui.lookup s "w") "step") (dataValue.sub (dataValue.get (dataValue.get (ui.lookup s "w") "steps") "length") (dataValue.num 1.0)))
-      ui.text "tip" "Close the tour"
+      locals = rootScope
+      assign context scopeObject locals "step" (num 0.0)
+      undefined
+    PushButton
+      text: "Skip"
+      visible:
+        (lt (get (ui.lookup s "w") "step") (sub (get (get (ui.lookup s "w") "steps") "length") (num 1.0)))
+      tip: "Close the tour"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "w") "close" [])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "w") "finished" [])
-        dataValue.undefined
-    ui.Widget "PushButton"
-      ui.text "text" "Back"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.gt (dataValue.get (ui.lookup s "w") "step") (dataValue.num 0.0))
+        locals = rootScope
+        call_method (lookup context scopeObject locals "w") "close" []
+        call_method (lookup context scopeObject locals "w") "finished" []
+        undefined
+    PushButton
+      text: "Back"
+      visible: gt (get (ui.lookup s "w") "step") (num 0.0)
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _q_t6 = (dataValue.lookup context scopeObject locals "w")
-        _q_t4 = dataValue.num (dataValue.to_num (dataValue.get _q_t6 "step"))
-        _q_t5 = dataValue.add _q_t4 (dataValue.num -1.0)
-        _ = dataValue.set _q_t6 "step" _q_t5
-        _ = _q_t4
-        dataValue.undefined
-    ui.Widget "PushButton"
-      ui.flag "primary" true
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        mut _q_t7 = dataValue.undefined
-        if dataValue.truthy (dataValue.lt (dataValue.get (ui.lookup s "w") "step") (dataValue.sub (dataValue.get (dataValue.get (ui.lookup s "w") "steps") "length") (dataValue.num 1.0)))
-          _q_t7 = (dataValue.str "Next")
+        locals = rootScope
+        value6 = (lookup context scopeObject locals "w")
+        value4 = num (to_num (get value6 "step"))
+        value5 = add value4 (num -1.0)
+        set value6 "step" value5
+        undefined
+    PushButton
+      primary: true
+      text:
+        value7 = if truthy (lt (get (ui.lookup s "w") "step") (sub (get (get (ui.lookup s "w") "steps") "length") (num 1.0))) then (str "Next") else (str "Start Scanning")
+        value7
+      ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
+        locals = rootScope
+        if truthy (lt (get (lookup context scopeObject locals "w") "step") (sub (get (get (lookup context scopeObject locals "w") "steps") "length") (num 1.0)))
+          value10 = (lookup context scopeObject locals "w")
+          value8 = num (to_num (get value10 "step"))
+          value9 = add value8 (num 1.0)
+          set value10 "step" value9
+          value8
         else
-          _q_t7 = (dataValue.str "Start Scanning")
-        _q_t7
-      ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        if dataValue.truthy (dataValue.lt (dataValue.get (dataValue.lookup context scopeObject locals "w") "step") (dataValue.sub (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "w") "steps") "length") (dataValue.num 1.0)))
-          _q_t10 = (dataValue.lookup context scopeObject locals "w")
-          _q_t8 = dataValue.num (dataValue.to_num (dataValue.get _q_t10 "step"))
-          _q_t9 = dataValue.add _q_t8 (dataValue.num 1.0)
-          _ = dataValue.set _q_t10 "step" _q_t9
-          _ = _q_t8
-        else
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "w") "close" [])
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "w") "finished" [])
-        dataValue.undefined
-    ui.Widget "Row"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 16.0
-      ui.Widget "GIcon"
-        ui.live "name" fn (s:ui.Scope) -> ui.Value
-          (dataValue.get (dataValue.get_idx (dataValue.get (ui.lookup s "w") "steps") (dataValue.get (ui.lookup s "w") "step")) "icon")
-        ui.num "size" 56.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 72.0))
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          (dataValue.get (dataValue.get_idx (dataValue.get (ui.lookup s "w") "steps") (dataValue.get (ui.lookup s "w") "step")) "text")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-    ui.Widget "GLabel"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.text "text" "Help is always in the Help menu (F1); hover over anything to see what it does."
-      ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
+          call_method (lookup context scopeObject locals "w") "close" []
+          call_method (lookup context scopeObject locals "w") "finished" []
+        undefined
+    Row
+      width: get (ui.lookup s "parent") "width"
+      spacing: 16.0
+      GIcon
+        name:
+          (get (get_idx (get (ui.lookup s "w") "steps") (get (ui.lookup s "w") "step")) "icon")
+        size: 56.0
+      GLabel
+        width:
+          (sub (get (ui.lookup s "parent") "width") (num 72.0))
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        text:
+          (get (get_idx (get (ui.lookup s "w") "steps") (get (ui.lookup s "w") "step")) "text")
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+    GLabel
+      width: get (ui.lookup s "parent") "width"
+      text: "Help is always in the Help menu (F1); hover over anything to see what it does."
+      font.pixelSize: get (ui.lookup s "Theme") "small"
+      color: get (ui.lookup s "Theme") "fgSecondary"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
 
 pub def register -> ()
   ui_items.init

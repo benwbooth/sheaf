@@ -1,206 +1,169 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import undefined, num, bool, seq, get, call_method, mul, rootScope
+from ui_values import truthy, lnot, lookup, str, add, arr, sub
 
 
 pub def buildAbstractButton_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "AbstractButton"
-    ui.id "row"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.readonly "isCurrent" "bool" (dataValue.bool false)
-    ui.live "isCurrent" fn (s:ui.Scope) -> ui.Value
-      (dataValue.seq (dataValue.get (ui.lookup s "modelData") "name") (dataValue.get (ui.lookup s "dl") "current"))
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "list") "width")
-    ui.explicit "height"
-    ui.live "height" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 40.0) (dataValue.get (ui.lookup s "Theme") "pt"))])
-    ui.flag "hoverEnabled" true
+  AbstractButton
+    @id row
+    @property modelData: var = (undefined)
+    @property index: int = (num 0.0)
+    @readonly isCurrent: bool = (bool false)
+    isCurrent:
+      (seq (get (ui.lookup s "modelData") "name") (get (ui.lookup s "dl") "current"))
+    width: get (ui.lookup s "list") "width"
+    height:
+      (call_method (ui.lookup s "Math") "round" [(mul (num 40.0) (get (ui.lookup s "Theme") "pt"))])
+    hoverEnabled: true
     ui.reference "background" 1
     ui.reference "contentItem" 2
     ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "isCurrent"))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "dl") "pick" [(dataValue.get (dataValue.lookup context scopeObject locals "modelData") "name")])
-      dataValue.undefined
-    ui.Widget "Rectangle"
-      ui.live "radius" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "radius")
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t0 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "row") "isCurrent")
-          _q_t0 = (dataValue.get (ui.lookup s "Theme") "accent")
+      locals = rootScope
+      if truthy (lnot (lookup context scopeObject locals "isCurrent"))
+        call_method (lookup context scopeObject locals "dl") "pick" [(get (lookup context scopeObject locals "modelData") "name")]
+      undefined
+    Rectangle
+      radius: get (ui.lookup s "Theme") "radius"
+      color:
+        mut value0 = undefined
+        if truthy (get (ui.lookup s "row") "isCurrent")
+          value0 = (get (ui.lookup s "Theme") "accent")
         else
-          mut _q_t1 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "row") "hovered")
-            _q_t1 = (dataValue.get (ui.lookup s "Theme") "hover")
-          else
-            _q_t1 = (dataValue.str "transparent")
-          _q_t0 = _q_t1
-        _q_t0
-    ui.Widget "Item"
-      ui.Widget "GIcon"
-        ui.id "ic"
-        ui.num "x" 6.0
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.num "size" 24.0
-        ui.live "name" fn (s:ui.Scope) -> ui.Value
-          mut _q_t2 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "connection") (dataValue.str "network"))
-            _q_t2 = (dataValue.str "printer-network|network-wireless|scanner")
-          else
-            _q_t2 = (dataValue.str "scanner|printer")
-          _q_t2
-      ui.Widget "Column"
-        ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ic") "right") "anchors"
-        ui.value "leftMargin" (dataValue.num 8.0) "anchors"
-        ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.Widget "GLabel"
-          ui.explicit "width"
-          ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-          ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "label")
-          ui.live "color" fn (s:ui.Scope) -> ui.Value
-            mut _q_t3 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "row") "isCurrent")
-              _q_t3 = (dataValue.get (ui.lookup s "Theme") "accentText")
+          value1 = if truthy (get (ui.lookup s "row") "hovered") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
+          value0 = value1
+        value0
+    Item
+      GIcon
+        @id ic
+        x: 6.0
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        size: 24.0
+        name:
+          value2 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network")) then (str "printer-network|network-wireless|scanner") else (str "scanner|printer")
+          value2
+      Column
+        anchors.left: get (ui.lookup s "ic") "right"
+        ui.value "leftMargin" (num 8.0) "anchors"
+        anchors.right: get (ui.lookup s "parent") "right"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        GLabel
+          width: get (ui.lookup s "parent") "width"
+          text: get (get (ui.lookup s "row") "modelData") "label"
+          color:
+            value3 = if truthy (get (ui.lookup s "row") "isCurrent") then (get (ui.lookup s "Theme") "accentText") else (get (ui.lookup s "Theme") "fg")
+            value3
+        GLabel
+          width: get (ui.lookup s "parent") "width"
+          text:
+            mut value4 = undefined
+            if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network"))
+              value4 = (str "Network")
             else
-              _q_t3 = (dataValue.get (ui.lookup s "Theme") "fg")
-            _q_t3
-        ui.Widget "GLabel"
-          ui.explicit "width"
-          ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-          ui.live "text" fn (s:ui.Scope) -> ui.Value
-            mut _q_t4 = dataValue.undefined
-            if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "connection") (dataValue.str "network"))
-              _q_t4 = (dataValue.str "Network")
-            else
-              mut _q_t5 = dataValue.undefined
-              if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "connection") (dataValue.str "usb"))
-                _q_t5 = (dataValue.str "USB")
-              else
-                _q_t5 = (dataValue.str "Scanner")
-              _q_t4 = _q_t5
-            mut _q_t6 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "kind")
-              _q_t6 = (dataValue.add (dataValue.str " · ") (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "kind"))
-            else
-              _q_t6 = (dataValue.str "")
-            (dataValue.add _q_t4 _q_t6)
-          ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "caption") "font"
-          ui.live "color" fn (s:ui.Scope) -> ui.Value
-            mut _q_t7 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "row") "isCurrent")
-              _q_t7 = (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.num 1.0), (dataValue.num 1.0), (dataValue.num 1.0), (dataValue.num 0.8)])
-            else
-              _q_t7 = (dataValue.get (ui.lookup s "Theme") "fgSecondary")
-            _q_t7
-    ui.Widget "GTip"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "row") "hovered")
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        (dataValue.add (dataValue.add (dataValue.add (dataValue.str "Use ") (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "label")) (dataValue.str "\n")) (dataValue.get (dataValue.get (ui.lookup s "row") "modelData") "name"))
+              value5 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "usb")) then (str "USB") else (str "Scanner")
+              value4 = value5
+            value6 = if truthy (get (get (ui.lookup s "row") "modelData") "kind") then (add (str " · ") (get (get (ui.lookup s "row") "modelData") "kind")) else (str "")
+            (add value4 value6)
+          font.pixelSize: get (ui.lookup s "Theme") "caption"
+          color:
+            value7 = if truthy (get (ui.lookup s "row") "isCurrent") then (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.8)]) else (get (ui.lookup s "Theme") "fgSecondary")
+            value7
+    GTip
+      visible: get (ui.lookup s "row") "hovered"
+      text:
+        (add (add (add (str "Use ") (get (get (ui.lookup s "row") "modelData") "label")) (str "\n")) (get (get (ui.lookup s "row") "modelData") "name"))
 
 pub def build_DeviceList buildRequest:ui_core.BuildReq -> i64
   ui.mount "DeviceList" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "dl"
-    ui.property "devices" "var" (dataValue.undefined)
-    ui.property "current" "string" (dataValue.str "")
-    ui.property "searching" "bool" (dataValue.bool false)
-    ui.property "opening" "bool" (dataValue.bool false)
+  Rectangle
+    @id dl
+    @property devices: var = (undefined)
+    @property current: string = (str "")
+    @property searching: bool = (bool false)
+    @property opening: bool = (bool false)
     ui.signal "pick" ["name"]
     ui.signal "refresh" []
     ui.factoryId "row" "AbstractButton" buildAbstractButton_delegate
-    ui.live "devices" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "current" ""
-    ui.flag "searching" false
-    ui.flag "opening" false
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "sidebar")
-    ui.Widget "Column"
-      ui.id "head"
-      ui.num "x" 12.0
-      ui.num "y" 10.0
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 24.0))
-      ui.num "spacing" 4.0
-      ui.Widget "Item"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.explicit "height"
-        ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "controlHeight")
-        ui.Widget "GLabel"
-          ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-          ui.text "text" "Scanners"
-          ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-          ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.Widget "GButton"
-          ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-          ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-          ui.text "iconName" "view-refresh"
-          ui.num "iconSize" 14.0
-          ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "dl") "searching"))
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Look for scanners again. Network scanners can take a few seconds to answer."), (dataValue.str "refresh")])
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "dl") "refresh" []))
-    ui.Widget "ListView"
-      ui.id "list"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "head") "bottom") "anchors"
-      ui.value "topMargin" (dataValue.num 4.0) "anchors"
-      ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "left") "anchors"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-      ui.value "margins" (dataValue.num 6.0) "anchors"
-      ui.flag "clip" true
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "dl") "devices")
-      ui.num "spacing" 2.0
-      ui.Attached "ScrollBar"
+    devices: arr []
+    current: ""
+    searching: false
+    opening: false
+    color: get (ui.lookup s "Theme") "sidebar"
+    Column
+      @id head
+      x: 12.0
+      y: 10.0
+      width:
+        (sub (get (ui.lookup s "parent") "width") (num 24.0))
+      spacing: 4.0
+      Item
+        width: get (ui.lookup s "parent") "width"
+        height: get (ui.lookup s "Theme") "controlHeight"
+        GLabel
+          anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+          text: "Scanners"
+          font.pixelSize: get (ui.lookup s "Theme") "small"
+          font.weight: get (ui.lookup s "Font") "DemiBold"
+          color: get (ui.lookup s "Theme") "fgSecondary"
+        GButton
+          anchors.right: get (ui.lookup s "parent") "right"
+          anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+          iconName: "view-refresh"
+          iconSize: 14.0
+          enabled: lnot (get (ui.lookup s "dl") "searching")
+          tip:
+            (call_method (ui.lookup s "Help") "tip" [(str "Look for scanners again. Network scanners can take a few seconds to answer."), (str "refresh")])
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "dl") "refresh" []))
+    ListView
+      @id list
+      anchors.top: get (ui.lookup s "head") "bottom"
+      ui.value "topMargin" (num 4.0) "anchors"
+      anchors.left: get (ui.lookup s "parent") "left"
+      anchors.right: get (ui.lookup s "parent") "right"
+      anchors.bottom: get (ui.lookup s "parent") "bottom"
+      ui.value "margins" (num 6.0) "anchors"
+      clip: true
+      model: get (ui.lookup s "dl") "devices"
+      spacing: 2.0
+      @attached ScrollBar
         ui.reference "vertical" 6
       ui.delegate "delegate" "AbstractButton" buildAbstractButton_delegate
       ui.leaf "GScrollBar"
-      ui.Widget "Column"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "list") "count") (dataValue.num 0.0))
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "list") "width") (dataValue.num 12.0))
-        ui.num "x" 6.0
-        ui.num "y" 8.0
-        ui.num "spacing" 8.0
-        ui.Widget "GLabel"
-          ui.explicit "width"
-          ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-          ui.live "text" fn (s:ui.Scope) -> ui.Value
-            mut _q_t9 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "dl") "searching")
-              _q_t9 = (dataValue.str "Looking for scanners…")
-            else
-              _q_t9 = (dataValue.str "No scanners found.")
-            _q_t9
-          ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-        ui.Widget "GLabel"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "dl") "searching"))
-          ui.explicit "width"
-          ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-          ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-          ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-          ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-          ui.text "text" "Check that the scanner is turned on and connected (USB cable, or the same network as this computer), then click ↻.\n\nSee Help › My scanner isn't in the list."
-    ui.Widget "BusyDots"
-      ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-      ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-      ui.value "bottomMargin" (dataValue.num 12.0) "anchors"
-      ui.live "running" fn (s:ui.Scope) -> ui.Value
-        mut _q_t10 = (dataValue.get (ui.lookup s "dl") "searching")
-        if not (dataValue.truthy _q_t10)
-          _q_t10 = (dataValue.get (ui.lookup s "dl") "opening")
-        _q_t10
+      Column
+        visible: seq (get (ui.lookup s "list") "count") (num 0.0)
+        width: sub (get (ui.lookup s "list") "width") (num 12.0)
+        x: 6.0
+        y: 8.0
+        spacing: 8.0
+        GLabel
+          width: get (ui.lookup s "parent") "width"
+          text:
+            value9 = if truthy (get (ui.lookup s "dl") "searching") then (str "Looking for scanners…") else (str "No scanners found.")
+            value9
+          font.weight: get (ui.lookup s "Font") "DemiBold"
+        GLabel
+          visible: lnot (get (ui.lookup s "dl") "searching")
+          width: get (ui.lookup s "parent") "width"
+          wrapMode: get (ui.lookup s "Text") "Wrap"
+          elide: get (ui.lookup s "Text") "ElideNone"
+          color: get (ui.lookup s "Theme") "fgSecondary"
+          font.pixelSize: get (ui.lookup s "Theme") "small"
+          text: "Check that the scanner is turned on and connected (USB cable, or the same network as this computer), then click ↻.\n\nSee Help › My scanner isn't in the list."
+    BusyDots
+      anchors.bottom: get (ui.lookup s "parent") "bottom"
+      anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+      ui.value "bottomMargin" (num 12.0) "anchors"
+      running:
+        mut value10 = (get (ui.lookup s "dl") "searching")
+        if not (truthy value10)
+          value10 = (get (ui.lookup s "dl") "opening")
+        value10
 
 pub def register -> ()
   ui_items.init

@@ -1,302 +1,263 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import str, truthy, get, num, mul, sub, undefined, rootScope
+from ui_values import obj_put, arg, new_obj, call_method, lookup, object, set_idx, invoke
+from ui_values import arr, assign, get_idx, fun, Call, Value, seq, lnot
+from ui_values import add, gt, bool
 
 
-pub def buildSettingsSheet__Setting_Setting buildRequest:ui_core.BuildReq -> i64
+pub def buildSettingsSheetSetting_Setting buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Column"
-    ui.property "label" "string" (dataValue.str "")
-    ui.property "help" "string" (dataValue.str "")
+  Column
+    @property label: string = (str "")
+    @property help: string = (str "")
     ui.alias "control" "holder" "data"
     ui.defaultProperty "control"
-    ui.text "label" ""
-    ui.text "help" ""
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t1 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t1 = (dataValue.get (ui.lookup s "parent") "width")
-      else
-        _q_t1 = (dataValue.num 400.0)
-      _q_t1
-    ui.num "spacing" 3.0
-    ui.Widget "Row"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "GLabel"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "label")
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.mul (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 0.42))
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "Medium") "font"
-      ui.Widget "Item"
-        ui.id "holder"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.mul (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 0.58)) (dataValue.num 10.0))
-        ui.explicit "height"
-        ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "controlHeight")
-    ui.Widget "GLabel"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "help")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-      ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "caption") "font"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
+    label: ""
+    help: ""
+    width:
+      value1 = if truthy (ui.lookup s "parent") then (get (ui.lookup s "parent") "width") else (num 400.0)
+      value1
+    spacing: 3.0
+    Row
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      GLabel
+        text: ui.lookup s "label"
+        width:
+          (mul (get (ui.lookup s "parent") "width") (num 0.42))
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        font.weight: get (ui.lookup s "Font") "Medium"
+      Item
+        @id holder
+        width:
+          (sub (mul (get (ui.lookup s "parent") "width") (num 0.58)) (num 10.0))
+        height: get (ui.lookup s "Theme") "controlHeight"
+    GLabel
+      width: get (ui.lookup s "parent") "width"
+      text: ui.lookup s "help"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
+      font.pixelSize: get (ui.lookup s "Theme") "caption"
+      color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def build_SettingsSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "SettingsSheet" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "st"
-    ui.component "Setting" "SettingsSheet__Setting" buildSettingsSheet__Setting_Setting
-    ui.property "sheaf" "var" (dataValue.undefined)
-    ui.property "settings" "var" (dataValue.undefined)
-    ui.property "languages" "var" (dataValue.undefined)
-    ui.property "folders" "var" (dataValue.undefined)
+  Sheet
+    @id st
+    ui.component "Setting" "SettingsSheet.Setting" buildSettingsSheetSetting_Setting
+    @property sheaf: var = (undefined)
+    @property settings: var = (undefined)
+    @property languages: var = (undefined)
+    @property folders: var = (undefined)
     ui.signal "changed" ["settings"]
     ui.signal "showWelcome" []
     ui.method "put" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "key" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "value" (dataValue.arg arguments 1)
-      _q_t2 = dataValue.new_obj
-      dataValue.obj_put locals "s" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t2), (dataValue.lookup context scopeObject locals "settings")])
-      _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "s") (dataValue.lookup context scopeObject locals "key") (dataValue.lookup context scopeObject locals "value"))
-      _ = (dataValue.invoke context scopeObject locals "changed" [(dataValue.lookup context scopeObject locals "s")])
-      dataValue.undefined
-    ui.live "settings" fn (s:ui.Scope) -> ui.Value
-      _q_t3 = dataValue.new_obj
-      (dataValue.object _q_t3)
-    ui.live "languages" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "folders" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "title" "Settings"
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t4 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t4 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t4 = (dataValue.num 600.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [_q_t4, (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 540.0) (dataValue.get (ui.lookup s "Theme") "pt"))])])
+      locals = rootScope
+      obj_put locals "key" (arg arguments 0)
+      obj_put locals "value" (arg arguments 1)
+      value2 = new_obj
+      obj_put locals "s" (call_method (lookup context scopeObject locals "Object") "assign" [(object value2), (lookup context scopeObject locals "settings")])
+      set_idx (lookup context scopeObject locals "s") (lookup context scopeObject locals "key") (lookup context scopeObject locals "value")
+      invoke context scopeObject locals "changed" [(lookup context scopeObject locals "s")]
+      undefined
+    settings:
+      value3 = new_obj
+      (object value3)
+    languages: arr []
+    folders: arr []
+    title: "Settings"
+    width:
+      value4 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 600.0)
+      (call_method (ui.lookup s "Math") "min" [value4, (call_method (ui.lookup s "Math") "round" [(mul (num 540.0) (get (ui.lookup s "Theme") "pt"))])])
     ui.references "buttons" [1]
     ui.on "aboutToShow" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.assign context scopeObject locals "languages" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.call_method (dataValue.lookup context scopeObject locals "sheaf") "ocrLanguages" [])]))
-      _ = (dataValue.assign context scopeObject locals "folders" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.call_method (dataValue.lookup context scopeObject locals "sheaf") "userFolders" [])]))
-      dataValue.undefined
-    ui.Widget "PushButton"
-      ui.flag "primary" true
-      ui.text "text" "Done"
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "st") "close" []))
-    ui.Widget "Flickable"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.explicit "height"
-      ui.live "height" fn (s:ui.Scope) -> ui.Value
-        mut _q_t5 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "st") "parent")
-          _q_t5 = (dataValue.get (dataValue.get (ui.lookup s "st") "parent") "height")
-        else
-          _q_t5 = (dataValue.num 700.0)
-        (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.get (ui.lookup s "inner") "implicitHeight"), (dataValue.sub _q_t5 (dataValue.num 220.0))])
-      ui.live "contentHeight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "inner") "implicitHeight")
-      ui.flag "clip" true
-      ui.Attached "ScrollBar"
+      locals = rootScope
+      assign context scopeObject locals "languages" (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "sheaf") "ocrLanguages" [])])
+      assign context scopeObject locals "folders" (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "sheaf") "userFolders" [])])
+      undefined
+    PushButton
+      primary: true
+      text: "Done"
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "st") "close" []))
+    Flickable
+      width: get (ui.lookup s "parent") "width"
+      height:
+        value5 = if truthy (get (ui.lookup s "st") "parent") then (get (get (ui.lookup s "st") "parent") "height") else (num 700.0)
+        (call_method (ui.lookup s "Math") "min" [(get (ui.lookup s "inner") "implicitHeight"), (sub value5 (num 220.0))])
+      contentHeight: get (ui.lookup s "inner") "implicitHeight"
+      clip: true
+      @attached ScrollBar
         ui.reference "vertical" 3
       ui.leaf "GScrollBar"
-      ui.Widget "Column"
-        ui.id "inner"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 14.0))
-        ui.num "spacing" 14.0
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Appearance"
-          ui.text "help" "Automatic follows the desktop's light or dark mode (hearth's setting)."
-          ui.Widget "GCombo"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "model" fn (s:ui.Scope) -> ui.Value
-              (dataValue.arr [(dataValue.str "Automatic"), (dataValue.str "Light"), (dataValue.str "Dark")])
-            ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-              mut _q_t7 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "appearance")
-              if not (dataValue.truthy _q_t7)
-                _q_t7 = (dataValue.str "auto")
-              (dataValue.call_method (dataValue.arr [(dataValue.str "auto"), (dataValue.str "light"), (dataValue.str "dark")]) "indexOf" [_q_t7])
-            ui.text "tip" "Light or dark windows."
+      Column
+        @id inner
+        width:
+          (sub (get (ui.lookup s "parent") "width") (num 14.0))
+        spacing: 14.0
+        SettingsSheet.Setting
+          label: "Appearance"
+          help: "Automatic follows the desktop's light or dark mode (hearth's setting)."
+          GCombo
+            anchors.fill: ui.lookup s "parent"
+            model:
+              (arr [(str "Automatic"), (str "Light"), (str "Dark")])
+            currentIndex:
+              value7 = orDefault (get (get (ui.lookup s "st") "settings") "appearance") (str "auto")
+              (call_method (arr [(str "auto"), (str "light"), (str "dark")]) "indexOf" [value7])
+            tip: "Light or dark windows."
             ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-              locals = dataValue.rootScope
-              dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-              (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "put" [(dataValue.str "appearance"), (dataValue.get_idx (dataValue.arr [(dataValue.str "auto"), (dataValue.str "light"), (dataValue.str "dark")]) (dataValue.lookup context scopeObject locals "i"))])
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Save as"
-          ui.text "help" "The format Save… suggests. PDF puts every page in one document."
-          ui.Widget "GCombo"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "model" fn (s:ui.Scope) -> ui.Value
-              (dataValue.arr [(dataValue.str "PDF"), (dataValue.str "PNG"), (dataValue.str "JPEG")])
-            ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-              mut _q_t8 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "format")
-              if not (dataValue.truthy _q_t8)
-                _q_t8 = (dataValue.str "pdf")
-              (dataValue.call_method (dataValue.arr [(dataValue.str "pdf"), (dataValue.str "png"), (dataValue.str "jpeg")]) "indexOf" [_q_t8])
-            ui.text "tip" "The suggested file format."
+              locals = rootScope
+              obj_put locals "i" (arg arguments 0)
+              (call_method (lookup context scopeObject locals "st") "put" [(str "appearance"), (get_idx (arr [(str "auto"), (str "light"), (str "dark")]) (lookup context scopeObject locals "i"))])
+        SettingsSheet.Setting
+          label: "Save as"
+          help: "The format Save… suggests. PDF puts every page in one document."
+          GCombo
+            anchors.fill: ui.lookup s "parent"
+            model:
+              (arr [(str "PDF"), (str "PNG"), (str "JPEG")])
+            currentIndex:
+              value8 = orDefault (get (get (ui.lookup s "st") "settings") "format") (str "pdf")
+              (call_method (arr [(str "pdf"), (str "png"), (str "jpeg")]) "indexOf" [value8])
+            tip: "The suggested file format."
             ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-              locals = dataValue.rootScope
-              dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-              (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "put" [(dataValue.str "format"), (dataValue.get_idx (dataValue.arr [(dataValue.str "pdf"), (dataValue.str "png"), (dataValue.str "jpeg")]) (dataValue.lookup context scopeObject locals "i"))])
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Name"
-          ui.text "help" "The name Save… suggests. {date} becomes today's date, {time} the time."
-          ui.Widget "GField"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "text" fn (s:ui.Scope) -> ui.Value
-              mut _q_t9 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "name_pattern")
-              if not (dataValue.truthy _q_t9)
-                _q_t9 = (dataValue.str "")
-              _q_t9
-            ui.text "tip" "For example: Scan {date} at {time}"
-            ui.action "editingFinished" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "st") "put" [(dataValue.str "name_pattern"), (ui.lookup s "text")]))
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Save in"
-          ui.text "help" "The folder Save… suggests. Save… can always choose another."
-          ui.Widget "GCombo"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
+              locals = rootScope
+              obj_put locals "i" (arg arguments 0)
+              (call_method (lookup context scopeObject locals "st") "put" [(str "format"), (get_idx (arr [(str "pdf"), (str "png"), (str "jpeg")]) (lookup context scopeObject locals "i"))])
+        SettingsSheet.Setting
+          label: "Name"
+          help: "The name Save… suggests. {date} becomes today's date, {time} the time."
+          GField
+            anchors.fill: ui.lookup s "parent"
+            text:
+              value9 = orDefault (get (get (ui.lookup s "st") "settings") "name_pattern") (str "")
+              value9
+            tip: "For example: Scan {date} at {time}"
+            ui.action "editingFinished" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "st") "put" [(str "name_pattern"), (ui.lookup s "text")]))
+        SettingsSheet.Setting
+          label: "Save in"
+          help: "The folder Save… suggests. Save… can always choose another."
+          GCombo
+            anchors.fill: ui.lookup s "parent"
             ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-              locals = dataValue.rootScope
-              (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "st") "folders") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.get (dataValue.arg invocation.args 0) "name")))])
+              locals = rootScope
+              (call_method (get (lookup context scopeObject locals "st") "folders") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "name")))])
             ui.bind "currentIndex" fn (context:i64, scopeObject:i64) -> ui.Value
-              locals = dataValue.rootScope
-              (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "st") "folders") "findIndex" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.seq (dataValue.get (dataValue.arg invocation.args 0) "path") (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "st") "settings") "save_folder"))))])
-            ui.live "displayText" fn (s:ui.Scope) -> ui.Value
-              mut _q_t10 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "save_folder")
-              if not (dataValue.truthy _q_t10)
-                _q_t10 = (dataValue.str "")
-              _q_t10
-            ui.text "tip" "The suggested folder."
+              locals = rootScope
+              (call_method (get (lookup context scopeObject locals "st") "folders") "findIndex" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "path") (get (get (lookup context scopeObject locals "st") "settings") "save_folder"))))])
+            displayText:
+              value10 = orDefault (get (get (ui.lookup s "st") "settings") "save_folder") (str "")
+              value10
+            tip: "The suggested folder."
             ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-              locals = dataValue.rootScope
-              dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-              (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "put" [(dataValue.str "save_folder"), (dataValue.get (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "st") "folders") (dataValue.lookup context scopeObject locals "i")) "path")])
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "After saving"
-          ui.text "help" "What happens once the file is saved."
-          ui.Widget "GCombo"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "model" fn (s:ui.Scope) -> ui.Value
-              (dataValue.arr [(dataValue.str "Show it in Grove"), (dataValue.str "Open it"), (dataValue.str "Nothing")])
-            ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-              mut _q_t11 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "after_save")
-              if not (dataValue.truthy _q_t11)
-                _q_t11 = (dataValue.str "grove")
-              (dataValue.call_method (dataValue.arr [(dataValue.str "grove"), (dataValue.str "open"), (dataValue.str "nothing")]) "indexOf" [_q_t11])
-            ui.text "tip" "Show the saved file in the file manager, open it, or do nothing."
+              locals = rootScope
+              obj_put locals "i" (arg arguments 0)
+              (call_method (lookup context scopeObject locals "st") "put" [(str "save_folder"), (get (get_idx (get (lookup context scopeObject locals "st") "folders") (lookup context scopeObject locals "i")) "path")])
+        SettingsSheet.Setting
+          label: "After saving"
+          help: "What happens once the file is saved."
+          GCombo
+            anchors.fill: ui.lookup s "parent"
+            model:
+              (arr [(str "Show it in Grove"), (str "Open it"), (str "Nothing")])
+            currentIndex:
+              value11 = orDefault (get (get (ui.lookup s "st") "settings") "after_save") (str "grove")
+              (call_method (arr [(str "grove"), (str "open"), (str "nothing")]) "indexOf" [value11])
+            tip: "Show the saved file in the file manager, open it, or do nothing."
             ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-              locals = dataValue.rootScope
-              dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-              (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "put" [(dataValue.str "after_save"), (dataValue.get_idx (dataValue.arr [(dataValue.str "grove"), (dataValue.str "open"), (dataValue.str "nothing")]) (dataValue.lookup context scopeObject locals "i"))])
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Picture quality"
-          ui.text "help" "For JPEG files and the pictures inside PDFs. Higher keeps more detail; lower makes smaller files."
-          ui.Widget "Row"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.num "spacing" 8.0
-            ui.Widget "GSlider"
-              ui.explicit "width"
-              ui.live "width" fn (s:ui.Scope) -> ui.Value
-                (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 50.0))
-              ui.num "from" 30.0
-              ui.num "to" 100.0
-              ui.num "stepSize" 5.0
-              ui.live "value" fn (s:ui.Scope) -> ui.Value
-                mut _q_t12 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "jpeg_quality")
-                if not (dataValue.truthy _q_t12)
-                  _q_t12 = (dataValue.num 85.0)
-                _q_t12
-              ui.text "tip" "JPEG quality"
+              locals = rootScope
+              obj_put locals "i" (arg arguments 0)
+              (call_method (lookup context scopeObject locals "st") "put" [(str "after_save"), (get_idx (arr [(str "grove"), (str "open"), (str "nothing")]) (lookup context scopeObject locals "i"))])
+        SettingsSheet.Setting
+          label: "Picture quality"
+          help: "For JPEG files and the pictures inside PDFs. Higher keeps more detail; lower makes smaller files."
+          Row
+            anchors.fill: ui.lookup s "parent"
+            spacing: 8.0
+            GSlider
+              width:
+                (sub (get (ui.lookup s "parent") "width") (num 50.0))
+              from: 30.0
+              to: 100.0
+              stepSize: 5.0
+              value:
+                value12 = orDefault (get (get (ui.lookup s "st") "settings") "jpeg_quality") (num 85.0)
+                value12
+              tip: "JPEG quality"
               ui.on "pressedChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-                locals = dataValue.rootScope
-                if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "pressed"))
-                  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "put" [(dataValue.str "jpeg_quality"), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.lookup context scopeObject locals "value")])])
-                dataValue.undefined
-            ui.Widget "GLabel"
-              ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-              ui.live "text" fn (s:ui.Scope) -> ui.Value
-                mut _q_t13 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "jpeg_quality")
-                if not (dataValue.truthy _q_t13)
-                  _q_t13 = (dataValue.num 85.0)
-                (dataValue.add _q_t13 (dataValue.str "%"))
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Searchable PDFs"
-          ui.text "help" "Recognise the words on each page when saving a PDF, so it can be searched and its text copied."
-          ui.Widget "GSwitch"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-              (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "st") "languages") "length") (dataValue.num 0.0))
-            ui.live "checked" fn (s:ui.Scope) -> ui.Value
-              (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "ocr") (dataValue.bool true))
-            ui.text "tip" "Text recognition (OCR) on by default in Save…"
-            ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "st") "put" [(dataValue.str "ocr"), (ui.lookup s "checked")]))
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Text language"
-          ui.live "help" fn (s:ui.Scope) -> ui.Value
-            mut _q_t14 = dataValue.undefined
-            if dataValue.truthy (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "st") "languages") "length") (dataValue.num 0.0))
-              _q_t14 = (dataValue.str "The language text recognition reads.")
-            else
-              _q_t14 = (dataValue.str "Text recognition isn't installed.")
-            _q_t14
-          ui.Widget "GCombo"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-              (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "st") "languages") "length") (dataValue.num 0.0))
-            ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "st") "languages")
-            ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-              mut _q_t15 = (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "ocr_language")
-              if not (dataValue.truthy _q_t15)
-                _q_t15 = (dataValue.str "eng")
-              (dataValue.call_method (dataValue.get (ui.lookup s "st") "languages") "indexOf" [_q_t15])
-            ui.text "tip" "Language of the scanned text (tesseract language code)."
+                locals = rootScope
+                if truthy (lnot (lookup context scopeObject locals "pressed"))
+                  call_method (lookup context scopeObject locals "st") "put" [(str "jpeg_quality"), (call_method (lookup context scopeObject locals "Math") "round" [(lookup context scopeObject locals "value")])]
+                undefined
+            GLabel
+              anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+              text:
+                value13 = orDefault (get (get (ui.lookup s "st") "settings") "jpeg_quality") (num 85.0)
+                (add value13 (str "%"))
+        SettingsSheet.Setting
+          label: "Searchable PDFs"
+          help: "Recognise the words on each page when saving a PDF, so it can be searched and its text copied."
+          GSwitch
+            anchors.fill: ui.lookup s "parent"
+            enabled:
+              (gt (get (get (ui.lookup s "st") "languages") "length") (num 0.0))
+            checked:
+              (seq (get (get (ui.lookup s "st") "settings") "ocr") (bool true))
+            tip: "Text recognition (OCR) on by default in Save…"
+            ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "st") "put" [(str "ocr"), (ui.lookup s "checked")]))
+        SettingsSheet.Setting
+          label: "Text language"
+          help:
+            value14 = if truthy (gt (get (get (ui.lookup s "st") "languages") "length") (num 0.0)) then (str "The language text recognition reads.") else (str "Text recognition isn't installed.")
+            value14
+          GCombo
+            anchors.fill: ui.lookup s "parent"
+            enabled:
+              (gt (get (get (ui.lookup s "st") "languages") "length") (num 0.0))
+            model: get (ui.lookup s "st") "languages"
+            currentIndex:
+              value15 = orDefault (get (get (ui.lookup s "st") "settings") "ocr_language") (str "eng")
+              (call_method (get (ui.lookup s "st") "languages") "indexOf" [value15])
+            tip: "Language of the scanned text (tesseract language code)."
             ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-              locals = dataValue.rootScope
-              dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-              (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "put" [(dataValue.str "ocr_language"), (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "st") "languages") (dataValue.lookup context scopeObject locals "i"))])
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Straighten new pages"
-          ui.text "help" "Level every page as it's scanned (also on the scan panel)."
-          ui.Widget "GSwitch"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "checked" fn (s:ui.Scope) -> ui.Value
-              (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "auto_straighten") (dataValue.bool true))
-            ui.text "tip" "Straighten each new page automatically."
-            ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "st") "put" [(dataValue.str "auto_straighten"), (ui.lookup s "checked")]))
-        ui.Widget "SettingsSheet__Setting"
-          ui.text "label" "Crop new pages"
-          ui.text "help" "Trim the empty glass around each page as it's scanned (also on the scan panel)."
-          ui.Widget "GSwitch"
-            ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-            ui.live "checked" fn (s:ui.Scope) -> ui.Value
-              (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "st") "settings") "auto_crop") (dataValue.bool true))
-            ui.text "tip" "Crop each new page automatically."
-            ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "st") "put" [(dataValue.str "auto_crop"), (ui.lookup s "checked")]))
-        ui.Widget "PushButton"
-          ui.text "text" "Show the Welcome Tour"
-          ui.text "tip" "The short introduction shown the first time sheaf starts."
+              locals = rootScope
+              obj_put locals "i" (arg arguments 0)
+              (call_method (lookup context scopeObject locals "st") "put" [(str "ocr_language"), (get_idx (get (lookup context scopeObject locals "st") "languages") (lookup context scopeObject locals "i"))])
+        SettingsSheet.Setting
+          label: "Straighten new pages"
+          help: "Level every page as it's scanned (also on the scan panel)."
+          GSwitch
+            anchors.fill: ui.lookup s "parent"
+            checked:
+              (seq (get (get (ui.lookup s "st") "settings") "auto_straighten") (bool true))
+            tip: "Straighten each new page automatically."
+            ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "st") "put" [(str "auto_straighten"), (ui.lookup s "checked")]))
+        SettingsSheet.Setting
+          label: "Crop new pages"
+          help: "Trim the empty glass around each page as it's scanned (also on the scan panel)."
+          GSwitch
+            anchors.fill: ui.lookup s "parent"
+            checked:
+              (seq (get (get (ui.lookup s "st") "settings") "auto_crop") (bool true))
+            tip: "Crop each new page automatically."
+            ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "st") "put" [(str "auto_crop"), (ui.lookup s "checked")]))
+        PushButton
+          text: "Show the Welcome Tour"
+          tip: "The short introduction shown the first time sheaf starts."
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "close" [])
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "st") "showWelcome" [])
-            dataValue.undefined
+            locals = rootScope
+            call_method (lookup context scopeObject locals "st") "close" []
+            call_method (lookup context scopeObject locals "st") "showWelcome" []
+            undefined
 
 pub def register -> ()
   ui_items.init
-  ui_core.register_component "SettingsSheet__Setting" "Column" buildSettingsSheet__Setting_Setting
+  ui_core.register_component "SettingsSheet.Setting" "Column" buildSettingsSheetSetting_Setting
   ui_core.register_component "SettingsSheet" "Sheet" build_SettingsSheet

@@ -1,243 +1,245 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, for_of_values, lookup, truthy, seq
+from ui_values import get, nullValue, undefined, invoke, get_idx, num, str, add
+from ui_values import new_obj, arr, object
 
 
-pub def entry context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "id" (dataValue.arg arguments 0)
-  for _q_t0 in dataValue.for_of_values (dataValue.lookup context scopeObject locals "shortcuts")
-    dataValue.obj_put locals "s" _q_t0
-    if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "s") "id") (dataValue.lookup context scopeObject locals "id"))
-      return (dataValue.lookup context scopeObject locals "s")
-  return dataValue.nullValue
-  dataValue.undefined
+pub def entry context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "id" (arg arguments 0)
+  for value0 in for_of_values (lookup context scopeObject locals "shortcuts")
+    obj_put locals "s" value0
+    if truthy (seq (get (lookup context scopeObject locals "s") "id") (lookup context scopeObject locals "id"))
+      return (lookup context scopeObject locals "s")
+  return nullValue
+  undefined
 
-pub def key context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "id" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "e" (dataValue.invoke context scopeObject locals "entry" [(dataValue.lookup context scopeObject locals "id")])
-  mut _q_t1 = (dataValue.lookup context scopeObject locals "e")
-  if dataValue.truthy _q_t1
-    _q_t1 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "e") "keys") "length")
-  mut _q_t2 = dataValue.undefined
-  if dataValue.truthy _q_t1
-    _q_t2 = (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "e") "keys") (dataValue.num 0.0))
+pub def key context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "id" (arg arguments 0)
+  obj_put locals "e" (invoke context scopeObject locals "entry" [(lookup context scopeObject locals "id")])
+  mut value1 = (lookup context scopeObject locals "e")
+  if truthy value1
+    value1 = (get (get (lookup context scopeObject locals "e") "keys") "length")
+  mut value2 = undefined
+  if truthy value1
+    value2 = (get_idx (get (lookup context scopeObject locals "e") "keys") (num 0.0))
   else
-    _q_t2 = (dataValue.str "")
-  return _q_t2
-  dataValue.undefined
+    value2 = (str "")
+  return value2
+  undefined
 
-pub def tip context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "text" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "id" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "k" (dataValue.invoke context scopeObject locals "key" [(dataValue.lookup context scopeObject locals "id")])
-  mut _q_t3 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "k")
-    _q_t3 = (dataValue.add (dataValue.add (dataValue.add (dataValue.lookup context scopeObject locals "text") (dataValue.str "  (")) (dataValue.lookup context scopeObject locals "k")) (dataValue.str ")"))
+pub def tip context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "text" (arg arguments 0)
+  obj_put locals "id" (arg arguments 1)
+  obj_put locals "k" (invoke context scopeObject locals "key" [(lookup context scopeObject locals "id")])
+  mut value3 = undefined
+  if truthy (lookup context scopeObject locals "k")
+    value3 = (add (add (add (lookup context scopeObject locals "text") (str "  (")) (lookup context scopeObject locals "k")) (str ")"))
   else
-    _q_t3 = (dataValue.lookup context scopeObject locals "text")
-  return _q_t3
-  dataValue.undefined
+    value3 = (lookup context scopeObject locals "text")
+  return value3
+  undefined
 
-pub def QtObject_value_shortcuts context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t4 = dataValue.new_obj
-  dataValue.obj_put _q_t4 "id" (dataValue.str "overview")
-  dataValue.obj_put _q_t4 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t4 "action" (dataValue.str "Overview (a quick look at what's on the glass)")
-  dataValue.obj_put _q_t4 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+P")])
-  _q_t5 = dataValue.new_obj
-  dataValue.obj_put _q_t5 "id" (dataValue.str "scan")
-  dataValue.obj_put _q_t5 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t5 "action" (dataValue.str "Scan")
-  dataValue.obj_put _q_t5 "keys" (dataValue.arr [(dataValue.str "Ctrl+Return")])
-  _q_t6 = dataValue.new_obj
-  dataValue.obj_put _q_t6 "id" (dataValue.str "stop")
-  dataValue.obj_put _q_t6 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t6 "action" (dataValue.str "Stop scanning")
-  dataValue.obj_put _q_t6 "keys" (dataValue.arr [(dataValue.str "Esc")])
-  _q_t7 = dataValue.new_obj
-  dataValue.obj_put _q_t7 "id" (dataValue.str "wholearea")
-  dataValue.obj_put _q_t7 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t7 "action" (dataValue.str "Scan the whole glass (clear the selection)")
-  dataValue.obj_put _q_t7 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+A")])
-  _q_t8 = dataValue.new_obj
-  dataValue.obj_put _q_t8 "id" (dataValue.str "detect")
-  dataValue.obj_put _q_t8 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t8 "action" (dataValue.str "Select the document found on the overview")
-  dataValue.obj_put _q_t8 "keys" (dataValue.arr [(dataValue.str "Ctrl+D")])
-  _q_t9 = dataValue.new_obj
-  dataValue.obj_put _q_t9 "id" (dataValue.str "moreoptions")
-  dataValue.obj_put _q_t9 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t9 "action" (dataValue.str "More scanner options")
-  dataValue.obj_put _q_t9 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+O")])
-  _q_t10 = dataValue.new_obj
-  dataValue.obj_put _q_t10 "id" (dataValue.str "refresh")
-  dataValue.obj_put _q_t10 "group" (dataValue.str "Scanning")
-  dataValue.obj_put _q_t10 "action" (dataValue.str "Look for scanners again")
-  dataValue.obj_put _q_t10 "keys" (dataValue.arr [(dataValue.str "F5")])
-  _q_t11 = dataValue.new_obj
-  dataValue.obj_put _q_t11 "id" (dataValue.str "rotleft")
-  dataValue.obj_put _q_t11 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t11 "action" (dataValue.str "Rotate left")
-  dataValue.obj_put _q_t11 "keys" (dataValue.arr [(dataValue.str "Ctrl+L")])
-  _q_t12 = dataValue.new_obj
-  dataValue.obj_put _q_t12 "id" (dataValue.str "rotright")
-  dataValue.obj_put _q_t12 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t12 "action" (dataValue.str "Rotate right")
-  dataValue.obj_put _q_t12 "keys" (dataValue.arr [(dataValue.str "Ctrl+R")])
-  _q_t13 = dataValue.new_obj
-  dataValue.obj_put _q_t13 "id" (dataValue.str "straighten")
-  dataValue.obj_put _q_t13 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t13 "action" (dataValue.str "Straighten (fix a tilted page)")
-  dataValue.obj_put _q_t13 "keys" (dataValue.arr [(dataValue.str "Ctrl+T")])
-  _q_t14 = dataValue.new_obj
-  dataValue.obj_put _q_t14 "id" (dataValue.str "autocrop")
-  dataValue.obj_put _q_t14 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t14 "action" (dataValue.str "Crop to the content")
-  dataValue.obj_put _q_t14 "keys" (dataValue.arr [(dataValue.str "Ctrl+K")])
-  _q_t15 = dataValue.new_obj
-  dataValue.obj_put _q_t15 "id" (dataValue.str "crop")
-  dataValue.obj_put _q_t15 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t15 "action" (dataValue.str "Crop by hand (drag a box, then Crop)")
-  dataValue.obj_put _q_t15 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+K")])
-  _q_t16 = dataValue.new_obj
-  dataValue.obj_put _q_t16 "id" (dataValue.str "moveup")
-  dataValue.obj_put _q_t16 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t16 "action" (dataValue.str "Move page earlier")
-  dataValue.obj_put _q_t16 "keys" (dataValue.arr [(dataValue.str "Ctrl+Left")])
-  _q_t17 = dataValue.new_obj
-  dataValue.obj_put _q_t17 "id" (dataValue.str "movedown")
-  dataValue.obj_put _q_t17 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t17 "action" (dataValue.str "Move page later")
-  dataValue.obj_put _q_t17 "keys" (dataValue.arr [(dataValue.str "Ctrl+Right")])
-  _q_t18 = dataValue.new_obj
-  dataValue.obj_put _q_t18 "id" (dataValue.str "delete")
-  dataValue.obj_put _q_t18 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t18 "action" (dataValue.str "Delete the selected pages")
-  dataValue.obj_put _q_t18 "keys" (dataValue.arr [(dataValue.str "Delete"), (dataValue.str "Backspace")])
-  _q_t19 = dataValue.new_obj
-  dataValue.obj_put _q_t19 "id" (dataValue.str "selectall")
-  dataValue.obj_put _q_t19 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t19 "action" (dataValue.str "Select all pages")
-  dataValue.obj_put _q_t19 "keys" (dataValue.arr [(dataValue.str "Ctrl+A")])
-  _q_t20 = dataValue.new_obj
-  dataValue.obj_put _q_t20 "id" (dataValue.str "openpage")
-  dataValue.obj_put _q_t20 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t20 "action" (dataValue.str "Look at a page up close")
-  dataValue.obj_put _q_t20 "keys" (dataValue.arr [(dataValue.str "Return")])
-  _q_t21 = dataValue.new_obj
-  dataValue.obj_put _q_t21 "id" (dataValue.str "prevpage")
-  dataValue.obj_put _q_t21 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t21 "action" (dataValue.str "Previous / next page")
-  dataValue.obj_put _q_t21 "keys" (dataValue.arr [(dataValue.str "Left"), (dataValue.str "Right")])
-  _q_t22 = dataValue.new_obj
-  dataValue.obj_put _q_t22 "id" (dataValue.str "backtoscanner")
-  dataValue.obj_put _q_t22 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t22 "action" (dataValue.str "Back to the scanner")
-  dataValue.obj_put _q_t22 "keys" (dataValue.arr [(dataValue.str "Ctrl+1")])
-  _q_t23 = dataValue.new_obj
-  dataValue.obj_put _q_t23 "id" (dataValue.str "pagesview")
-  dataValue.obj_put _q_t23 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t23 "action" (dataValue.str "Show the selected page")
-  dataValue.obj_put _q_t23 "keys" (dataValue.arr [(dataValue.str "Ctrl+2")])
-  _q_t24 = dataValue.new_obj
-  dataValue.obj_put _q_t24 "id" (dataValue.str "undo")
-  dataValue.obj_put _q_t24 "group" (dataValue.str "Pages")
-  dataValue.obj_put _q_t24 "action" (dataValue.str "Undo")
-  dataValue.obj_put _q_t24 "keys" (dataValue.arr [(dataValue.str "Ctrl+Z")])
-  _q_t25 = dataValue.new_obj
-  dataValue.obj_put _q_t25 "id" (dataValue.str "save")
-  dataValue.obj_put _q_t25 "group" (dataValue.str "File")
-  dataValue.obj_put _q_t25 "action" (dataValue.str "Save…")
-  dataValue.obj_put _q_t25 "keys" (dataValue.arr [(dataValue.str "Ctrl+S")])
-  _q_t26 = dataValue.new_obj
-  dataValue.obj_put _q_t26 "id" (dataValue.str "startover")
-  dataValue.obj_put _q_t26 "group" (dataValue.str "File")
-  dataValue.obj_put _q_t26 "action" (dataValue.str "Start over (remove every page)")
-  dataValue.obj_put _q_t26 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+N")])
-  _q_t27 = dataValue.new_obj
-  dataValue.obj_put _q_t27 "id" (dataValue.str "settings")
-  dataValue.obj_put _q_t27 "group" (dataValue.str "File")
-  dataValue.obj_put _q_t27 "action" (dataValue.str "Settings")
-  dataValue.obj_put _q_t27 "keys" (dataValue.arr [(dataValue.str "Ctrl+,")])
-  _q_t28 = dataValue.new_obj
-  dataValue.obj_put _q_t28 "id" (dataValue.str "sidebar")
-  dataValue.obj_put _q_t28 "group" (dataValue.str "File")
-  dataValue.obj_put _q_t28 "action" (dataValue.str "Show or hide the scanner list")
-  dataValue.obj_put _q_t28 "keys" (dataValue.arr [(dataValue.str "Ctrl+Alt+S")])
-  _q_t29 = dataValue.new_obj
-  dataValue.obj_put _q_t29 "id" (dataValue.str "close")
-  dataValue.obj_put _q_t29 "group" (dataValue.str "File")
-  dataValue.obj_put _q_t29 "action" (dataValue.str "Close the window")
-  dataValue.obj_put _q_t29 "keys" (dataValue.arr [(dataValue.str "Ctrl+W")])
-  _q_t30 = dataValue.new_obj
-  dataValue.obj_put _q_t30 "id" (dataValue.str "quit")
-  dataValue.obj_put _q_t30 "group" (dataValue.str "File")
-  dataValue.obj_put _q_t30 "action" (dataValue.str "Quit")
-  dataValue.obj_put _q_t30 "keys" (dataValue.arr [(dataValue.str "Ctrl+Q")])
-  _q_t31 = dataValue.new_obj
-  dataValue.obj_put _q_t31 "id" (dataValue.str "help")
-  dataValue.obj_put _q_t31 "group" (dataValue.str "Help")
-  dataValue.obj_put _q_t31 "action" (dataValue.str "Sheaf Help")
-  dataValue.obj_put _q_t31 "keys" (dataValue.arr [(dataValue.str "F1")])
-  _q_t32 = dataValue.new_obj
-  dataValue.obj_put _q_t32 "id" (dataValue.str "shortcutlist")
-  dataValue.obj_put _q_t32 "group" (dataValue.str "Help")
-  dataValue.obj_put _q_t32 "action" (dataValue.str "Keyboard shortcuts")
-  dataValue.obj_put _q_t32 "keys" (dataValue.arr [(dataValue.str "Ctrl+/")])
-  (dataValue.arr [(dataValue.object _q_t4), (dataValue.object _q_t5), (dataValue.object _q_t6), (dataValue.object _q_t7), (dataValue.object _q_t8), (dataValue.object _q_t9), (dataValue.object _q_t10), (dataValue.object _q_t11), (dataValue.object _q_t12), (dataValue.object _q_t13), (dataValue.object _q_t14), (dataValue.object _q_t15), (dataValue.object _q_t16), (dataValue.object _q_t17), (dataValue.object _q_t18), (dataValue.object _q_t19), (dataValue.object _q_t20), (dataValue.object _q_t21), (dataValue.object _q_t22), (dataValue.object _q_t23), (dataValue.object _q_t24), (dataValue.object _q_t25), (dataValue.object _q_t26), (dataValue.object _q_t27), (dataValue.object _q_t28), (dataValue.object _q_t29), (dataValue.object _q_t30), (dataValue.object _q_t31), (dataValue.object _q_t32)])
+pub def QtObject_value_shortcuts context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value4 = new_obj
+  obj_put value4 "id" (str "overview")
+  obj_put value4 "group" (str "Scanning")
+  obj_put value4 "action" (str "Overview (a quick look at what's on the glass)")
+  obj_put value4 "keys" (arr [(str "Ctrl+Shift+P")])
+  value5 = new_obj
+  obj_put value5 "id" (str "scan")
+  obj_put value5 "group" (str "Scanning")
+  obj_put value5 "action" (str "Scan")
+  obj_put value5 "keys" (arr [(str "Ctrl+Return")])
+  value6 = new_obj
+  obj_put value6 "id" (str "stop")
+  obj_put value6 "group" (str "Scanning")
+  obj_put value6 "action" (str "Stop scanning")
+  obj_put value6 "keys" (arr [(str "Esc")])
+  value7 = new_obj
+  obj_put value7 "id" (str "wholearea")
+  obj_put value7 "group" (str "Scanning")
+  obj_put value7 "action" (str "Scan the whole glass (clear the selection)")
+  obj_put value7 "keys" (arr [(str "Ctrl+Shift+A")])
+  value8 = new_obj
+  obj_put value8 "id" (str "detect")
+  obj_put value8 "group" (str "Scanning")
+  obj_put value8 "action" (str "Select the document found on the overview")
+  obj_put value8 "keys" (arr [(str "Ctrl+D")])
+  value9 = new_obj
+  obj_put value9 "id" (str "moreoptions")
+  obj_put value9 "group" (str "Scanning")
+  obj_put value9 "action" (str "More scanner options")
+  obj_put value9 "keys" (arr [(str "Ctrl+Shift+O")])
+  value10 = new_obj
+  obj_put value10 "id" (str "refresh")
+  obj_put value10 "group" (str "Scanning")
+  obj_put value10 "action" (str "Look for scanners again")
+  obj_put value10 "keys" (arr [(str "F5")])
+  value11 = new_obj
+  obj_put value11 "id" (str "rotleft")
+  obj_put value11 "group" (str "Pages")
+  obj_put value11 "action" (str "Rotate left")
+  obj_put value11 "keys" (arr [(str "Ctrl+L")])
+  value12 = new_obj
+  obj_put value12 "id" (str "rotright")
+  obj_put value12 "group" (str "Pages")
+  obj_put value12 "action" (str "Rotate right")
+  obj_put value12 "keys" (arr [(str "Ctrl+R")])
+  value13 = new_obj
+  obj_put value13 "id" (str "straighten")
+  obj_put value13 "group" (str "Pages")
+  obj_put value13 "action" (str "Straighten (fix a tilted page)")
+  obj_put value13 "keys" (arr [(str "Ctrl+T")])
+  value14 = new_obj
+  obj_put value14 "id" (str "autocrop")
+  obj_put value14 "group" (str "Pages")
+  obj_put value14 "action" (str "Crop to the content")
+  obj_put value14 "keys" (arr [(str "Ctrl+K")])
+  value15 = new_obj
+  obj_put value15 "id" (str "crop")
+  obj_put value15 "group" (str "Pages")
+  obj_put value15 "action" (str "Crop by hand (drag a box, then Crop)")
+  obj_put value15 "keys" (arr [(str "Ctrl+Shift+K")])
+  value16 = new_obj
+  obj_put value16 "id" (str "moveup")
+  obj_put value16 "group" (str "Pages")
+  obj_put value16 "action" (str "Move page earlier")
+  obj_put value16 "keys" (arr [(str "Ctrl+Left")])
+  value17 = new_obj
+  obj_put value17 "id" (str "movedown")
+  obj_put value17 "group" (str "Pages")
+  obj_put value17 "action" (str "Move page later")
+  obj_put value17 "keys" (arr [(str "Ctrl+Right")])
+  value18 = new_obj
+  obj_put value18 "id" (str "delete")
+  obj_put value18 "group" (str "Pages")
+  obj_put value18 "action" (str "Delete the selected pages")
+  obj_put value18 "keys" (arr [(str "Delete"), (str "Backspace")])
+  value19 = new_obj
+  obj_put value19 "id" (str "selectall")
+  obj_put value19 "group" (str "Pages")
+  obj_put value19 "action" (str "Select all pages")
+  obj_put value19 "keys" (arr [(str "Ctrl+A")])
+  value20 = new_obj
+  obj_put value20 "id" (str "openpage")
+  obj_put value20 "group" (str "Pages")
+  obj_put value20 "action" (str "Look at a page up close")
+  obj_put value20 "keys" (arr [(str "Return")])
+  value21 = new_obj
+  obj_put value21 "id" (str "prevpage")
+  obj_put value21 "group" (str "Pages")
+  obj_put value21 "action" (str "Previous / next page")
+  obj_put value21 "keys" (arr [(str "Left"), (str "Right")])
+  value22 = new_obj
+  obj_put value22 "id" (str "backtoscanner")
+  obj_put value22 "group" (str "Pages")
+  obj_put value22 "action" (str "Back to the scanner")
+  obj_put value22 "keys" (arr [(str "Ctrl+1")])
+  value23 = new_obj
+  obj_put value23 "id" (str "pagesview")
+  obj_put value23 "group" (str "Pages")
+  obj_put value23 "action" (str "Show the selected page")
+  obj_put value23 "keys" (arr [(str "Ctrl+2")])
+  value24 = new_obj
+  obj_put value24 "id" (str "undo")
+  obj_put value24 "group" (str "Pages")
+  obj_put value24 "action" (str "Undo")
+  obj_put value24 "keys" (arr [(str "Ctrl+Z")])
+  value25 = new_obj
+  obj_put value25 "id" (str "save")
+  obj_put value25 "group" (str "File")
+  obj_put value25 "action" (str "Save…")
+  obj_put value25 "keys" (arr [(str "Ctrl+S")])
+  value26 = new_obj
+  obj_put value26 "id" (str "startover")
+  obj_put value26 "group" (str "File")
+  obj_put value26 "action" (str "Start over (remove every page)")
+  obj_put value26 "keys" (arr [(str "Ctrl+Shift+N")])
+  value27 = new_obj
+  obj_put value27 "id" (str "settings")
+  obj_put value27 "group" (str "File")
+  obj_put value27 "action" (str "Settings")
+  obj_put value27 "keys" (arr [(str "Ctrl+,")])
+  value28 = new_obj
+  obj_put value28 "id" (str "sidebar")
+  obj_put value28 "group" (str "File")
+  obj_put value28 "action" (str "Show or hide the scanner list")
+  obj_put value28 "keys" (arr [(str "Ctrl+Alt+S")])
+  value29 = new_obj
+  obj_put value29 "id" (str "close")
+  obj_put value29 "group" (str "File")
+  obj_put value29 "action" (str "Close the window")
+  obj_put value29 "keys" (arr [(str "Ctrl+W")])
+  value30 = new_obj
+  obj_put value30 "id" (str "quit")
+  obj_put value30 "group" (str "File")
+  obj_put value30 "action" (str "Quit")
+  obj_put value30 "keys" (arr [(str "Ctrl+Q")])
+  value31 = new_obj
+  obj_put value31 "id" (str "help")
+  obj_put value31 "group" (str "Help")
+  obj_put value31 "action" (str "Sheaf Help")
+  obj_put value31 "keys" (arr [(str "F1")])
+  value32 = new_obj
+  obj_put value32 "id" (str "shortcutlist")
+  obj_put value32 "group" (str "Help")
+  obj_put value32 "action" (str "Keyboard shortcuts")
+  obj_put value32 "keys" (arr [(str "Ctrl+/")])
+  (arr [(object value4), (object value5), (object value6), (object value7), (object value8), (object value9), (object value10), (object value11), (object value12), (object value13), (object value14), (object value15), (object value16), (object value17), (object value18), (object value19), (object value20), (object value21), (object value22), (object value23), (object value24), (object value25), (object value26), (object value27), (object value28), (object value29), (object value30), (object value31), (object value32)])
 
-pub def QtObject_value_topics context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t33 = dataValue.new_obj
-  dataValue.obj_put _q_t33 "title" (dataValue.str "Scanning a page")
-  dataValue.obj_put _q_t33 "body" (dataValue.str "1. Pick your scanner in the list on the left.\n2. Put the page face down on the glass and click Overview: a quick, rough scan shows what's there.\n3. Drag a box over the part you want (or leave it, to scan the whole glass).\n4. Choose the kind of picture and the resolution on the right, then click Scan.\nThe page appears in the tray at the bottom. Scan more pages the same way; they all go into one document when you save.")
-  _q_t34 = dataValue.new_obj
-  dataValue.obj_put _q_t34 "title" (dataValue.str "Scanning many pages with the document feeder")
-  dataValue.obj_put _q_t34 "body" (dataValue.str "If your scanner has a document feeder (ADF), choose it under Source on the right, put the pages in the feeder and click Scan. Sheaf scans every page until the feeder is empty.\nTo scan both sides of each sheet, choose the source that says Duplex, or turn on Both Sides when your scanner has it.\nAn overview can't be made from the feeder: it needs the flatbed.")
-  _q_t35 = dataValue.new_obj
-  dataValue.obj_put _q_t35 "title" (dataValue.str "Choosing a resolution")
-  dataValue.obj_put _q_t35 "body" (dataValue.str "Resolution is how many dots per inch (dpi) are scanned.\n• 150 dpi: fine for reading on screen and emailing.\n• 300 dpi: the usual choice for documents and for text recognition.\n• 600 dpi or more: photos you want to enlarge or print, small print.\nHigher resolutions take longer and make bigger files.")
-  _q_t36 = dataValue.new_obj
-  dataValue.obj_put _q_t36 "title" (dataValue.str "Kind of picture (colour, gray, text)")
-  dataValue.obj_put _q_t36 "body" (dataValue.str "Colour keeps colours (photos, forms with coloured stamps).\nGray is black and white with shades in between: good for most letters and receipts, and smaller than colour.\nText (line art) is pure black and white: the smallest files, crisp text, but photos turn into dots.")
-  _q_t37 = dataValue.new_obj
-  dataValue.obj_put _q_t37 "title" (dataValue.str "Selecting part of the glass")
-  dataValue.obj_put _q_t37 "body" (dataValue.str "On the overview, drag to draw a box around what you want. Drag inside the box to move it, or drag its corners and edges to change its size.\nDetect Document draws the box around the document sheaf found on the overview.\nWhole Glass removes the box, so the whole glass is scanned.\nThe Size menu on the right has common paper sizes (A4, Letter…).")
-  _q_t38 = dataValue.new_obj
-  dataValue.obj_put _q_t38 "title" (dataValue.str "Fixing pages: rotate, straighten, crop")
-  dataValue.obj_put _q_t38 "body" (dataValue.str "Hover over a page in the tray for quick rotate and delete buttons, or select it and use the Page menu.\nStraighten turns a page that was put on the glass a little crooked so its lines of text are level.\nCrop to Content trims the empty border around what's on the page.\nCrop by Hand: open the page (double-click it), click Crop, drag a box and click Crop again.\nSheaf can straighten and crop every new page by itself: see Straighten and Crop on the right.\nEvery change can be undone with Undo (Ctrl+Z).")
-  _q_t39 = dataValue.new_obj
-  dataValue.obj_put _q_t39 "title" (dataValue.str "Putting pages in order")
-  dataValue.obj_put _q_t39 "body" (dataValue.str "Drag a page in the tray to where it should go, or select it and press Ctrl+Left / Ctrl+Right.\nTo delete pages, select them (Ctrl-click or Shift-click selects several) and press Delete.")
-  _q_t40 = dataValue.new_obj
-  dataValue.obj_put _q_t40 "title" (dataValue.str "Saving")
-  dataValue.obj_put _q_t40 "body" (dataValue.str "Click Save… (Ctrl+S). Give the file a name, choose a folder and a format:\n• PDF: every page in one document. Turn on Searchable Text to recognise the words on the pages, so you can search and copy them.\n• PNG: a picture file per page, without any loss of quality.\n• JPEG: a smaller picture file per page (good for photos).\nAfter saving, sheaf shows the file in Grove (you can change this in Settings).")
-  _q_t41 = dataValue.new_obj
-  dataValue.obj_put _q_t41 "title" (dataValue.str "Searchable text (OCR)")
-  dataValue.obj_put _q_t41 "body" (dataValue.str "When you save a PDF with Searchable Text, sheaf reads the words on each page (text recognition, with tesseract) and puts them invisibly over the picture. You can then search the PDF, select and copy its text.\nIt works best at 300 dpi in gray or colour. The language to read is in Settings.")
-  _q_t42 = dataValue.new_obj
-  dataValue.obj_put _q_t42 "title" (dataValue.str "My scanner isn't in the list")
-  dataValue.obj_put _q_t42 "body" (dataValue.str "• Make sure it's turned on and finished starting up.\n• USB scanners: check the cable; try another port.\n• Network scanners: the computer and the scanner must be on the same network. Most scanners from the last ten years work through AirScan (eSCL).\n• Click ↻ (or press F5) to look again; network scanners can take a few seconds to answer.\n• Some older scanners need a driver from their maker (a SANE backend) installed on the system.")
-  _q_t43 = dataValue.new_obj
-  dataValue.obj_put _q_t43 "title" (dataValue.str "The scanner is busy or doesn't answer")
-  dataValue.obj_put _q_t43 "body" (dataValue.str "Only one app can use a scanner at a time: close other scanning apps. If a scan stopped half way, turn the scanner off and on, then pick it again in the list.")
-  _q_t44 = dataValue.new_obj
-  dataValue.obj_put _q_t44 "title" (dataValue.str "More scanner options")
-  dataValue.obj_put _q_t44 "body" (dataValue.str "Scanner > More Options shows everything your scanner can be set to (brightness, contrast, sharpness, colour correction…). Which ones there are depends on the scanner. Hover over an option to see what it does. Sheaf remembers your choices for each scanner.")
-  (dataValue.arr [(dataValue.object _q_t33), (dataValue.object _q_t34), (dataValue.object _q_t35), (dataValue.object _q_t36), (dataValue.object _q_t37), (dataValue.object _q_t38), (dataValue.object _q_t39), (dataValue.object _q_t40), (dataValue.object _q_t41), (dataValue.object _q_t42), (dataValue.object _q_t43), (dataValue.object _q_t44)])
+pub def QtObject_value_topics context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value33 = new_obj
+  obj_put value33 "title" (str "Scanning a page")
+  obj_put value33 "body" (str "1. Pick your scanner in the list on the left.\n2. Put the page face down on the glass and click Overview: a quick, rough scan shows what's there.\n3. Drag a box over the part you want (or leave it, to scan the whole glass).\n4. Choose the kind of picture and the resolution on the right, then click Scan.\nThe page appears in the tray at the bottom. Scan more pages the same way; they all go into one document when you save.")
+  value34 = new_obj
+  obj_put value34 "title" (str "Scanning many pages with the document feeder")
+  obj_put value34 "body" (str "If your scanner has a document feeder (ADF), choose it under Source on the right, put the pages in the feeder and click Scan. Sheaf scans every page until the feeder is empty.\nTo scan both sides of each sheet, choose the source that says Duplex, or turn on Both Sides when your scanner has it.\nAn overview can't be made from the feeder: it needs the flatbed.")
+  value35 = new_obj
+  obj_put value35 "title" (str "Choosing a resolution")
+  obj_put value35 "body" (str "Resolution is how many dots per inch (dpi) are scanned.\n• 150 dpi: fine for reading on screen and emailing.\n• 300 dpi: the usual choice for documents and for text recognition.\n• 600 dpi or more: photos you want to enlarge or print, small print.\nHigher resolutions take longer and make bigger files.")
+  value36 = new_obj
+  obj_put value36 "title" (str "Kind of picture (colour, gray, text)")
+  obj_put value36 "body" (str "Colour keeps colours (photos, forms with coloured stamps).\nGray is black and white with shades in between: good for most letters and receipts, and smaller than colour.\nText (line art) is pure black and white: the smallest files, crisp text, but photos turn into dots.")
+  value37 = new_obj
+  obj_put value37 "title" (str "Selecting part of the glass")
+  obj_put value37 "body" (str "On the overview, drag to draw a box around what you want. Drag inside the box to move it, or drag its corners and edges to change its size.\nDetect Document draws the box around the document sheaf found on the overview.\nWhole Glass removes the box, so the whole glass is scanned.\nThe Size menu on the right has common paper sizes (A4, Letter…).")
+  value38 = new_obj
+  obj_put value38 "title" (str "Fixing pages: rotate, straighten, crop")
+  obj_put value38 "body" (str "Hover over a page in the tray for quick rotate and delete buttons, or select it and use the Page menu.\nStraighten turns a page that was put on the glass a little crooked so its lines of text are level.\nCrop to Content trims the empty border around what's on the page.\nCrop by Hand: open the page (double-click it), click Crop, drag a box and click Crop again.\nSheaf can straighten and crop every new page by itself: see Straighten and Crop on the right.\nEvery change can be undone with Undo (Ctrl+Z).")
+  value39 = new_obj
+  obj_put value39 "title" (str "Putting pages in order")
+  obj_put value39 "body" (str "Drag a page in the tray to where it should go, or select it and press Ctrl+Left / Ctrl+Right.\nTo delete pages, select them (Ctrl-click or Shift-click selects several) and press Delete.")
+  value40 = new_obj
+  obj_put value40 "title" (str "Saving")
+  obj_put value40 "body" (str "Click Save… (Ctrl+S). Give the file a name, choose a folder and a format:\n• PDF: every page in one document. Turn on Searchable Text to recognise the words on the pages, so you can search and copy them.\n• PNG: a picture file per page, without any loss of quality.\n• JPEG: a smaller picture file per page (good for photos).\nAfter saving, sheaf shows the file in Grove (you can change this in Settings).")
+  value41 = new_obj
+  obj_put value41 "title" (str "Searchable text (OCR)")
+  obj_put value41 "body" (str "When you save a PDF with Searchable Text, sheaf reads the words on each page (text recognition, with tesseract) and puts them invisibly over the picture. You can then search the PDF, select and copy its text.\nIt works best at 300 dpi in gray or colour. The language to read is in Settings.")
+  value42 = new_obj
+  obj_put value42 "title" (str "My scanner isn't in the list")
+  obj_put value42 "body" (str "• Make sure it's turned on and finished starting up.\n• USB scanners: check the cable; try another port.\n• Network scanners: the computer and the scanner must be on the same network. Most scanners from the last ten years work through AirScan (eSCL).\n• Click ↻ (or press F5) to look again; network scanners can take a few seconds to answer.\n• Some older scanners need a driver from their maker (a SANE backend) installed on the system.")
+  value43 = new_obj
+  obj_put value43 "title" (str "The scanner is busy or doesn't answer")
+  obj_put value43 "body" (str "Only one app can use a scanner at a time: close other scanning apps. If a scan stopped half way, turn the scanner off and on, then pick it again in the list.")
+  value44 = new_obj
+  obj_put value44 "title" (str "More scanner options")
+  obj_put value44 "body" (str "Scanner > More Options shows everything your scanner can be set to (brightness, contrast, sharpness, colour correction…). Which ones there are depends on the scanner. Hover over an option to see what it does. Sheaf remembers your choices for each scanner.")
+  (arr [(object value33), (object value34), (object value35), (object value36), (object value37), (object value38), (object value39), (object value40), (object value41), (object value42), (object value43), (object value44)])
 
 pub def build_Help buildRequest:ui_core.BuildReq -> i64
   ui.mount "Help" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "QtObject"
-    ui.readonly "shortcuts" "var" (dataValue.undefined)
-    ui.readonly "topics" "var" (dataValue.undefined)
+  QtObject
+    @readonly shortcuts: var = (undefined)
+    @readonly topics: var = (undefined)
     ui.method "entry" entry
     ui.method "key" key
     ui.method "tip" tip
@@ -246,5 +248,5 @@ def view1 -> ui.Entry
 
 pub def register -> ()
   ui_items.init
-  _q_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
-  ui_core.register_singleton "Help" _q_s
+  local_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
+  ui_core.register_singleton "Help" local_s
