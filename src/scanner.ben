@@ -13,10 +13,10 @@ from sane import Device
 from sane import Sane
 
 pub struct Scanner
-  cmd_tx: Channel[String]
-  ev_rx: Channel[String]
-  cancel: AtomicI64
-  stopped: AtomicI64
+  pub cmd_tx: Channel[String]
+  pub ev_rx: Channel[String]
+  pub cancel: AtomicI64
+  pub stopped: AtomicI64
 
 impl Scanner
   pub def send_cmd self kind:String payload:json.Json=json.null_val -> ()
@@ -41,29 +41,29 @@ impl Scanner
       sync.sleep_ms 5
       tries += 1
 
-def emit_ev tx:Channel[String] kind:String data:json.Json -> ()
+pub def emit_ev tx:Channel[String] kind:String data:json.Json -> ()
   msg = json.stringify (json.from_entries [
     ("ev", json.from_str kind),
     ("data", data)
   ])
   _ = tx.send msg
 
-struct Worker
-  ev_tx: Channel[String]
-  store: Store
-  cancel: AtomicI64
-  live_seq: AtomicI64
-  mut sane_ctx: Option[Sane]
-  mut dev: Option[Device]
+pub struct Worker
+  pub ev_tx: Channel[String]
+  pub store: Store
+  pub cancel: AtomicI64
+  pub live_seq: AtomicI64
+  pub mut sane_ctx: Option[Sane]
+  pub mut dev: Option[Device]
 
 impl Worker
-  def notify self level:String msg:String -> ()
+  pub def notify self level:String msg:String -> ()
     emit_ev self.ev_tx "notify" (json.from_entries [
       ("level", json.from_str level),
       ("message", json.from_str msg)
     ])
 
-  def refresh inout self -> ()
+  pub def refresh inout self -> ()
     emit_ev self.ev_tx "searching" (json.from_bool true)
     mut list_str = "[]"
     if let Some(s) = self.sane_ctx
@@ -74,7 +74,7 @@ impl Worker
       ("devices_json", json.from_str list_str)
     ])
 
-  def send_options self -> ()
+  pub def send_options self -> ()
     mut name = ""
     mut opts_str = "[]"
     if let Some(d) = self.dev
@@ -85,7 +85,7 @@ impl Worker
       ("options_json", json.from_str opts_str)
     ])
 
-  def open inout self name:String saved:json.Json -> ()
+  pub def open inout self name:String saved:json.Json -> ()
     if let Some(old_d) = self.dev
       mut od = old_d
       od.close
@@ -126,7 +126,7 @@ impl Worker
       ("status", json.from_str "")
     ])
 
-  def set_opt inout self name:String value:json.Json -> ()
+  pub def set_opt inout self name:String value:json.Json -> ()
     if self.dev.is_none
       return ()
     mut d = self.dev.unwrap
@@ -135,7 +135,7 @@ impl Worker
     self.dev = Some d
     self.send_options
 
-  def set_quiet inout self name:String v:json.Json -> ()
+  pub def set_quiet inout self name:String v:json.Json -> ()
     if let Some(d_in) = self.dev
       mut d = d_in
       if let Some(o) = d.option name
@@ -143,21 +143,21 @@ impl Worker
           _ = d.set name v
       self.dev = Some d
 
-  def begin_busy self kind:String status:String -> ()
+  pub def begin_busy self kind:String status:String -> ()
     emit_ev self.ev_tx "busy" (json.from_entries [
       ("busy", json.from_bool true),
       ("kind", json.from_str kind),
       ("status", json.from_str status)
     ])
 
-  def end_busy self -> ()
+  pub def end_busy self -> ()
     emit_ev self.ev_tx "busy" (json.from_entries [
       ("busy", json.from_bool false),
       ("kind", json.from_str ""),
       ("status", json.from_str "")
     ])
 
-  def set_area inout self area:Array[f64] has_area:bool -> ()
+  pub def set_area inout self area:Array[f64] has_area:bool -> ()
     if self.dev.is_none
       return ()
     d = self.dev.unwrap
@@ -183,7 +183,7 @@ impl Worker
     self.set_quiet "tl-x" (json.from_f64 (x0 + (c0 * w)))
     self.set_quiet "tl-y" (json.from_f64 (y0 + (c1 * h)))
 
-  def scan_page inout self -> Result[Option[sane.Frame], String]
+  pub def scan_page inout self -> Result[Option[sane.Frame], String]
     if self.dev.is_none
       return Err "No scanner is open."
     mut d = self.dev.unwrap
@@ -210,7 +210,7 @@ impl Worker
     self.dev = Some d
     res
 
-  def preview inout self -> ()
+  pub def preview inout self -> ()
     if self.dev.is_none
       return ()
     self.begin_busy "preview" "Making an overview…"
@@ -284,7 +284,7 @@ impl Worker
           self.notify "error" "The overview failed: $e"
     self.end_busy
 
-  def scan inout self area:Array[f64] has_area:bool straighten:bool crop:bool -> ()
+  pub def scan inout self area:Array[f64] has_area:bool straighten:bool crop:bool -> ()
     if self.dev.is_none
       return ()
     self.begin_busy "scan" "Scanning…"
@@ -347,7 +347,7 @@ impl Worker
       ("message", json.from_str err_msg)
     ])
 
-def worker_loop cmd_rx:Channel[String] ev_tx:Channel[String] store:Store cancel:AtomicI64 -> ()
+pub def worker_loop cmd_rx:Channel[String] ev_tx:Channel[String] store:Store cancel:AtomicI64 -> ()
   sane_ctx = match Sane.init
     Ok(s) -> Some s
     Err(e) ->

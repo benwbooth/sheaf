@@ -1,9 +1,0 @@
-## Auto-ported from build.rs via ben-port v3 (Rust -> BenLang LLVM 21 + Ownership/borrow/inout + C++ importer).
-
-def main -> ()
-  for _for0 in [("sane-backends", "1.0"), ("tesseract", "4.0"), ("lept", "1.70")]
-    mut lib = _for0.0
-    mut min = _for0.1
-    if let Err(e) = (pkg_config_Config_new.atleast_version min).probe lib
-      panic_macro "{lib} not found ({e}); build inside `nix develop`"
-

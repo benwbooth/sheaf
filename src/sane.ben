@@ -33,25 +33,25 @@ pub const FRAME_RED: i64 = 2
 pub const FRAME_GREEN: i64 = 3
 pub const FRAME_BLUE: i64 = 4
 
-const FIXED_SCALE: f64 = 65536.0
+pub const FIXED_SCALE: f64 = 65536.0
 
-struct SaneApi
-  lib: i64
-  fn_init: i64
-  fn_exit: i64
-  fn_get_devices: i64
-  fn_open: i64
-  fn_close: i64
-  fn_get_opt_desc: i64
-  fn_control_opt: i64
-  fn_get_params: i64
-  fn_start: i64
-  fn_read: i64
-  fn_cancel: i64
-  fn_strstatus: i64
+pub struct SaneApi
+  pub lib: i64
+  pub fn_init: i64
+  pub fn_exit: i64
+  pub fn_get_devices: i64
+  pub fn_open: i64
+  pub fn_close: i64
+  pub fn_get_opt_desc: i64
+  pub fn_control_opt: i64
+  pub fn_get_params: i64
+  pub fn_start: i64
+  pub fn_read: i64
+  pub fn_cancel: i64
+  pub fn_strstatus: i64
 
-static mut _SANE_API_LOADED: bool = false
-static mut _SANE_API: SaneApi = SaneApi
+pub static mut _SANE_API_LOADED: bool = false
+pub static mut _SANE_API: SaneApi = SaneApi
   lib: 0
   fn_init: 0
   fn_exit: 0
@@ -66,7 +66,7 @@ static mut _SANE_API: SaneApi = SaneApi
   fn_cancel: 0
   fn_strstatus: 0
 
-def sane_api -> SaneApi
+pub def sane_api -> SaneApi
   if _SANE_API_LOADED
     return _SANE_API
   unsafe
@@ -105,13 +105,13 @@ def sane_api -> SaneApi
   _SANE_API_LOADED = true
   _SANE_API
 
-def read_cstr_safe p:i64 -> String
+pub def read_cstr_safe p:i64 -> String
   if p == 0
     return ""
   unsafe
     ffi.read_cstr p
 
-def read_s32 p:i64 off:i64 -> i64
+pub def read_s32 p:i64 off:i64 -> i64
   unsafe
     ffi.sext_i32 (ffi.read_u32 p off)
 
@@ -137,20 +137,20 @@ pub def status_text s:i64 -> String
         return read_cstr_safe sp
       "SANE error $s"
 
-def check s:i64 -> Result[(), String]
+pub def check s:i64 -> Result[(), String]
   if s == STATUS_GOOD
     return Ok ()
   Err (status_text s)
 
 pub struct DeviceInfo
-  name: String
-  vendor: String
-  model: String
-  kind: String
+  pub name: String
+  pub vendor: String
+  pub model: String
+  pub kind: String
   ## "usb", "network" or "other": for the icon and the list's sections.
-  connection: String
+  pub connection: String
   ## The name to show ("Canon PIXMA TS5300 (network)").
-  label: String
+  pub label: String
 
 impl DeviceInfo
   pub def new name:String vendor:String model:String kind:String -> DeviceInfo
@@ -192,24 +192,24 @@ pub def devices_to_json_str list:Array[DeviceInfo] -> String
 
 ## One scanner option as QML shows it.
 pub struct Opt
-  index: i64
-  name: String
-  title: String
-  desc: String
+  pub index: i64
+  pub name: String
+  pub title: String
+  pub desc: String
   ## bool, int, fixed, string, button, group (serialized as "type" in JSON)
-  kind: String
+  pub kind: String
   ## "", px, bit, mm, dpi, %, µs
-  unit: String
+  pub unit: String
   ## Values in the option (1 for plain options; more for gamma tables).
-  count: i64
-  settable: bool
-  active: bool
-  advanced: bool
-  automatic: bool
+  pub count: i64
+  pub settable: bool
+  pub active: bool
+  pub advanced: bool
+  pub automatic: bool
   ## {min, max, step} for a range; a list of numbers or strings otherwise.
-  range: Option[json.Json]
-  list: Option[Array[json.Json]]
-  value: json.Json
+  pub range: Option[json.Json]
+  pub list: Option[Array[json.Json]]
+  pub value: json.Json
 
 impl Opt
   pub def to_json_val self -> json.Json
@@ -244,34 +244,34 @@ pub def options_to_json_str list:Array[Opt] -> String
 
 ## A finished scan of one page.
 pub struct Frame
-  width: i64
-  height: i64
+  pub width: i64
+  pub height: i64
   ## 1 (gray or line art), 3 (RGB)
-  channels: i64
+  pub channels: i64
   ## 1, 8 or 16
-  depth: i64
+  pub depth: i64
   ## Rows top to bottom: 8-bit samples, 16-bit samples in native byte
   ## order, or for depth 1 one byte per pixel (0 black, 255 white).
-  data: Array[i64]
+  pub data: Array[i64]
 
 ## How a scan is going: called often while reading.
 pub struct Progress
-  fraction: f64
-  rows: i64
-  width: i64
-  channels: i64
-  depth: i64
-  data: Array[i64]
+  pub fraction: f64
+  pub rows: i64
+  pub width: i64
+  pub channels: i64
+  pub depth: i64
+  pub data: Array[i64]
 
 pub struct Sane
-  ready: bool
+  pub ready: bool
 
 pub struct Device
-  h: i64
-  name: String
-  mut options: Array[Opt]
+  pub h: i64
+  pub name: String
+  pub mut options: Array[Opt]
 
-def ensure_system_dbus -> ()
+pub def ensure_system_dbus -> ()
   ## /ben/store's libdbus-1.so.3 defaults to its store-local var/run/dbus/system_bus_socket
   ## instead of the host's /run/dbus/system_bus_socket, causing Avahi (used by sane-escl
   ## and sane-airscan for mDNS network scanner discovery) to fail with "Daemon not running".
@@ -368,18 +368,18 @@ impl Sane
     d.reload
     Ok d
 
-def word_to_json w:i64 fixed:bool -> json.Json
+pub def word_to_json w:i64 fixed:bool -> json.Json
   if fixed
     return json.from_f64 ((w as f64) / FIXED_SCALE)
   json.from_i64 w
 
-def json_num_opt j:json.Json -> Option[f64]
+pub def json_num_opt j:json.Json -> Option[f64]
   if j.is_number
     return Some j.to_f64
   None
 
 ## The allowed value nearest `v`: a list's closest entry, or a range's clamp and step.
-def nearest o:Opt v:f64 -> f64
+pub def nearest o:Opt v:f64 -> f64
   if let Some(list) = o.list
     mut best = v
     mut dist = 1.7976931348623157e308
@@ -451,7 +451,7 @@ impl Device
         _ = ffi.call1 api.fn_close self.h
       self.h = 0
 
-  def get_raw self idx:i64 kind:i64 size:i64 -> json.Json
+  pub def get_raw self idx:i64 kind:i64 size:i64 -> json.Json
     api = sane_api
     if api.fn_control_opt == 0 or self.h == 0
       return json.null_val
@@ -756,7 +756,7 @@ impl Device
         self.finish
         Err e
 
-  def read_frames inout self cancel:AtomicI64 progress_cb:fn (Progress) -> () -> Result[Frame, String]
+  pub def read_frames inout self cancel:AtomicI64 progress_cb:fn (Progress) -> () -> Result[Frame, String]
     api = sane_api
     mut has_frame = false
     mut acc_frame = Frame

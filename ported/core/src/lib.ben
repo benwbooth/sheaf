@@ -1,9 +1,0 @@
-## Auto-ported from lib.rs via ben-port v3 (Rust -> BenLang LLVM 21 + Ownership/borrow/inout + C++ importer).
-
-/// sheaf's scanner, picture and saving code. No Qt here: the app (src/)
-/// drives it from its worker threads.
-# mod export
-# mod imgproc
-# mod pages
-# mod sane
-# mod settings

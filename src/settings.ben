@@ -4,7 +4,7 @@ import fs
 import env
 import path
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -12,7 +12,7 @@ def _ben_trim_start_matches s:String pat:String -> String
     cur = cur[pat.length:]
   cur
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -61,33 +61,33 @@ pub def user_dir key:String -> Path
 
 pub struct Settings
   ## "auto" (follow hearth), "light", "dark"
-  appearance: String
+  pub appearance: String
   ## The scanner used last (opened again at start when it's there).
-  last_device: String
+  pub last_device: String
   ## Scan settings remembered per scanner: {device: {option: value}}.
-  device_options: json.Json
+  pub device_options: json.Json
   ## pdf, png, jpeg
-  format: String
-  jpeg_quality: i64
+  pub format: String
+  pub jpeg_quality: i64
   ## Make PDFs searchable (text recognition).
-  ocr: bool
+  pub ocr: bool
   ## tesseract language codes joined by '+'.
-  ocr_language: String
-  save_folder: String
+  pub ocr_language: String
+  pub save_folder: String
   ## The suggested name: {date} {time} are filled in.
-  name_pattern: String
+  pub name_pattern: String
   ## After saving: "nothing", "grove" (show it in grove), "open".
-  after_save: String
+  pub after_save: String
   ## Straighten / crop each new page.
-  auto_straighten: bool
-  auto_crop: bool
+  pub auto_straighten: bool
+  pub auto_crop: bool
   ## Show the advanced scanner options in More Options.
-  show_advanced: bool
-  welcomed: bool
+  pub show_advanced: bool
+  pub welcomed: bool
   ## Persisted sidebar / right-pane layout.
-  sidebar_shown: bool
-  sidebar_width: i64
-  settings_width: i64
+  pub sidebar_shown: bool
+  pub sidebar_width: i64
+  pub settings_width: i64
 
 impl Settings
   pub def default -> Settings

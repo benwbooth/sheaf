@@ -5,7 +5,7 @@ import image
 from sane import Frame
 from image import DynamicImage
 
-def blank w:i64 h:i64 -> DynamicImage
+pub def blank w:i64 h:i64 -> DynamicImage
   image.gray_from_pixel (if w > 1 then w else 1) (if h > 1 then h else 1) 255
 
 ## A scanned frame as an image. 16-bit scans stay 16-bit.
@@ -120,12 +120,12 @@ pub def rotate img:DynamicImage degrees:i64 -> DynamicImage
     _ -> img
 
 ## A small gray copy for analysis, with the scale from it to the original.
-def analysis_copy img:DynamicImage max_side:i64 -> (DynamicImage, f64)
+pub def analysis_copy img:DynamicImage max_side:i64 -> (DynamicImage, f64)
   g = (shrink img max_side).to_luma8
   gw = if g.width > 1 then g.width else 1
   (g, (img.width as f64) / (gw as f64))
 
-def sort_i64 inout xs:Array[i64] -> ()
+pub def sort_i64 inout xs:Array[i64] -> ()
   n = xs.length
   mut i: i64 = 1
   while i < n
@@ -139,7 +139,7 @@ def sort_i64 inout xs:Array[i64] -> ()
 
 ## The colour around the edges (the lid or the page): the median of the
 ## outermost pixels.
-def border_level g:DynamicImage -> i64
+pub def border_level g:DynamicImage -> i64
   w = g.width
   h = g.height
   if w <= 0 or h <= 0
@@ -177,7 +177,7 @@ def border_level g:DynamicImage -> i64
   255
 
 ## The level that splits ink from paper (Otsu's method).
-def otsu g:DynamicImage -> i64
+pub def otsu g:DynamicImage -> i64
   mut hist: Array[i64] = []
   mut i: i64 = 0
   while i < 256
@@ -218,10 +218,10 @@ def otsu g:DynamicImage -> i64
     k += 1
   level
 
-def deg_to_rad d:f64 -> f64
+pub def deg_to_rad d:f64 -> f64
   (d * 3.14159265358979323846) / 180.0
 
-def profile_score ink_x:Array[f64] ink_y:Array[f64] bins:i64 diag:f64 deg:f64 -> f64
+pub def profile_score ink_x:Array[f64] ink_y:Array[f64] bins:i64 diag:f64 deg:f64 -> f64
   rad = deg_to_rad deg
   s = math.sin rad
   c = math.cos rad
@@ -477,7 +477,7 @@ pub def autocrop img:DynamicImage -> (DynamicImage, bool)
     return (crop_fraction img r, true)
   (img, false)
 
-def page_with_lines angle:f64 -> DynamicImage
+pub def page_with_lines angle:f64 -> DynamicImage
   mut g = image.gray_from_pixel 800 1000 250
   rad = deg_to_rad angle
   s = math.sin rad

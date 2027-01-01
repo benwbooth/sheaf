@@ -5,7 +5,7 @@ import path
 import process
 import sync
 
-def _hex_val b:i64 -> i64
+pub def _hex_val b:i64 -> i64
   if b >= 48 and b <= 57
     return b - 48
   if b >= 97 and b <= 102
@@ -14,7 +14,7 @@ def _hex_val b:i64 -> i64
     return (b - 65) + 10
   -1
 
-def percent_decode s:String -> String
+pub def percent_decode s:String -> String
   n = s.length
   mut out: Array[u8] = []
   mut i: i64 = 0
@@ -31,7 +31,7 @@ def percent_decode s:String -> String
     i += 1
   libc.bytes_to_string out
 
-def run_detached cmd:String args:Array[String] -> bool
+pub def run_detached cmd:String args:Array[String] -> bool
   prog = process.which cmd
   if prog.is_empty
     return false

@@ -8,3 +8,17 @@ backend = "llvm"
 compiler = "clang"
 
 [dependencies]
+
+[link]
+libs = ["wayland-client", "dbus-1"]
+
+# ── Apps: `ben dev` watches, builds, installs and launches these (see `ben dev help`) ──
+
+[[app]]
+id = "sheaf"
+name = "Sheaf"
+comment = "Scan documents and photos (dev build)"
+bin = "sheaf"
+entry = "src/main.ben"
+icon = "icons/sheaf.svg"
+categories = "Graphics;Scanning;Office;Qt;"

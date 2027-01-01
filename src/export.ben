@@ -9,7 +9,7 @@ import image
 import imgproc
 from image import DynamicImage
 
-def _ben_fmt_float val:f64 prec:i64 -> String
+pub def _ben_fmt_float val:f64 prec:i64 -> String
   mut neg = false
   mut v = val
   if v < 0.0
@@ -35,7 +35,7 @@ def _ben_fmt_float val:f64 prec:i64 -> String
     fs_s = "0$fs_s"
   "$sgn$w_out.$fs_s"
 
-def _ben_fmt_dec val:i64 width:i64 -> String
+pub def _ben_fmt_dec val:i64 width:i64 -> String
   mut neg = false
   mut v = val
   if v < 0
@@ -49,7 +49,7 @@ def _ben_fmt_dec val:i64 width:i64 -> String
     return "-$s"
   s
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -68,7 +68,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
     out = "0$out"
   out
 
-def _ben_encode_utf16 s:String -> Array[i64]
+pub def _ben_encode_utf16 s:String -> Array[i64]
   mut out: Array[i64] = []
   n = s.length
   mut i: i64 = 0
@@ -94,18 +94,18 @@ def _ben_encode_utf16 s:String -> Array[i64]
     i += step
   out
 
-def push_str_bytes inout dst:Array[i64] s:String -> ()
+pub def push_str_bytes inout dst:Array[i64] s:String -> ()
   n = s.length
   mut i: i64 = 0
   while i < n
     dst.push (str_byte_at s i)
     i += 1
 
-def push_slice_bytes inout dst:Array[i64] src:Array[i64] -> ()
+pub def push_slice_bytes inout dst:Array[i64] src:Array[i64] -> ()
   for b in src
     dst.push (b & 255)
 
-def write_raw_bytes path:String data:Array[i64] -> Result[(), String]
+pub def write_raw_bytes path:String data:Array[i64] -> Result[(), String]
   n = data.length
   mut ok = false
   unsafe
@@ -140,7 +140,7 @@ def write_raw_bytes path:String data:Array[i64] -> Result[(), String]
     return Err "Couldn't write $path"
   Ok ()
 
-def read_raw_bytes path:String -> Result[Array[i64], String]
+pub def read_raw_bytes path:String -> Result[Array[i64], String]
   mut out: Array[i64] = []
   mut ok = false
   unsafe
@@ -170,8 +170,8 @@ def read_raw_bytes path:String -> Result[Array[i64], String]
 
 ## A page to save: its picture file and resolution.
 pub struct PageSrc
-  path: Path
-  dpi: f64
+  pub path: Path
+  pub dpi: f64
 
 pub enum Format
   Pdf
@@ -198,12 +198,12 @@ impl Format
       _ -> false
 
 pub struct Options
-  format: Format
+  pub format: Format
   ## JPEG quality (and of the pictures inside PDFs), 1–100.
-  quality: i64
+  pub quality: i64
   ## Searchable PDF: tesseract's language codes joined by '+' ("eng").
-  ocr: Option[String]
-  title: String
+  pub ocr: Option[String]
+  pub title: String
 
 ## `name.ext` in `dir`, or `name 2.ext`, `name 3.ext`... when taken.
 pub def unique_path dir:Path name:String ext:String -> Path
@@ -218,7 +218,7 @@ pub def unique_path dir:Path name:String ext:String -> Path
     n += 1
   first
 
-def sanitize name:String -> String
+pub def sanitize name:String -> String
   trimmed = name.trim
   mut out = ""
   mut i: i64 = 0
@@ -246,17 +246,17 @@ pub def write_image img:DynamicImage dest:Path f:Format quality:i64 dpi:f64 -> R
     return Err "Couldn't write ${dest.str}: $e"
   Ok ()
 
-struct PdfWriter
-  mut out: Array[i64]
-  mut offsets: Array[i64]
+pub struct PdfWriter
+  pub mut out: Array[i64]
+  pub mut offsets: Array[i64]
 
 impl PdfWriter
-  def new -> PdfWriter
+  pub def new -> PdfWriter
     PdfWriter
       out: [37, 80, 68, 70, 45, 49, 46, 52, 10, 37, 226, 227, 207, 211, 10]
       offsets: []
 
-  def obj inout self n:i64 body:Array[i64] -> ()
+  pub def obj inout self n:i64 body:Array[i64] -> ()
     while self.offsets.length < n
       self.offsets.push 0
     self.offsets[n - 1] = self.out.length
@@ -264,19 +264,19 @@ impl PdfWriter
     push_slice_bytes self.out body
     push_slice_bytes self.out [10, 101, 110, 100, 111, 98, 106, 10]
 
-  def obj_str inout self n:i64 body_str:String -> ()
+  pub def obj_str inout self n:i64 body_str:String -> ()
     mut b: Array[i64] = []
     push_str_bytes b body_str
     self.obj n b
 
-  def stream inout self n:i64 dict:String data:Array[i64] -> ()
+  pub def stream inout self n:i64 dict:String data:Array[i64] -> ()
     mut b: Array[i64] = []
     push_str_bytes b "<< $dict /Length ${data.length} >>\nstream\n"
     push_slice_bytes b data
     push_slice_bytes b [10, 101, 110, 100, 115, 116, 114, 101, 97, 109]
     self.obj n b
 
-  def finish inout self root:i64 info:i64 -> Array[i64]
+  pub def finish inout self root:i64 info:i64 -> Array[i64]
     xref = self.out.length
     n = self.offsets.length + 1
     push_str_bytes self.out "xref\n0 $n\n0000000000 65535 f \n"
@@ -285,7 +285,7 @@ impl PdfWriter
     push_str_bytes self.out "trailer\n<< /Size $n /Root $root 0 R /Info $info 0 R >>\nstartxref\n$xref\n%%EOF\n"
     self.out
 
-def is_all_ascii s:String -> bool
+pub def is_all_ascii s:String -> bool
   mut i: i64 = 0
   while i < s.length
     if (str_byte_at s i) >= 128
@@ -294,7 +294,7 @@ def is_all_ascii s:String -> bool
   true
 
 ## A PDF string: (text) with escapes, or UTF-16 when not plain ASCII.
-def pdf_string s:String -> String
+pub def pdf_string s:String -> String
   if is_all_ascii s
     mut e = ""
     mut i: i64 = 0
@@ -312,7 +312,7 @@ def pdf_string s:String -> String
   hex += ">"
   hex
 
-def plain_pdf pages:Array[PageSrc] dest:Path opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
+pub def plain_pdf pages:Array[PageSrc] dest:Path opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
   mut w = PdfWriter.new
   mut kids: Array[String] = []
   mut ki: i64 = 0
@@ -385,21 +385,21 @@ def plain_pdf pages:Array[PageSrc] dest:Path opts:Options cancel:AtomicI64 progr
     return Err "Couldn't write ${dest.str}: $e"
   Ok ()
 
-struct TessApi
-  lib: i64
-  fn_create: i64
-  fn_delete: i64
-  fn_end: i64
-  fn_init3: i64
-  fn_get_datapath: i64
-  fn_pdf_create: i64
-  fn_del_renderer: i64
-  fn_begin_doc: i64
-  fn_end_doc: i64
-  fn_process_page: i64
+pub struct TessApi
+  pub lib: i64
+  pub fn_create: i64
+  pub fn_delete: i64
+  pub fn_end: i64
+  pub fn_init3: i64
+  pub fn_get_datapath: i64
+  pub fn_pdf_create: i64
+  pub fn_del_renderer: i64
+  pub fn_begin_doc: i64
+  pub fn_end_doc: i64
+  pub fn_process_page: i64
 
-static mut _TESS_LOADED: bool = false
-static mut _TESS_API: TessApi = TessApi
+pub static mut _TESS_LOADED: bool = false
+pub static mut _TESS_API: TessApi = TessApi
   lib: 0
   fn_create: 0
   fn_delete: 0
@@ -412,7 +412,7 @@ static mut _TESS_API: TessApi = TessApi
   fn_end_doc: 0
   fn_process_page: 0
 
-def tess_api -> TessApi
+pub def tess_api -> TessApi
   if _TESS_LOADED
     return _TESS_API
   unsafe
@@ -470,7 +470,7 @@ pub def ocr_languages -> Array[String]
         v.push code
   v
 
-def tempdir_in dir:Path -> Result[Path, String]
+pub def tempdir_in dir:Path -> Result[Path, String]
   pid = process.id
   mut n: i64 = 0
   while n < 1000
@@ -481,7 +481,7 @@ def tempdir_in dir:Path -> Result[Path, String]
     n += 1
   Err "Couldn't make a work folder in ${dir.str}"
 
-def close_tess api_h:i64 rend_h:i64 -> ()
+pub def close_tess api_h:i64 rend_h:i64 -> ()
   t = tess_api
   unsafe
     if rend_h != 0 and t.fn_del_renderer != 0
@@ -491,7 +491,7 @@ def close_tess api_h:i64 rend_h:i64 -> ()
     if api_h != 0 and t.fn_delete != 0
       _ = ffi.call1 t.fn_delete api_h
 
-def ocr_pdf_inner pages:Array[PageSrc] work:Path dest:Path lang:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
+pub def ocr_pdf_inner pages:Array[PageSrc] work:Path dest:Path lang:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
   t = tess_api
   if t.lib == 0 or t.fn_create == 0
     return Err "libtesseract not available"
@@ -572,7 +572,7 @@ def ocr_pdf_inner pages:Array[PageSrc] work:Path dest:Path lang:String opts:Opti
       return Err "Couldn't write ${dest.str}: $e"
   Ok ()
 
-def ocr_pdf pages:Array[PageSrc] dest:Path lang:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
+pub def ocr_pdf pages:Array[PageSrc] dest:Path lang:String opts:Options cancel:AtomicI64 progress_cb:(fn (i64, i64) -> ()) -> Result[(), String]
   dir = dest.parent
   work_r = tempdir_in dir
   if let Err(e) = work_r
@@ -615,13 +615,13 @@ pub def save pages:Array[PageSrc] dir:Path name:String opts:Options cancel:Atomi
     i += 1
   Ok out
 
-def scratch name:String -> Path
+pub def scratch name:String -> Path
   d = Path "/tmp/sheaf-test-${process.id}-$name"
   _ = fs.remove_tree d.str
   _ = fs.mkdir_p d.str
   d
 
-def bytes_contains hay:Array[i64] needle:String -> bool
+pub def bytes_contains hay:Array[i64] needle:String -> bool
   nl = needle.length
   if nl == 0
     return true

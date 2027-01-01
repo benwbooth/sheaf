@@ -1,0 +1,3 @@
+# benOS native dependency manifest for sheaf
+name = "sheaf"
+inputs = ["wayland", "dbus", "cairo", "librsvg", "sane-backends", "tesseract", "poppler", "sqlite"]

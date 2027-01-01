@@ -6,28 +6,28 @@ import math
 pub const IFF_JFIF_JPEG: i64 = 2
 pub const IFF_PNG: i64 = 3
 
-struct LeptApi
-  lib: i64
-  fn_create: i64
-  fn_destroy: i64
-  fn_read: i64
-  fn_write: i64
-  fn_write_jpeg: i64
-  fn_write_mem_jpeg: i64
-  fn_set_res: i64
-  fn_get_w: i64
-  fn_get_h: i64
-  fn_get_d: i64
-  fn_get_wpl: i64
-  fn_get_data: i64
-  fn_get_cmap: i64
-  fn_conv8: i64
-  fn_conv32: i64
-  fn_zlib_compress: i64
-  fn_lept_free: i64
+pub struct LeptApi
+  pub lib: i64
+  pub fn_create: i64
+  pub fn_destroy: i64
+  pub fn_read: i64
+  pub fn_write: i64
+  pub fn_write_jpeg: i64
+  pub fn_write_mem_jpeg: i64
+  pub fn_set_res: i64
+  pub fn_get_w: i64
+  pub fn_get_h: i64
+  pub fn_get_d: i64
+  pub fn_get_wpl: i64
+  pub fn_get_data: i64
+  pub fn_get_cmap: i64
+  pub fn_conv8: i64
+  pub fn_conv32: i64
+  pub fn_zlib_compress: i64
+  pub fn_lept_free: i64
 
-static mut _LEPT_LOADED: bool = false
-static mut _LEPT_API: LeptApi = LeptApi
+pub static mut _LEPT_LOADED: bool = false
+pub static mut _LEPT_API: LeptApi = LeptApi
   lib: 0
   fn_create: 0
   fn_destroy: 0
@@ -47,7 +47,7 @@ static mut _LEPT_API: LeptApi = LeptApi
   fn_zlib_compress: 0
   fn_lept_free: 0
 
-def lept_api -> LeptApi
+pub def lept_api -> LeptApi
   if _LEPT_LOADED
     return _LEPT_API
   unsafe
@@ -111,13 +111,13 @@ pub def pix_set_resolution pix:i64 xres:i64 yres:i64 -> ()
       _ = ffi.call3 api.fn_set_res pix xres yres
 
 pub struct DynamicImage
-  width: i64
-  height: i64
+  pub width: i64
+  pub height: i64
   ## 1 = grayscale (Luma), 3 = RGB
-  channels: i64
+  pub channels: i64
   ## 8 or 16 bits per sample
-  depth: i64
-  data: Array[i64]
+  pub depth: i64
+  pub data: Array[i64]
 
 pub def gray_from_pixel w:i64 h:i64 val:i64 -> DynamicImage
   cw = if w > 1 then w else 1
@@ -413,7 +413,7 @@ impl DynamicImage
       depth: self.depth
       data: out
 
-def image_to_pix img_in:DynamicImage dpi:f64 -> i64
+pub def image_to_pix img_in:DynamicImage dpi:f64 -> i64
   api = lept_api
   if api.lib == 0 or api.fn_create == 0
     return 0

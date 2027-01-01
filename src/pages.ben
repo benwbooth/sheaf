@@ -11,15 +11,15 @@ import settings
 from image import DynamicImage
 
 pub struct PageInfo
-  id: i64
-  rev: i64
+  pub id: i64
+  pub rev: i64
   ## The full picture (PNG).
-  path: String
+  pub path: String
   ## A small JPEG for the page list.
-  thumb: String
-  width: i64
-  height: i64
-  dpi: f64
+  pub thumb: String
+  pub width: i64
+  pub height: i64
+  pub dpi: f64
 
 impl PageInfo
   pub def to_json_val self -> json.Json
@@ -60,13 +60,13 @@ impl PageInfo
       dpi: dpi_v
 
 pub struct Store
-  dir: Path
-  next: AtomicI64
+  pub dir: Path
+  pub next: AtomicI64
 
-const PAGE_LIST: String = "pages.json"
-const THUMB: i64 = 420
+pub const PAGE_LIST: String = "pages.json"
+pub const THUMB: i64 = 420
 
-def kept_page_count list:Path -> i64
+pub def kept_page_count list:Path -> i64
   if let Ok(raw) = fs.read_text list.str
     if let Ok(v) = json.try_parse raw
       if (v.get "pages").is_array
@@ -192,7 +192,7 @@ impl Store
         root_entries.push (rk, v.get rk)
     json.stringify (json.from_entries root_entries)
 
-  def write self id:i64 rev:i64 img:DynamicImage dpi:f64 -> Result[PageInfo, String]
+  pub def write self id:i64 rev:i64 img:DynamicImage dpi:f64 -> Result[PageInfo, String]
     if let Err(_e) = fs.mkdir_p self.dir.str
       return Err "Couldn't keep the scanned page (is the disk full?)"
     p_full = self.dir.join "page-$id-r$rev.png"
