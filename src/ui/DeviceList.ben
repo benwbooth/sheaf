@@ -1,3 +1,4 @@
+from ui_values import Value, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -30,13 +31,11 @@ def view1 -> ui.Entry
     Rectangle
       radius: get (ui.lookup s "Theme") "radius"
       color:
-        mut value0 = undefined
         if truthy (get (ui.lookup s "row") "isCurrent")
-          value0 = (get (ui.lookup s "Theme") "accent")
+          (get (ui.lookup s "Theme") "accent")
         else
           value1 = if truthy (get (ui.lookup s "row") "hovered") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
-          value0 = value1
-        value0
+          value1
     Item
       GIcon
         @id ic
@@ -60,12 +59,11 @@ def view1 -> ui.Entry
         GLabel
           width: get (ui.lookup s "parent") "width"
           text:
-            mut value4 = undefined
-            if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network"))
-              value4 = (str "Network")
+            value4 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network"))
+              (str "Network")
             else
               value5 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "usb")) then (str "USB") else (str "Scanner")
-              value4 = value5
+              value5
             value6 = if truthy (get (get (ui.lookup s "row") "modelData") "kind") then (add (str " · ") (get (get (ui.lookup s "row") "modelData") "kind")) else (str "")
             (add value4 value6)
           font.pixelSize: get (ui.lookup s "Theme") "caption"
@@ -160,10 +158,8 @@ def view2 -> ui.Entry
       anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
       ui.value "bottomMargin" (num 12.0) "anchors"
       running:
-        mut value10 = (get (ui.lookup s "dl") "searching")
-        if not (truthy value10)
-          value10 = (get (ui.lookup s "dl") "opening")
-        value10
+        value10 = orElse (get (ui.lookup s "dl") "searching") (fn () -> Value = (get (ui.lookup s "dl") "opening"))
+        orElse (get (ui.lookup s "dl") "searching") (fn () -> Value = (get (ui.lookup s "dl") "opening"))
 
 pub def register -> ()
   ui_items.init

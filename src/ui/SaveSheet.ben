@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -33,9 +34,7 @@ pub def s_folderChoicesCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
     callbackScope2 = childScope locals
     obj_put callbackScope2 "name" (arg inputs2.args 0)
     obj_put callbackScope2 "path" (arg inputs2.args 1)
-    mut value8 = (lookup context scopeObject callbackScope2 "path")
-    if truthy value8
-      value8 = (lnot (get_idx (lookup context scopeObject callbackScope2 "seen") (lookup context scopeObject callbackScope2 "path")))
+    value8 = andThen (lookup context scopeObject callbackScope2 "path") (fn () -> Value = (lnot (get_idx (lookup context scopeObject callbackScope2 "seen") (lookup context scopeObject callbackScope2 "path"))))
     if truthy value8
       set_idx (lookup context scopeObject callbackScope2 "seen") (lookup context scopeObject callbackScope2 "path") (bool true)
       value9 = new_obj
@@ -45,9 +44,7 @@ pub def s_folderChoicesCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
     undefined
   obj_put locals "add" (fun "" onResult2)
   if truthy (lookup context scopeObject locals "folder")
-    mut value10 = (call_method (call_method (lookup context scopeObject locals "folder") "split" [(str "/")]) "pop" [])
-    if not (truthy value10)
-      value10 = (lookup context scopeObject locals "folder")
+    value10 = orElse (call_method (call_method (lookup context scopeObject locals "folder") "split" [(str "/")]) "pop" []) (fn () -> Value = (lookup context scopeObject locals "folder"))
     invoke context scopeObject locals "add" [value10, (lookup context scopeObject locals "folder")]
   for value11 in for_of_values (lookup context scopeObject locals "folders")
     obj_put locals "f" value11
@@ -65,10 +62,7 @@ pub def s_aboutToShow context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
   assign context scopeObject locals "saveProgress" (num 0.0)
   set (lookup context scopeObject locals "nameField") "text" (invoke context scopeObject locals "suggestName" [])
   assign context scopeObject locals "folders" (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "sheaf") "userFolders" [])])
-  mut value22 = (get (lookup context scopeObject locals "settings") "save_folder")
-  if not (truthy value22)
-    value23 = if truthy (get_idx (lookup context scopeObject locals "folders") (num 0.0)) then (get (get_idx (lookup context scopeObject locals "folders") (num 0.0)) "path") else (str "")
-    value22 = value23
+  value22 = orElse (get (lookup context scopeObject locals "settings") "save_folder") (fn () -> Value = (if truthy (get_idx (lookup context scopeObject locals "folders") (num 0.0)) then (get (get_idx (lookup context scopeObject locals "folders") (num 0.0)) "path") else (str "")))
   assign context scopeObject locals "folder" value22
   assign context scopeObject locals "languages" (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "sheaf") "ocrLanguages" [])])
   onResult3 = fn (inputs3:Call) -> Value
@@ -77,15 +71,11 @@ pub def s_aboutToShow context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
     value24 = orDefault (get (lookup context scopeObject callbackScope3 "settings") "format") (str "pdf")
     (seq (get (lookup context scopeObject callbackScope3 "f") "id") value24)
   set (lookup context scopeObject locals "formatBox") "currentIndex" (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (lookup context scopeObject locals "formats") "findIndex" [(fun "" onResult3)])])
-  mut value25 = (seq (get (lookup context scopeObject locals "settings") "ocr") (bool true))
-  if truthy value25
-    value25 = (gt (get (lookup context scopeObject locals "languages") "length") (num 0.0))
+  value25 = andThen (seq (get (lookup context scopeObject locals "settings") "ocr") (bool true)) (fn () -> Value = (gt (get (lookup context scopeObject locals "languages") "length") (num 0.0)))
   set (lookup context scopeObject locals "ocrCheck") "checked" value25
   value26 = orDefault (get (lookup context scopeObject locals "settings") "jpeg_quality") (num 85.0)
   set (lookup context scopeObject locals "quality") "value" value26
-  mut value27 = (gt (lookup context scopeObject locals "selectedCount") (num 0.0))
-  if truthy value27
-    value27 = (lt (lookup context scopeObject locals "selectedCount") (lookup context scopeObject locals "pageCount"))
+  value27 = andThen (gt (lookup context scopeObject locals "selectedCount") (num 0.0)) (fn () -> Value = (lt (lookup context scopeObject locals "selectedCount") (lookup context scopeObject locals "pageCount")))
   value28 = if truthy value27 then (num 1.0) else (num 0.0)
   set (lookup context scopeObject locals "which") "current" value28
   call_method (lookup context scopeObject locals "nameField") "forceActiveFocus" []
@@ -196,16 +186,10 @@ def view1 -> ui.Entry
       primary: true
       text: "Save"
       enabled:
-        mut value18 = (lnot (get (ui.lookup s "s") "saving"))
-        if truthy value18
-          value18 = (sne (call_method (get (ui.lookup s "nameField") "text") "trim" []) (str ""))
-        mut value17 = value18
-        if truthy value17
-          value17 = (sne (get (ui.lookup s "s") "folder") (str ""))
-        mut value16 = value17
-        if truthy value16
-          value16 = (gt (get (ui.lookup s "s") "pageCount") (num 0.0))
-        value16
+        value18 = andThen (lnot (get (ui.lookup s "s") "saving")) (fn () -> Value = (sne (call_method (get (ui.lookup s "nameField") "text") "trim" []) (str "")))
+        value17 = andThen (value18) (fn () -> Value = (sne (get (ui.lookup s "s") "folder") (str "")))
+        value16 = andThen (value17) (fn () -> Value = (gt (get (ui.lookup s "s") "pageCount") (num 0.0)))
+        andThen (value17) (fn () -> Value = (gt (get (ui.lookup s "s") "pageCount") (num 0.0)))
       tip:
         (add (str "Save to ") (get (ui.lookup s "s") "folder"))
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -215,14 +199,10 @@ def view1 -> ui.Entry
         obj_put value19 "name" (call_method (get (lookup context scopeObject locals "nameField") "text") "trim" [])
         obj_put value19 "folder" (get (lookup context scopeObject locals "s") "folder")
         obj_put value19 "format" (get (lookup context scopeObject locals "s") "format")
-        mut value20 = (get (lookup context scopeObject locals "ocrCheck") "checked")
-        if truthy value20
-          value20 = (seq (get (lookup context scopeObject locals "s") "format") (str "pdf"))
+        value20 = andThen (get (lookup context scopeObject locals "ocrCheck") "checked") (fn () -> Value = (seq (get (lookup context scopeObject locals "s") "format") (str "pdf")))
         obj_put value19 "ocr" value20
         obj_put value19 "quality" (call_method (lookup context scopeObject locals "Math") "round" [(get (lookup context scopeObject locals "quality") "value")])
-        mut value21 = (get (lookup context scopeObject locals "which") "visible")
-        if truthy value21
-          value21 = (seq (get (lookup context scopeObject locals "which") "current") (num 1.0))
+        value21 = andThen (get (lookup context scopeObject locals "which") "visible") (fn () -> Value = (seq (get (lookup context scopeObject locals "which") "current") (num 1.0)))
         obj_put value19 "onlySelected" value21
         call_method (lookup context scopeObject locals "s") "saveRequested" [(object value19)]
         undefined
@@ -259,9 +239,7 @@ def view1 -> ui.Entry
       tip: "The desktop's folder chooser isn't available: type the folder instead."
       ui.on "textChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
-        mut value31 = (lookup context scopeObject locals "visible")
-        if truthy value31
-          value31 = (lookup context scopeObject locals "text")
+        value31 = andThen (lookup context scopeObject locals "visible") (fn () -> Value = (lookup context scopeObject locals "text"))
         if truthy value31
           set (lookup context scopeObject locals "s") "folder" (lookup context scopeObject locals "text")
         undefined
@@ -282,13 +260,11 @@ def view1 -> ui.Entry
         (gt (get (get (ui.lookup s "s") "languages") "length") (num 0.0))
       text: "Searchable text (recognise the words on the pages)"
       tip:
-        mut value32 = undefined
         if truthy (gt (get (get (ui.lookup s "s") "languages") "length") (num 0.0))
           value33 = orDefault (get (get (ui.lookup s "s") "settings") "ocr_language") (str "eng")
-          value32 = (add (add (str "Reads the text on each page so you can search, select and copy it in the PDF. Takes a few seconds per page. Language: ") value33) (str " (Settings)."))
+          (add (add (str "Reads the text on each page so you can search, select and copy it in the PDF. Takes a few seconds per page. Language: ") value33) (str " (Settings)."))
         else
-          value32 = (str "Text recognition isn't installed.")
-        value32
+          (str "Text recognition isn't installed.")
     Row
       visible: sne (get (ui.lookup s "s") "format") (str "png")
       width: get (ui.lookup s "parent") "width"
@@ -311,10 +287,8 @@ def view1 -> ui.Entry
     Segmented
       @id which
       visible:
-        mut value34 = (gt (get (ui.lookup s "s") "selectedCount") (num 0.0))
-        if truthy value34
-          value34 = (lt (get (ui.lookup s "s") "selectedCount") (get (ui.lookup s "s") "pageCount"))
-        value34
+        value34 = andThen (gt (get (ui.lookup s "s") "selectedCount") (num 0.0)) (fn () -> Value = (lt (get (ui.lookup s "s") "selectedCount") (get (ui.lookup s "s") "pageCount")))
+        andThen (gt (get (ui.lookup s "s") "selectedCount") (num 0.0)) (fn () -> Value = (lt (get (ui.lookup s "s") "selectedCount") (get (ui.lookup s "s") "pageCount")))
       model:
         value35 = new_obj
         obj_put value35 "text" (add (add (str "All ") (get (ui.lookup s "s") "pageCount")) (str " pages"))
@@ -333,9 +307,7 @@ def view1 -> ui.Entry
       spacing: 6.0
       GLabel
         text:
-          mut value37 = (get (ui.lookup s "ocrCheck") "checked")
-          if truthy value37
-            value37 = (seq (get (ui.lookup s "s") "format") (str "pdf"))
+          value37 = andThen (get (ui.lookup s "ocrCheck") "checked") (fn () -> Value = (seq (get (ui.lookup s "s") "format") (str "pdf")))
           value38 = if truthy value37 then (str "Saving and recognising text…") else (str "Saving…")
           value38
         color: get (ui.lookup s "Theme") "fgSecondary"

@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -21,38 +22,23 @@ pub def opt context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def usable context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "o" (arg arguments 0)
-  mut value2 = (lookup context scopeObject locals "o")
-  if truthy value2
-    value2 = (get (lookup context scopeObject locals "o") "active")
-  mut value1 = value2
-  if truthy value1
-    value1 = (get (lookup context scopeObject locals "o") "settable")
-  return value1
+  value2 = andThen (lookup context scopeObject locals "o") (fn () -> Value = (get (lookup context scopeObject locals "o") "active"))
+  return (andThen (value2) (fn () -> Value = (get (lookup context scopeObject locals "o") "settable")))
   undefined
 
 pub def modeLabel context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "m" (arg arguments 0)
   obj_put locals "s" (call_method (invoke context scopeObject locals "String" [(lookup context scopeObject locals "m")]) "toLowerCase" [])
-  mut value3 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "color")]) (num 0.0))
-  if not (truthy value3)
-    value3 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "colour")]) (num 0.0))
+  value3 = orElse (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "color")]) (num 0.0)) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "colour")]) (num 0.0)))
   if truthy value3
     return (str "Colour")
-  mut value4 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "gray")]) (num 0.0))
-  if not (truthy value4)
-    value4 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "grey")]) (num 0.0))
+  value4 = orElse (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "gray")]) (num 0.0)) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "grey")]) (num 0.0)))
   if truthy value4
     return (str "Gray (black and white photo)")
-  mut value7 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "lineart")]) (num 0.0))
-  if not (truthy value7)
-    value7 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "binary")]) (num 0.0))
-  mut value6 = value7
-  if not (truthy value6)
-    value6 = (seq (lookup context scopeObject locals "s") (str "black & white"))
-  mut value5 = value6
-  if not (truthy value5)
-    value5 = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "black")]) (num 0.0))
+  value7 = orElse (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "lineart")]) (num 0.0)) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "binary")]) (num 0.0)))
+  value6 = orElse (value7) (fn () -> Value = (seq (lookup context scopeObject locals "s") (str "black & white")))
+  value5 = orElse (value6) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "black")]) (num 0.0)))
   if truthy value5
     return (str "Text (pure black and white)")
   if truthy (ge (call_method (lookup context scopeObject locals "s") "indexOf" [(str "halftone")]) (num 0.0))
@@ -66,22 +52,14 @@ pub def sourceLabel context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "l" (call_method (invoke context scopeObject locals "String" [(lookup context scopeObject locals "s")]) "toLowerCase" [])
   if truthy (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "duplex")]) (num 0.0))
     return (str "Document feeder, both sides")
-  mut value9 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "adf")]) (num 0.0))
-  if not (truthy value9)
-    value9 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "feeder")]) (num 0.0))
-  mut value8 = value9
-  if not (truthy value8)
-    value8 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "automatic")]) (num 0.0))
+  value9 = orElse (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "adf")]) (num 0.0)) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "feeder")]) (num 0.0)))
+  value8 = orElse (value9) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "automatic")]) (num 0.0)))
   if truthy value8
     return (str "Document feeder")
-  mut value10 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "flatbed")]) (num 0.0))
-  if not (truthy value10)
-    value10 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "normal")]) (num 0.0))
+  value10 = orElse (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "flatbed")]) (num 0.0)) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "normal")]) (num 0.0)))
   if truthy value10
     return (str "Flatbed (glass)")
-  mut value11 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "transparen")]) (num 0.0))
-  if not (truthy value11)
-    value11 = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "tpu")]) (num 0.0))
+  value11 = orElse (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "transparen")]) (num 0.0)) (fn () -> Value = (ge (call_method (lookup context scopeObject locals "l") "indexOf" [(str "tpu")]) (num 0.0)))
   if truthy value11
     return (str "Film / slides")
   return (invoke context scopeObject locals "String" [(lookup context scopeObject locals "s")])
@@ -91,12 +69,7 @@ pub def ss_duplexCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argu
   locals = childScope parentEnv
   for value12 in for_of_values (lookup context scopeObject locals "options")
     obj_put locals "o" value12
-    mut value13 = (seq (get (lookup context scopeObject locals "o") "type") (str "bool"))
-    if truthy value13
-      mut value14 = (call_method (new_regexp "duplex" "i") "test" [(get (lookup context scopeObject locals "o") "name")])
-      if not (truthy value14)
-        value14 = (call_method (new_regexp "duplex|both sides" "i") "test" [(get (lookup context scopeObject locals "o") "title")])
-      value13 = value14
+    value13 = andThen (seq (get (lookup context scopeObject locals "o") "type") (str "bool")) (fn () -> Value = orElse (call_method (new_regexp "duplex" "i") "test" [(get (lookup context scopeObject locals "o") "name")]) (fn () -> Value = (call_method (new_regexp "duplex|both sides" "i") "test" [(get (lookup context scopeObject locals "o") "title")])))
     if truthy value13
       return (lookup context scopeObject locals "o")
   return nullValue
@@ -106,18 +79,10 @@ pub def ss_glassCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argum
   locals = childScope parentEnv
   obj_put locals "x" (invoke context scopeObject locals "opt" [(str "br-x")])
   obj_put locals "y" (invoke context scopeObject locals "opt" [(str "br-y")])
-  mut value18 = (lnot (lookup context scopeObject locals "x"))
-  if not (truthy value18)
-    value18 = (lnot (lookup context scopeObject locals "y"))
-  mut value17 = value18
-  if not (truthy value17)
-    value17 = (lnot (get (lookup context scopeObject locals "x") "range"))
-  mut value16 = value17
-  if not (truthy value16)
-    value16 = (lnot (get (lookup context scopeObject locals "y") "range"))
-  mut value15 = value16
-  if not (truthy value15)
-    value15 = (sne (get (lookup context scopeObject locals "x") "unit") (str "mm"))
+  value18 = orElse (lnot (lookup context scopeObject locals "x")) (fn () -> Value = (lnot (lookup context scopeObject locals "y")))
+  value17 = orElse (value18) (fn () -> Value = (lnot (get (lookup context scopeObject locals "x") "range")))
+  value16 = orElse (value17) (fn () -> Value = (lnot (get (lookup context scopeObject locals "y") "range")))
+  value15 = orElse (value16) (fn () -> Value = (sne (get (lookup context scopeObject locals "x") "unit") (str "mm")))
   if truthy value15
     return nullValue
   value19 = new_obj
@@ -149,10 +114,8 @@ pub def ss_resolutionsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object]
     onResult3 = fn (inputs3:Call) -> Value
       callbackScope3 = childScope locals
       obj_put callbackScope3 "x" (arg inputs3.args 0)
-      mut value20 = (ge (lookup context scopeObject callbackScope3 "x") (get (get (lookup context scopeObject callbackScope3 "r") "range") "min"))
-      if truthy value20
-        value20 = (le (lookup context scopeObject callbackScope3 "x") (get (get (lookup context scopeObject callbackScope3 "r") "range") "max"))
-      value20
+      value20 = andThen (ge (lookup context scopeObject callbackScope3 "x") (get (get (lookup context scopeObject callbackScope3 "r") "range") "min")) (fn () -> Value = (le (lookup context scopeObject callbackScope3 "x") (get (get (lookup context scopeObject callbackScope3 "r") "range") "max")))
+      andThen (ge (lookup context scopeObject callbackScope3 "x") (get (get (lookup context scopeObject callbackScope3 "r") "range") "min")) (fn () -> Value = (le (lookup context scopeObject callbackScope3 "x") (get (get (lookup context scopeObject callbackScope3 "r") "range") "max")))
     return (call_method (lookup context scopeObject locals "common") "filter" [(fun "" onResult3)])
   return (arr [])
   undefined
@@ -173,9 +136,7 @@ pub def ss_sizesCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argum
   if truthy (lookup context scopeObject locals "g")
     for value23 in for_of_values (arr [(arr [(str "A4"), (num 210.0), (num 297.0)]), (arr [(str "US Letter"), (num 215.9), (num 279.4)]), (arr [(str "US Legal"), (num 215.9), (num 355.6)]), (arr [(str "A5"), (num 148.0), (num 210.0)]), (arr [(str "Photo 4×6 in"), (num 101.6), (num 152.4)]), (arr [(str "Photo 5×7 in"), (num 127.0), (num 177.8)]), (arr [(str "Business card"), (num 85.0), (num 55.0)])])
       obj_put locals "p" value23
-      mut value24 = (le (get_idx (lookup context scopeObject locals "p") (num 1.0)) (add (get (lookup context scopeObject locals "g") "w") (num 0.5)))
-      if truthy value24
-        value24 = (le (get_idx (lookup context scopeObject locals "p") (num 2.0)) (add (get (lookup context scopeObject locals "g") "h") (num 0.5)))
+      value24 = andThen (le (get_idx (lookup context scopeObject locals "p") (num 1.0)) (add (get (lookup context scopeObject locals "g") "w") (num 0.5))) (fn () -> Value = (le (get_idx (lookup context scopeObject locals "p") (num 2.0)) (add (get (lookup context scopeObject locals "g") "h") (num 0.5))))
       if truthy value24
         value25 = new_obj
         obj_put value25 "text" (get_idx (lookup context scopeObject locals "p") (num 0.0))
@@ -188,17 +149,11 @@ pub def ss_pixelsTextCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
   locals = childScope parentEnv
   obj_put locals "g" (lookup context scopeObject locals "glass")
   obj_put locals "r" (lookup context scopeObject locals "resolution")
-  mut value27 = (lnot (lookup context scopeObject locals "g"))
-  if not (truthy value27)
-    value27 = (lnot (lookup context scopeObject locals "r"))
-  mut value26 = value27
-  if not (truthy value26)
-    value26 = (sne (typeof (get (lookup context scopeObject locals "r") "value")) (str "number"))
+  value27 = orElse (lnot (lookup context scopeObject locals "g")) (fn () -> Value = (lnot (lookup context scopeObject locals "r")))
+  value26 = orElse (value27) (fn () -> Value = (sne (typeof (get (lookup context scopeObject locals "r") "value")) (str "number")))
   if truthy value26
     return (str "")
-  mut value28 = (lookup context scopeObject locals "area")
-  if not (truthy value28)
-    value28 = (arr [(num 0.0), (num 0.0), (num 1.0), (num 1.0)])
+  value28 = orElse (lookup context scopeObject locals "area") (fn () -> Value = (arr [(num 0.0), (num 0.0), (num 1.0), (num 1.0)]))
   obj_put locals "a" value28
   obj_put locals "w" (call_method (lookup context scopeObject locals "Math") "round" [(mul (div (mul (sub (get_idx (lookup context scopeObject locals "a") (num 2.0)) (get_idx (lookup context scopeObject locals "a") (num 0.0))) (get (lookup context scopeObject locals "g") "w")) (num 25.4)) (get (lookup context scopeObject locals "r") "value"))])
   obj_put locals "h" (call_method (lookup context scopeObject locals "Math") "round" [(mul (div (mul (sub (get_idx (lookup context scopeObject locals "a") (num 3.0)) (get_idx (lookup context scopeObject locals "a") (num 1.0))) (get (lookup context scopeObject locals "g") "h")) (num 25.4)) (get (lookup context scopeObject locals "r") "value"))])
@@ -219,9 +174,8 @@ pub def GCombo_modelCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] 
 pub def GCombo_modelCallback3 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value37 = undefined
-  if truthy (seq (lookup context scopeObject locals "r") (num 150.0))
-    value37 = (str " — screen, email")
+  value37 = if truthy (seq (lookup context scopeObject locals "r") (num 150.0))
+    (str " — screen, email")
   else
     mut value38 = undefined
     if truthy (seq (lookup context scopeObject locals "r") (num 300.0))
@@ -229,7 +183,7 @@ pub def GCombo_modelCallback3 context:i64 scopeObject:i64 parentEnv:Arc[Object] 
     else
       value39 = if truthy (seq (lookup context scopeObject locals "r") (num 600.0)) then (str " — photos, small print") else (str "")
       value38 = value39
-    value37 = value38
+    value38
   (add (add (lookup context scopeObject locals "r") (str " dpi")) value37)
 
 pub def build_ScanSettings buildRequest:ui_core.BuildReq -> i64
@@ -368,18 +322,14 @@ def view1 -> ui.Entry
             (call_method (lookup context scopeObject locals "ss") "set" [(str "mode"), (get_idx (get (get (lookup context scopeObject locals "ss") "mode") "list") (lookup context scopeObject locals "i"))])
         GLabel
           visible:
-            mut value35 = (call_method (ui.lookup s "ss") "usable" [(get (ui.lookup s "ss") "resolution")])
-            if truthy value35
-              value35 = (gt (get (get (ui.lookup s "ss") "resolutions") "length") (num 0.0))
-            value35
+            value35 = andThen (call_method (ui.lookup s "ss") "usable" [(get (ui.lookup s "ss") "resolution")]) (fn () -> Value = (gt (get (get (ui.lookup s "ss") "resolutions") "length") (num 0.0)))
+            andThen (call_method (ui.lookup s "ss") "usable" [(get (ui.lookup s "ss") "resolution")]) (fn () -> Value = (gt (get (get (ui.lookup s "ss") "resolutions") "length") (num 0.0)))
           text: "Resolution"
           topPadding: 6.0
         GCombo
           visible:
-            mut value36 = (call_method (ui.lookup s "ss") "usable" [(get (ui.lookup s "ss") "resolution")])
-            if truthy value36
-              value36 = (gt (get (get (ui.lookup s "ss") "resolutions") "length") (num 0.0))
-            value36
+            value36 = andThen (call_method (ui.lookup s "ss") "usable" [(get (ui.lookup s "ss") "resolution")]) (fn () -> Value = (gt (get (get (ui.lookup s "ss") "resolutions") "length") (num 0.0)))
+            andThen (call_method (ui.lookup s "ss") "usable" [(get (ui.lookup s "ss") "resolution")]) (fn () -> Value = (gt (get (get (ui.lookup s "ss") "resolutions") "length") (num 0.0)))
           width: get (ui.lookup s "parent") "width"
           ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
             locals = rootScope

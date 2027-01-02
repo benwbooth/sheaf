@@ -1,3 +1,4 @@
+from ui_values import orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -112,13 +113,11 @@ def view1 -> ui.Entry
         ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "edit" [(str "autocrop")]))
       GButton
         text:
-          mut value2 = undefined
           if truthy (get (ui.lookup s "pv") "cropping")
             value3 = if truthy (get (ui.lookup s "pv") "cropArea") then (str "Crop") else (str "Drag a box…")
-            value2 = value3
+            value3
           else
-            value2 = (str "Crop…")
-          value2
+            (str "Crop…")
         checked: get (ui.lookup s "pv") "cropping"
         enabled: lnot (get (ui.lookup s "pv") "working")
         tip:
@@ -196,10 +195,8 @@ def view1 -> ui.Entry
       BusyDots
         anchors.centerIn: ui.lookup s "parent"
         running:
-          mut value8 = (get (ui.lookup s "pv") "working")
-          if not (truthy value8)
-            value8 = (seq (get (ui.lookup s "img") "status") (get (ui.lookup s "Image") "Loading"))
-          value8
+          value8 = orElse (get (ui.lookup s "pv") "working") (fn () -> Value = (seq (get (ui.lookup s "img") "status") (get (ui.lookup s "Image") "Loading")))
+          orElse (get (ui.lookup s "pv") "working") (fn () -> Value = (seq (get (ui.lookup s "img") "status") (get (ui.lookup s "Image") "Loading")))
       GLabel
         anchors.bottom: get (ui.lookup s "parent") "bottom"
         anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"

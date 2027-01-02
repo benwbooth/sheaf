@@ -1,3 +1,4 @@
+from ui_values import andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -81,9 +82,7 @@ def view2 -> ui.Entry
       locals = rootScope
       obj_put locals "d" (arg arguments 0)
       obj_put locals "from" (get (get (lookup context scopeObject locals "d") "source") "slotIndex")
-      mut value1 = (sne (lookup context scopeObject locals "from") undefined)
-      if truthy value1
-        value1 = (sne (lookup context scopeObject locals "from") (get (lookup context scopeObject locals "slot") "index"))
+      value1 = andThen (sne (lookup context scopeObject locals "from") undefined) (fn () -> Value = (sne (lookup context scopeObject locals "from") (get (lookup context scopeObject locals "slot") "index")))
       if truthy value1
         call_method (lookup context scopeObject locals "tray") "moveStep" [(lookup context scopeObject locals "from"), (get (lookup context scopeObject locals "slot") "index")]
       undefined
@@ -160,10 +159,8 @@ def view2 -> ui.Entry
         ui.action "doubleClicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tray") "opened" [(get (ui.lookup s "slot") "index")]))
       Row
         visible:
-          mut value9 = (get (ui.lookup s "ma") "containsMouse")
-          if truthy value9
-            value9 = (lnot (get (get (ui.lookup s "ma") "drag") "active"))
-          value9
+          value9 = andThen (get (ui.lookup s "ma") "containsMouse") (fn () -> Value = (lnot (get (get (ui.lookup s "ma") "drag") "active")))
+          andThen (get (ui.lookup s "ma") "containsMouse") (fn () -> Value = (lnot (get (get (ui.lookup s "ma") "drag") "active")))
         anchors.bottom: get (ui.lookup s "parent") "bottom"
         anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
         ui.value "bottomMargin" (num 4.0) "anchors"

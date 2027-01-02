@@ -1,3 +1,4 @@
+from ui_values import Value, andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -26,15 +27,11 @@ def view1 -> ui.Entry
     hasDevice: false
     canPreview: true
     busy:
-      mut value0 = (ui.lookup s "sheaf")
-      if truthy value0
-        value0 = (get (ui.lookup s "sheaf") "busy")
-      value0
+      value0 = andThen (ui.lookup s "sheaf") (fn () -> Value = (get (ui.lookup s "sheaf") "busy"))
+      andThen (ui.lookup s "sheaf") (fn () -> Value = (get (ui.lookup s "sheaf") "busy"))
     scanning:
-      mut value1 = (ui.lookup s "busy")
-      if truthy value1
-        value1 = (seq (get (ui.lookup s "sheaf") "busyKind") (str "scan"))
-      value1
+      value1 = andThen (ui.lookup s "busy") (fn () -> Value = (seq (get (ui.lookup s "sheaf") "busyKind") (str "scan")))
+      andThen (ui.lookup s "busy") (fn () -> Value = (seq (get (ui.lookup s "sheaf") "busyKind") (str "scan")))
     color:
       value2 = if truthy (get (ui.lookup s "Theme") "dark") then (str "#161618") else (str "#ececee")
       if truthy (get (ui.lookup s "Theme") "dark") then (str "#161618") else (str "#ececee")
@@ -47,12 +44,10 @@ def view1 -> ui.Entry
       availH:
         (sub (sub (get (ui.lookup s "sv") "height") (num 48.0)) (get (ui.lookup s "toolsRow") "height"))
       aspect:
-        mut value3 = undefined
         if truthy (seq (get (ui.lookup s "overview") "status") (get (ui.lookup s "Image") "Ready"))
-          value3 = (div (get (ui.lookup s "overview") "implicitWidth") (call_method (ui.lookup s "Math") "max" [(num 1.0), (get (ui.lookup s "overview") "implicitHeight")]))
+          (div (get (ui.lookup s "overview") "implicitWidth") (call_method (ui.lookup s "Math") "max" [(num 1.0), (get (ui.lookup s "overview") "implicitHeight")]))
         else
-          value3 = (get (ui.lookup s "sv") "glassAspect")
-        value3
+          (get (ui.lookup s "sv") "glassAspect")
       width:
         (call_method (ui.lookup s "Math") "max" [(num 10.0), (call_method (ui.lookup s "Math") "min" [(ui.lookup s "availW"), (mul (ui.lookup s "availH") (ui.lookup s "aspect"))])])
       height:
@@ -85,17 +80,11 @@ def view1 -> ui.Entry
         anchors.right: get (ui.lookup s "parent") "right"
         anchors.top: get (ui.lookup s "parent") "top"
         visible:
-          mut value7 = (get (ui.lookup s "sv") "busy")
-          if truthy value7
-            value7 = (seq (get (get (ui.lookup s "sv") "sheaf") "busyKind") (str "preview"))
-          mut value6 = value7
-          if truthy value6
-            value6 = (seq (ui.lookup s "status") (get (ui.lookup s "Image") "Ready"))
-          value6
+          value7 = andThen (get (ui.lookup s "sv") "busy") (fn () -> Value = (seq (get (get (ui.lookup s "sv") "sheaf") "busyKind") (str "preview")))
+          value6 = andThen (value7) (fn () -> Value = (seq (ui.lookup s "status") (get (ui.lookup s "Image") "Ready")))
+          andThen (value7) (fn () -> Value = (seq (ui.lookup s "status") (get (ui.lookup s "Image") "Ready")))
         source:
-          mut value8 = (get (ui.lookup s "sv") "busy")
-          if truthy value8
-            value8 = (seq (get (get (ui.lookup s "sv") "sheaf") "busyKind") (str "preview"))
+          value8 = andThen (get (ui.lookup s "sv") "busy") (fn () -> Value = (seq (get (get (ui.lookup s "sv") "sheaf") "busyKind") (str "preview")))
           value9 = if truthy value8 then (get (get (ui.lookup s "sv") "sheaf") "liveUrl") else (str "")
           if truthy value8 then (get (get (ui.lookup s "sv") "sheaf") "liveUrl") else (str "")
         height:
@@ -107,10 +96,8 @@ def view1 -> ui.Entry
       SelectionBox
         anchors.fill: ui.lookup s "parent"
         visible:
-          mut value11 = (lnot (get (ui.lookup s "sv") "scanning"))
-          if truthy value11
-            value11 = (get (ui.lookup s "sv") "hasDevice")
-          value11
+          value11 = andThen (lnot (get (ui.lookup s "sv") "scanning")) (fn () -> Value = (get (ui.lookup s "sv") "hasDevice"))
+          andThen (lnot (get (ui.lookup s "sv") "scanning")) (fn () -> Value = (get (ui.lookup s "sv") "hasDevice"))
         editable: lnot (get (ui.lookup s "sv") "busy")
         area: get (ui.lookup s "sv") "area"
         ui.on "edited" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -119,10 +106,8 @@ def view1 -> ui.Entry
           (call_method (lookup context scopeObject locals "sv") "areaEdited" [(lookup context scopeObject locals "a")])
       Column
         visible:
-          mut value12 = (sne (get (ui.lookup s "overview") "status") (get (ui.lookup s "Image") "Ready"))
-          if truthy value12
-            value12 = (lnot (get (ui.lookup s "sv") "busy"))
-          value12
+          value12 = andThen (sne (get (ui.lookup s "overview") "status") (get (ui.lookup s "Image") "Ready")) (fn () -> Value = (lnot (get (ui.lookup s "sv") "busy")))
+          andThen (sne (get (ui.lookup s "overview") "status") (get (ui.lookup s "Image") "Ready")) (fn () -> Value = (lnot (get (ui.lookup s "sv") "busy")))
         anchors.centerIn: ui.lookup s "parent"
         width:
           (call_method (ui.lookup s "Math") "min" [(sub (get (ui.lookup s "parent") "width") (num 40.0)), (num 340.0)])
@@ -138,25 +123,21 @@ def view1 -> ui.Entry
           wrapMode: get (ui.lookup s "Text") "Wrap"
           elide: get (ui.lookup s "Text") "ElideNone"
           text:
-            mut value13 = undefined
             if truthy (lnot (get (ui.lookup s "sv") "hasDevice"))
-              value13 = (str "Choose a scanner on the left.")
+              (str "Choose a scanner on the left.")
             else
               mut value14 = undefined
               if truthy (get (ui.lookup s "sv") "canPreview")
                 value14 = (str "Put a page face down on the glass and click Overview to see it here. Then drag a box around what you want, or just click Scan.")
               else
                 value14 = (str "Put your pages in the document feeder and click Scan.")
-              value13 = value14
-            value13
+              value14
           color: get (ui.lookup s "Theme") "fgSecondary"
         PushButton
           anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
           visible:
-            mut value15 = (get (ui.lookup s "sv") "hasDevice")
-            if truthy value15
-              value15 = (get (ui.lookup s "sv") "canPreview")
-            value15
+            value15 = andThen (get (ui.lookup s "sv") "hasDevice") (fn () -> Value = (get (ui.lookup s "sv") "canPreview"))
+            andThen (get (ui.lookup s "sv") "hasDevice") (fn () -> Value = (get (ui.lookup s "sv") "canPreview"))
           text: "Overview"
           tip:
             (call_method (ui.lookup s "Help") "tip" [(str "A quick, rough scan of the whole glass, to see what's there and choose what to scan."), (str "overview")])
@@ -203,10 +184,8 @@ def view1 -> ui.Entry
         radius: 3.0
         color: get (ui.lookup s "Theme") "field"
         visible:
-          mut value20 = (get (ui.lookup s "sv") "sheaf")
-          if truthy value20
-            value20 = (gt (get (get (ui.lookup s "sv") "sheaf") "progress") (num 0.0))
-          value20
+          value20 = andThen (get (ui.lookup s "sv") "sheaf") (fn () -> Value = (gt (get (get (ui.lookup s "sv") "sheaf") "progress") (num 0.0)))
+          andThen (get (ui.lookup s "sv") "sheaf") (fn () -> Value = (gt (get (get (ui.lookup s "sv") "sheaf") "progress") (num 0.0)))
         Rectangle
           width:
             value21 = if truthy (get (ui.lookup s "sv") "sheaf") then (get (get (ui.lookup s "sv") "sheaf") "progress") else (num 0.0)
@@ -219,9 +198,7 @@ def view1 -> ui.Entry
         running:
           mut value22 = (get (ui.lookup s "sv") "busy")
           if truthy value22
-            mut value23 = (get (ui.lookup s "sv") "sheaf")
-            if truthy value23
-              value23 = (gt (get (get (ui.lookup s "sv") "sheaf") "progress") (num 0.0))
+            value23 = andThen (get (ui.lookup s "sv") "sheaf") (fn () -> Value = (gt (get (get (ui.lookup s "sv") "sheaf") "progress") (num 0.0)))
             value22 = (lnot value23)
           value22
       PushButton

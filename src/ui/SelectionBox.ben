@@ -1,3 +1,4 @@
+from ui_values import andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -54,10 +55,8 @@ def view1 -> ui.Entry
     @id h
     @property modelData: var = (undefined)
     visible:
-      mut value0 = (sne (get (ui.lookup s "sb") "area") nullValue)
-      if truthy value0
-        value0 = (get (ui.lookup s "sb") "editable")
-      value0
+      value0 = andThen (sne (get (ui.lookup s "sb") "area") nullValue) (fn () -> Value = (get (ui.lookup s "sb") "editable"))
+      andThen (sne (get (ui.lookup s "sb") "area") nullValue) (fn () -> Value = (get (ui.lookup s "sb") "editable"))
     width: 12.0
     height: 12.0
     radius: 6.0
@@ -72,9 +71,8 @@ def view1 -> ui.Entry
       anchors.fill: ui.lookup s "parent"
       anchors.margins: neg (num 6.0)
       cursorShape:
-        mut value1 = undefined
         if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 0.0)) (num 0.5))
-          value1 = (get (ui.lookup s "Qt") "SizeVerCursor")
+          (get (ui.lookup s "Qt") "SizeVerCursor")
         else
           mut value2 = undefined
           if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 1.0)) (num 0.5))
@@ -82,16 +80,13 @@ def view1 -> ui.Entry
           else
             value3 = if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 0.0)) (get_idx (get (ui.lookup s "h") "modelData") (num 1.0))) then (get (ui.lookup s "Qt") "SizeFDiagCursor") else (get (ui.lookup s "Qt") "SizeBDiagCursor")
             value2 = value3
-          value1 = value2
-        value1
+          value2
       ui.on "positionChanged" MouseArea_positionChanged
 
 pub def MouseArea_positionChanged2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "m" (arg arguments 0)
-  mut value4 = (lt (call_method (lookup context scopeObject locals "Math") "abs" [(sub (get (lookup context scopeObject locals "m") "x") (lookup context scopeObject locals "sx"))]) (num 4.0))
-  if truthy value4
-    value4 = (lt (call_method (lookup context scopeObject locals "Math") "abs" [(sub (get (lookup context scopeObject locals "m") "y") (lookup context scopeObject locals "sy"))]) (num 4.0))
+  value4 = andThen (lt (call_method (lookup context scopeObject locals "Math") "abs" [(sub (get (lookup context scopeObject locals "m") "x") (lookup context scopeObject locals "sx"))]) (num 4.0)) (fn () -> Value = (lt (call_method (lookup context scopeObject locals "Math") "abs" [(sub (get (lookup context scopeObject locals "m") "y") (lookup context scopeObject locals "sy"))]) (num 4.0)))
   if truthy value4
     return undefined
   call_method (lookup context scopeObject locals "sb") "setArea" [(arr [(div (lookup context scopeObject locals "sx") (get (lookup context scopeObject locals "sb") "width")), (div (lookup context scopeObject locals "sy") (get (lookup context scopeObject locals "sb") "height")), (div (get (lookup context scopeObject locals "m") "x") (get (lookup context scopeObject locals "sb") "width")), (div (get (lookup context scopeObject locals "m") "y") (get (lookup context scopeObject locals "sb") "height"))])]
@@ -223,10 +218,8 @@ def view2 -> ui.Entry
           undefined
       GLabel
         visible:
-          mut value10 = (gt (get (ui.lookup s "box") "width") (num 90.0))
-          if truthy value10
-            value10 = (gt (get (ui.lookup s "box") "height") (num 30.0))
-          value10
+          value10 = andThen (gt (get (ui.lookup s "box") "width") (num 90.0)) (fn () -> Value = (gt (get (ui.lookup s "box") "height") (num 30.0)))
+          andThen (gt (get (ui.lookup s "box") "width") (num 90.0)) (fn () -> Value = (gt (get (ui.lookup s "box") "height") (num 30.0)))
         anchors.bottom: get (ui.lookup s "parent") "bottom"
         anchors.right: get (ui.lookup s "parent") "right"
         ui.value "margins" (num 6.0) "anchors"

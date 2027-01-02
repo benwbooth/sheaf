@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -16,20 +17,12 @@ pub def Loader_sourceComponentCallback context:i64 scopeObject:i64 parentEnv:Arc
     return (lookup context scopeObject locals "buttonC")
   if truthy (get (lookup context scopeObject locals "o") "list")
     return (lookup context scopeObject locals "listC")
-  mut value7 = (seq (get (lookup context scopeObject locals "o") "type") (str "int"))
-  if not (truthy value7)
-    value7 = (seq (get (lookup context scopeObject locals "o") "type") (str "fixed"))
-  mut value6 = value7
-  if truthy value6
-    value6 = (get (lookup context scopeObject locals "o") "range")
+  value7 = orElse (seq (get (lookup context scopeObject locals "o") "type") (str "int")) (fn () -> Value = (seq (get (lookup context scopeObject locals "o") "type") (str "fixed")))
+  value6 = andThen (value7) (fn () -> Value = (get (lookup context scopeObject locals "o") "range"))
   if truthy value6
     return (lookup context scopeObject locals "rangeC")
-  mut value9 = (seq (get (lookup context scopeObject locals "o") "type") (str "string"))
-  if not (truthy value9)
-    value9 = (seq (get (lookup context scopeObject locals "o") "type") (str "int"))
-  mut value8 = value9
-  if not (truthy value8)
-    value8 = (seq (get (lookup context scopeObject locals "o") "type") (str "fixed"))
+  value9 = orElse (seq (get (lookup context scopeObject locals "o") "type") (str "string")) (fn () -> Value = (seq (get (lookup context scopeObject locals "o") "type") (str "int")))
+  value8 = orElse (value9) (fn () -> Value = (seq (get (lookup context scopeObject locals "o") "type") (str "fixed")))
   if truthy value8
     return (lookup context scopeObject locals "textC")
   return nullValue
@@ -54,10 +47,8 @@ def view1 -> ui.Entry
       @id hov
     GTip
       visible:
-        mut value2 = (get (ui.lookup s "hov") "hovered")
-        if truthy value2
-          value2 = (sne (get (get (ui.lookup s "row") "modelData") "desc") (str ""))
-        value2
+        value2 = andThen (get (ui.lookup s "hov") "hovered") (fn () -> Value = (sne (get (get (ui.lookup s "row") "modelData") "desc") (str "")))
+        andThen (get (ui.lookup s "hov") "hovered") (fn () -> Value = (sne (get (get (ui.lookup s "row") "modelData") "desc") (str "")))
       text: get (get (ui.lookup s "row") "modelData") "desc"
     GLabel
       visible:
@@ -69,17 +60,13 @@ def view1 -> ui.Entry
       color: get (ui.lookup s "Theme") "fgSecondary"
     GLabel
       visible:
-        mut value3 = (sne (get (get (ui.lookup s "row") "modelData") "type") (str "group"))
-        if truthy value3
-          value3 = (sne (get (get (ui.lookup s "row") "modelData") "type") (str "button"))
-        value3
+        value3 = andThen (sne (get (get (ui.lookup s "row") "modelData") "type") (str "group")) (fn () -> Value = (sne (get (get (ui.lookup s "row") "modelData") "type") (str "button")))
+        andThen (sne (get (get (ui.lookup s "row") "modelData") "type") (str "group")) (fn () -> Value = (sne (get (get (ui.lookup s "row") "modelData") "type") (str "button")))
       width:
         (mul (get (ui.lookup s "parent") "width") (num 0.42))
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       text:
-        mut value4 = (get (get (ui.lookup s "row") "modelData") "unit")
-        if truthy value4
-          value4 = (sne (get (get (ui.lookup s "row") "modelData") "unit") (str ""))
+        value4 = andThen (get (get (ui.lookup s "row") "modelData") "unit") (fn () -> Value = (sne (get (get (ui.lookup s "row") "modelData") "unit") (str "")))
         value5 = if truthy value4 then (add (add (str " (") (get (get (ui.lookup s "row") "modelData") "unit")) (str ")")) else (str "")
         (add (get (get (ui.lookup s "row") "modelData") "title") value5)
     Loader
@@ -142,13 +129,11 @@ def view5 -> ui.Entry
       to:
         (get (get (get (get (ui.lookup s "parent") "parent") "o") "range") "max")
       stepSize:
-        mut value10 = undefined
         if truthy (gt (get (get (get (get (ui.lookup s "parent") "parent") "o") "range") "step") (num 0.0))
-          value10 = (get (get (get (get (ui.lookup s "parent") "parent") "o") "range") "step")
+          (get (get (get (get (ui.lookup s "parent") "parent") "o") "range") "step")
         else
           value11 = if truthy (seq (get (get (get (ui.lookup s "parent") "parent") "o") "type") (str "int")) then (num 1.0) else (num 0.0)
-          value10 = value11
-        value10
+          value11
       value:
         value12 = if truthy (seq (typeof (get (get (get (ui.lookup s "parent") "parent") "o") "value")) (str "number")) then (get (get (get (ui.lookup s "parent") "parent") "o") "value") else (ui.lookup s "from")
         value12
@@ -187,15 +172,10 @@ pub def os_shownCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argum
     return (bool false)
   if truthy (gt (get (lookup context scopeObject locals "o") "count") (num 1.0))
     return (bool false)
-  mut value16 = (get (lookup context scopeObject locals "o") "advanced")
-  if truthy value16
-    value16 = (lnot (lookup context scopeObject locals "showAdvanced"))
+  value16 = andThen (get (lookup context scopeObject locals "o") "advanced") (fn () -> Value = (lnot (lookup context scopeObject locals "showAdvanced")))
   if truthy value16
     return (bool false)
-  mut value17 = (get (lookup context scopeObject locals "o") "settable")
-  if not (truthy value17)
-    value17 = (seq (get (lookup context scopeObject locals "o") "type") (str "group"))
-  return value17
+  return (orElse (get (lookup context scopeObject locals "o") "settable") (fn () -> Value = (seq (get (lookup context scopeObject locals "o") "type") (str "group"))))
   undefined
 
 pub def os_shownCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
@@ -203,13 +183,8 @@ pub def os_shownCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] argu
   obj_put locals "o" (arg arguments 0)
   obj_put locals "i" (arg arguments 1)
   obj_put locals "a" (arg arguments 2)
-  mut value18 = (sne (get (lookup context scopeObject locals "o") "type") (str "group"))
-  if not (truthy value18)
-    mut value19 = (get_idx (lookup context scopeObject locals "a") (add (lookup context scopeObject locals "i") (num 1.0)))
-    if truthy value19
-      value19 = (sne (get (get_idx (lookup context scopeObject locals "a") (add (lookup context scopeObject locals "i") (num 1.0))) "type") (str "group"))
-    value18 = value19
-  value18
+  value18 = orElse (sne (get (lookup context scopeObject locals "o") "type") (str "group")) (fn () -> Value = andThen (get_idx (lookup context scopeObject locals "a") (add (lookup context scopeObject locals "i") (num 1.0))) (fn () -> Value = (sne (get (get_idx (lookup context scopeObject locals "a") (add (lookup context scopeObject locals "i") (num 1.0))) "type") (str "group"))))
+  orElse (sne (get (lookup context scopeObject locals "o") "type") (str "group")) (fn () -> Value = andThen (get_idx (lookup context scopeObject locals "a") (add (lookup context scopeObject locals "i") (num 1.0))) (fn () -> Value = (sne (get (get_idx (lookup context scopeObject locals "a") (add (lookup context scopeObject locals "i") (num 1.0))) "type") (str "group"))))
 
 pub def build_OptionsSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "OptionsSheet" buildRequest view7
