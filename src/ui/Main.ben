@@ -501,222 +501,73 @@ pub def act context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "id" (arg arguments 0)
   value88 = (lookup context scopeObject locals "id")
-  mut value89: i64 = -1
-  if value89 < 0
-    if strict_eq value88 (str "about")
-      value89 = 0
-  if value89 < 0
-    if strict_eq value88 (str "settings")
-      value89 = 1
-  if value89 < 0
-    if strict_eq value88 (str "quit")
-      value89 = 2
-  if value89 < 0
-    if strict_eq value88 (str "save")
-      value89 = 3
-  if value89 < 0
-    if strict_eq value88 (str "startover")
-      value89 = 4
-  if value89 < 0
-    if strict_eq value88 (str "close")
-      value89 = 5
-  if value89 < 0
-    if strict_eq value88 (str "undo")
-      value89 = 6
-  if value89 < 0
-    if strict_eq value88 (str "selectall")
-      value89 = 7
-  if value89 < 0
-    if strict_eq value88 (str "delete")
-      value89 = 8
-  if value89 < 0
-    if strict_eq value88 (str "overview")
-      value89 = 9
-  if value89 < 0
-    if strict_eq value88 (str "scan")
-      value89 = 10
-  if value89 < 0
-    if strict_eq value88 (str "stop")
-      value89 = 11
-  if value89 < 0
-    if strict_eq value88 (str "detect")
-      value89 = 12
-  if value89 < 0
-    if strict_eq value88 (str "wholearea")
-      value89 = 13
-  if value89 < 0
-    if strict_eq value88 (str "moreoptions")
-      value89 = 14
-  if value89 < 0
-    if strict_eq value88 (str "refresh")
-      value89 = 15
-  if value89 < 0
-    if strict_eq value88 (str "rotleft")
-      value89 = 16
-  if value89 < 0
-    if strict_eq value88 (str "rotright")
-      value89 = 17
-  if value89 < 0
-    if strict_eq value88 (str "straighten")
-      value89 = 18
-  if value89 < 0
-    if strict_eq value88 (str "autocrop")
-      value89 = 19
-  if value89 < 0
-    if strict_eq value88 (str "crop")
-      value89 = 20
-  if value89 < 0
-    if strict_eq value88 (str "moveup")
-      value89 = 21
-  if value89 < 0
-    if strict_eq value88 (str "movedown")
-      value89 = 22
-  if value89 < 0
-    if strict_eq value88 (str "pagesview")
-      value89 = 23
-  if value89 < 0
-    if strict_eq value88 (str "backtoscanner")
-      value89 = 24
-  if value89 < 0
-    if strict_eq value88 (str "sidebar")
-      value89 = 25
-  if value89 < 0
-    if strict_eq value88 (str "help")
-      value89 = 26
-  if value89 < 0
-    if strict_eq value88 (str "shortcutlist")
-      value89 = 27
-  if value89 < 0
-    if strict_eq value88 (str "welcome")
-      value89 = 28
-  mut value90 = false
-  while true
-    if value90 or value89 == 0
-      value90 = true
-      call_method (lookup context scopeObject locals "aboutSheet") "open" []
-      break
-    if value90 or value89 == 1
-      value90 = true
-      call_method (lookup context scopeObject locals "settingsSheet") "open" []
-      break
-    if value90 or value89 == 2
-      value90 = true
-      call_method (lookup context scopeObject locals "Qt") "quit" []
-      break
-    if value90 or value89 == 3
-      value90 = true
-      value91 = andThen (lookup context scopeObject locals "hasPages") (fn () -> Value = (lnot (get (lookup context scopeObject locals "sheaf") "busy")))
-      if truthy value91
-        call_method (lookup context scopeObject locals "saveSheet") "open" []
-      break
-    if value90 or value89 == 4
-      value90 = true
-      if truthy (lookup context scopeObject locals "hasPages")
-        call_method (lookup context scopeObject locals "startOverSheet") "open" []
-      break
-    if value90 or value89 == 5
-      value90 = true
-      call_method (lookup context scopeObject locals "win") "close" []
-      break
-    if value90 or value89 == 6
-      value90 = true
-      invoke context scopeObject locals "undo" []
-      break
-    if value90 or value89 == 7
-      value90 = true
-      invoke context scopeObject locals "selectAll" []
-      break
-    if value90 or value89 == 8
-      value90 = true
-      invoke context scopeObject locals "deletePages" []
-      break
-    if value90 or value89 == 9
-      value90 = true
-      if truthy (lnot (lookup context scopeObject locals "feederSource"))
-        invoke context scopeObject locals "doPreview" []
-      break
-    if value90 or value89 == 10
-      value90 = true
-      invoke context scopeObject locals "doScan" []
-      break
-    if value90 or value89 == 11
-      value90 = true
-      call_method (lookup context scopeObject locals "sheaf") "cancel" []
-      break
-    if value90 or value89 == 12
-      value90 = true
-      if truthy (get (lookup context scopeObject locals "sheaf") "previewBounds")
-        assign context scopeObject locals "area" (call_method (lookup context scopeObject locals "JSON") "parse" [(get (lookup context scopeObject locals "sheaf") "previewBounds")])
-      break
-    if value90 or value89 == 13
-      value90 = true
-      assign context scopeObject locals "area" nullValue
-      break
-    if value90 or value89 == 14
-      value90 = true
-      if truthy (get (lookup context scopeObject locals "options") "length")
-        call_method (lookup context scopeObject locals "optionsSheet") "open" []
-      break
-    if value90 or value89 == 15
-      value90 = true
-      call_method (lookup context scopeObject locals "sheaf") "refreshDevices" []
-      break
-    if value90 or value89 == 16
-      value90 = true
-      invoke context scopeObject locals "editPages" [(str "rotate:-90")]
-      break
-    if value90 or value89 == 17
-      value90 = true
-      invoke context scopeObject locals "editPages" [(str "rotate:90")]
-      break
-    if value90 or value89 == 18
-      value90 = true
-      invoke context scopeObject locals "editPages" [(str "straighten")]
-      break
-    if value90 or value89 == 19
-      value90 = true
-      invoke context scopeObject locals "editPages" [(str "autocrop")]
-      break
-    if value90 or value89 == 20
-      value90 = true
-      if truthy (ge (lookup context scopeObject locals "current") (num 0.0))
-        assign context scopeObject locals "view" (num 1.0)
-        set (lookup context scopeObject locals "pageView") "cropping" (bool true)
-      break
-    if value90 or value89 == 21
-      value90 = true
-      invoke context scopeObject locals "movePage" [(neg (num 1.0))]
-      break
-    if value90 or value89 == 22
-      value90 = true
-      invoke context scopeObject locals "movePage" [(num 1.0)]
-      break
-    if value90 or value89 == 23
-      value90 = true
-      if truthy (ge (lookup context scopeObject locals "current") (num 0.0))
-        assign context scopeObject locals "view" (num 1.0)
-      break
-    if value90 or value89 == 24
-      value90 = true
-      assign context scopeObject locals "view" (num 0.0)
-      break
-    if value90 or value89 == 25
-      value90 = true
-      invoke context scopeObject locals "toggleSidebar" []
-      break
-    if value90 or value89 == 26
-      value90 = true
-      call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 0.0)]
-      break
-    if value90 or value89 == 27
-      value90 = true
-      call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 1.0)]
-      break
-    if value90 or value89 == 28
-      value90 = true
-      call_method (lookup context scopeObject locals "welcome") "open" []
-      break
-    break
+  if strict_eq value88 (str "about")
+    call_method (lookup context scopeObject locals "aboutSheet") "open" []
+  else if strict_eq value88 (str "settings")
+    call_method (lookup context scopeObject locals "settingsSheet") "open" []
+  else if strict_eq value88 (str "quit")
+    call_method (lookup context scopeObject locals "Qt") "quit" []
+  else if strict_eq value88 (str "save")
+    value91 = andThen (lookup context scopeObject locals "hasPages") (fn () -> Value = (lnot (get (lookup context scopeObject locals "sheaf") "busy")))
+    if truthy value91
+      call_method (lookup context scopeObject locals "saveSheet") "open" []
+  else if strict_eq value88 (str "startover")
+    if truthy (lookup context scopeObject locals "hasPages")
+      call_method (lookup context scopeObject locals "startOverSheet") "open" []
+  else if strict_eq value88 (str "close")
+    call_method (lookup context scopeObject locals "win") "close" []
+  else if strict_eq value88 (str "undo")
+    invoke context scopeObject locals "undo" []
+  else if strict_eq value88 (str "selectall")
+    invoke context scopeObject locals "selectAll" []
+  else if strict_eq value88 (str "delete")
+    invoke context scopeObject locals "deletePages" []
+  else if strict_eq value88 (str "overview")
+    if truthy (lnot (lookup context scopeObject locals "feederSource"))
+      invoke context scopeObject locals "doPreview" []
+  else if strict_eq value88 (str "scan")
+    invoke context scopeObject locals "doScan" []
+  else if strict_eq value88 (str "stop")
+    call_method (lookup context scopeObject locals "sheaf") "cancel" []
+  else if strict_eq value88 (str "detect")
+    if truthy (get (lookup context scopeObject locals "sheaf") "previewBounds")
+      assign context scopeObject locals "area" (call_method (lookup context scopeObject locals "JSON") "parse" [(get (lookup context scopeObject locals "sheaf") "previewBounds")])
+  else if strict_eq value88 (str "wholearea")
+    assign context scopeObject locals "area" nullValue
+  else if strict_eq value88 (str "moreoptions")
+    if truthy (get (lookup context scopeObject locals "options") "length")
+      call_method (lookup context scopeObject locals "optionsSheet") "open" []
+  else if strict_eq value88 (str "refresh")
+    call_method (lookup context scopeObject locals "sheaf") "refreshDevices" []
+  else if strict_eq value88 (str "rotleft")
+    invoke context scopeObject locals "editPages" [(str "rotate:-90")]
+  else if strict_eq value88 (str "rotright")
+    invoke context scopeObject locals "editPages" [(str "rotate:90")]
+  else if strict_eq value88 (str "straighten")
+    invoke context scopeObject locals "editPages" [(str "straighten")]
+  else if strict_eq value88 (str "autocrop")
+    invoke context scopeObject locals "editPages" [(str "autocrop")]
+  else if strict_eq value88 (str "crop")
+    if truthy (ge (lookup context scopeObject locals "current") (num 0.0))
+      assign context scopeObject locals "view" (num 1.0)
+      set (lookup context scopeObject locals "pageView") "cropping" (bool true)
+  else if strict_eq value88 (str "moveup")
+    invoke context scopeObject locals "movePage" [(neg (num 1.0))]
+  else if strict_eq value88 (str "movedown")
+    invoke context scopeObject locals "movePage" [(num 1.0)]
+  else if strict_eq value88 (str "pagesview")
+    if truthy (ge (lookup context scopeObject locals "current") (num 0.0))
+      assign context scopeObject locals "view" (num 1.0)
+  else if strict_eq value88 (str "backtoscanner")
+    assign context scopeObject locals "view" (num 0.0)
+  else if strict_eq value88 (str "sidebar")
+    invoke context scopeObject locals "toggleSidebar" []
+  else if strict_eq value88 (str "help")
+    call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 0.0)]
+  else if strict_eq value88 (str "shortcutlist")
+    call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 1.0)]
+  else if strict_eq value88 (str "welcome")
+    call_method (lookup context scopeObject locals "welcome") "open" []
   undefined
 
 pub def note context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -1684,126 +1535,57 @@ pub def testTimer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -
   call_method (lookup context scopeObject locals "console") "log" [(str "sheaf test:"), (lookup context scopeObject locals "s")]
   set (lookup context scopeObject locals "win") "testWait" (num 2.0)
   value256 = (lookup context scopeObject locals "cmd")
-  mut value257: i64 = -1
-  if value257 < 0
-    if strict_eq value256 (str "device")
-      value257 = 0
-  if value257 < 0
-    if strict_eq value256 (str "set")
-      value257 = 1
-  if value257 < 0
-    if strict_eq value256 (str "preview")
-      value257 = 2
-  if value257 < 0
-    if strict_eq value256 (str "select")
-      value257 = 3
-  if value257 < 0
-    if strict_eq value256 (str "detect")
-      value257 = 4
-  if value257 < 0
-    if strict_eq value256 (str "scan")
-      value257 = 5
-  if value257 < 0
-    if strict_eq value256 (str "page")
-      value257 = 6
-  if value257 < 0
-    if strict_eq value256 (str "view")
-      value257 = 7
-  if value257 < 0
-    if strict_eq value256 (str "act")
-      value257 = 8
-  if value257 < 0
-    if strict_eq value256 (str "wait")
-      value257 = 9
-  if value257 < 0
-    if strict_eq value256 (str "shot")
-      value257 = 10
-  if value257 < 0
-    if strict_eq value256 (str "save")
-      value257 = 11
-  if value257 < 0
-    if strict_eq value256 (str "sheet")
-      value257 = 12
-  mut value258 = false
-  while true
-    if value258 or value257 == 0
-      value258 = true
-      call_method (lookup context scopeObject locals "sheaf") "openDevice" [(lookup context scopeObject locals "arg")]
-      break
-    if value258 or value257 == 1
-      value258 = true
-      value259 = (call_method (lookup context scopeObject locals "arg") "split" [(str ":")])
-      obj_put locals "n" (destr_idx value259 0)
-      obj_put locals "v" (destr_idx value259 1)
-      value260 = if truthy (invoke context scopeObject locals "isNaN" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "v")])]) then (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "v")]) else (lookup context scopeObject locals "v")
-      call_method (lookup context scopeObject locals "sheaf") "setOption" [(lookup context scopeObject locals "n"), value260]
-      break
-    if value258 or value257 == 2
-      value258 = true
-      call_method (lookup context scopeObject locals "win") "doPreview" []
-      break
-    if value258 or value257 == 3
-      value258 = true
-      set (lookup context scopeObject locals "win") "area" (call_method (call_method (lookup context scopeObject locals "arg") "split" [(str ",")]) "map" [(lookup context scopeObject locals "Number")])
-      break
-    if value258 or value257 == 4
-      value258 = true
-      call_method (lookup context scopeObject locals "win") "act" [(str "detect")]
-      break
-    if value258 or value257 == 5
-      value258 = true
-      call_method (lookup context scopeObject locals "win") "doScan" []
-      break
-    if value258 or value257 == 6
-      value258 = true
-      call_method (lookup context scopeObject locals "win") "openPage" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])]
-      break
-    if value258 or value257 == 7
-      value258 = true
-      set (lookup context scopeObject locals "win") "view" (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])
-      break
-    if value258 or value257 == 8
-      value258 = true
-      call_method (lookup context scopeObject locals "win") "act" [(lookup context scopeObject locals "arg")]
-      break
-    if value258 or value257 == 9
-      value258 = true
-      value261 = orDefault (lookup context scopeObject locals "arg") (num 4.0)
-      set (lookup context scopeObject locals "win") "testWait" (invoke context scopeObject locals "Number" [value261])
-      break
-    if value258 or value257 == 10
-      value258 = true
-      call_method (lookup context scopeObject locals "sheaf") "grabWindows" [(call_method (get (lookup context scopeObject locals "win") "shotPath") "replace" [(str ".png"), (add (add (str "-") (lookup context scopeObject locals "arg")) (str ".png"))])]
-      break
-    if value258 or value257 == 11
-      value258 = true
-      value262 = (call_method (lookup context scopeObject locals "arg") "split" [(str ",")])
-      obj_put locals "folder" (destr_idx value262 0)
-      obj_put locals "format" (destr_idx value262 1)
-      obj_put locals "ocr" (destr_idx value262 2)
-      value263 = new_obj
-      obj_put value263 "name" (str "Test")
-      obj_put value263 "folder" (lookup context scopeObject locals "folder")
-      value264 = orDefault (lookup context scopeObject locals "format") (str "pdf")
-      obj_put value263 "format" value264
-      obj_put value263 "ocr" (seq (lookup context scopeObject locals "ocr") (str "ocr"))
-      obj_put value263 "quality" (num 85.0)
-      obj_put value263 "onlySelected" (bool false)
-      call_method (lookup context scopeObject locals "win") "doSave" [(object value263)]
-      set (lookup context scopeObject locals "saveSheet") "saving" (bool true)
-      break
-    if value258 or value257 == 12
-      value258 = true
-      value265 = new_obj
-      obj_put value265 "save" (lookup context scopeObject locals "saveSheet")
-      obj_put value265 "options" (lookup context scopeObject locals "optionsSheet")
-      obj_put value265 "settings" (lookup context scopeObject locals "settingsSheet")
-      obj_put value265 "help" (lookup context scopeObject locals "helpWindow")
-      obj_put value265 "welcome" (lookup context scopeObject locals "welcome")
-      obj_put locals "m" (object value265)
-      call_method (get_idx (lookup context scopeObject locals "m") (lookup context scopeObject locals "arg")) "open" []
-      break
-    break
+  if strict_eq value256 (str "device")
+    call_method (lookup context scopeObject locals "sheaf") "openDevice" [(lookup context scopeObject locals "arg")]
+  else if strict_eq value256 (str "set")
+    value259 = (call_method (lookup context scopeObject locals "arg") "split" [(str ":")])
+    obj_put locals "n" (destr_idx value259 0)
+    obj_put locals "v" (destr_idx value259 1)
+    value260 = if truthy (invoke context scopeObject locals "isNaN" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "v")])]) then (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "v")]) else (lookup context scopeObject locals "v")
+    call_method (lookup context scopeObject locals "sheaf") "setOption" [(lookup context scopeObject locals "n"), value260]
+  else if strict_eq value256 (str "preview")
+    call_method (lookup context scopeObject locals "win") "doPreview" []
+  else if strict_eq value256 (str "select")
+    set (lookup context scopeObject locals "win") "area" (call_method (call_method (lookup context scopeObject locals "arg") "split" [(str ",")]) "map" [(lookup context scopeObject locals "Number")])
+  else if strict_eq value256 (str "detect")
+    call_method (lookup context scopeObject locals "win") "act" [(str "detect")]
+  else if strict_eq value256 (str "scan")
+    call_method (lookup context scopeObject locals "win") "doScan" []
+  else if strict_eq value256 (str "page")
+    call_method (lookup context scopeObject locals "win") "openPage" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])]
+  else if strict_eq value256 (str "view")
+    set (lookup context scopeObject locals "win") "view" (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])
+  else if strict_eq value256 (str "act")
+    call_method (lookup context scopeObject locals "win") "act" [(lookup context scopeObject locals "arg")]
+  else if strict_eq value256 (str "wait")
+    value261 = orDefault (lookup context scopeObject locals "arg") (num 4.0)
+    set (lookup context scopeObject locals "win") "testWait" (invoke context scopeObject locals "Number" [value261])
+  else if strict_eq value256 (str "shot")
+    call_method (lookup context scopeObject locals "sheaf") "grabWindows" [(call_method (get (lookup context scopeObject locals "win") "shotPath") "replace" [(str ".png"), (add (add (str "-") (lookup context scopeObject locals "arg")) (str ".png"))])]
+  else if strict_eq value256 (str "save")
+    value262 = (call_method (lookup context scopeObject locals "arg") "split" [(str ",")])
+    obj_put locals "folder" (destr_idx value262 0)
+    obj_put locals "format" (destr_idx value262 1)
+    obj_put locals "ocr" (destr_idx value262 2)
+    value263 = new_obj
+    obj_put value263 "name" (str "Test")
+    obj_put value263 "folder" (lookup context scopeObject locals "folder")
+    value264 = orDefault (lookup context scopeObject locals "format") (str "pdf")
+    obj_put value263 "format" value264
+    obj_put value263 "ocr" (seq (lookup context scopeObject locals "ocr") (str "ocr"))
+    obj_put value263 "quality" (num 85.0)
+    obj_put value263 "onlySelected" (bool false)
+    call_method (lookup context scopeObject locals "win") "doSave" [(object value263)]
+    set (lookup context scopeObject locals "saveSheet") "saving" (bool true)
+  else if strict_eq value256 (str "sheet")
+    value265 = new_obj
+    obj_put value265 "save" (lookup context scopeObject locals "saveSheet")
+    obj_put value265 "options" (lookup context scopeObject locals "optionsSheet")
+    obj_put value265 "settings" (lookup context scopeObject locals "settingsSheet")
+    obj_put value265 "help" (lookup context scopeObject locals "helpWindow")
+    obj_put value265 "welcome" (lookup context scopeObject locals "welcome")
+    obj_put locals "m" (object value265)
+    call_method (get_idx (lookup context scopeObject locals "m") (lookup context scopeObject locals "arg")) "open" []
   undefined
 
 pub def build_Main buildRequest:ui_core.BuildReq -> i64
