@@ -62,17 +62,9 @@ pub def pageListJson context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "list" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value2 = true
-  while true
-    if not value2
-      value3 = num (to_num (lookup context scopeObject locals "i"))
-      value4 = add value3 (num 1.0)
-      assign context scopeObject locals "i" value4
-      value3
-    value2 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count"))
     call_method (lookup context scopeObject locals "list") "push" [(invoke context scopeObject locals "pageInfo" [(lookup context scopeObject locals "i")])]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   value5 = new_obj
   obj_put value5 "pages" (lookup context scopeObject locals "list")
   obj_put value5 "current" (lookup context scopeObject locals "current")
@@ -181,18 +173,10 @@ pub def indexOfPid context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "pid" (arg arguments 0)
   obj_put locals "i" (num 0.0)
-  mut value20 = true
-  while true
-    if not value20
-      value21 = num (to_num (lookup context scopeObject locals "i"))
-      value22 = add value21 (num 1.0)
-      assign context scopeObject locals "i" value22
-      value21
-    value20 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count"))
     if truthy (seq (get (call_method (lookup context scopeObject locals "pages") "get" [(lookup context scopeObject locals "i")]) "pid") (lookup context scopeObject locals "pid"))
       return (lookup context scopeObject locals "i")
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   return (neg (num 1.0))
   undefined
 
@@ -200,18 +184,10 @@ pub def targets context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "t" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value23 = true
-  while true
-    if not value23
-      value24 = num (to_num (lookup context scopeObject locals "i"))
-      value25 = add value24 (num 1.0)
-      assign context scopeObject locals "i" value25
-      value24
-    value23 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count"))
     if truthy (get (call_method (lookup context scopeObject locals "pages") "get" [(lookup context scopeObject locals "i")]) "selected")
       call_method (lookup context scopeObject locals "t") "push" [(lookup context scopeObject locals "i")]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   value27 = andThen (lnot (get (lookup context scopeObject locals "t") "length")) (fn () -> Value = (ge (lookup context scopeObject locals "current") (num 0.0)))
   value26 = andThen (value27) (fn () -> Value = (lt (lookup context scopeObject locals "current") (get (lookup context scopeObject locals "pages") "count")))
   if truthy value26
@@ -223,17 +199,9 @@ pub def selectOnly context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (arg arguments 0)
   obj_put locals "k" (num 0.0)
-  mut value28 = true
-  while true
-    if not value28
-      value29 = num (to_num (lookup context scopeObject locals "k"))
-      value30 = add value29 (num 1.0)
-      assign context scopeObject locals "k" value30
-      value29
-    value28 = false
-    if not (truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "pages") "count"))
     call_method (lookup context scopeObject locals "pages") "setProperty" [(lookup context scopeObject locals "k"), (str "selected"), (seq (lookup context scopeObject locals "k") (lookup context scopeObject locals "i"))]
+    assign context scopeObject locals "k" (add (num (to_num (lookup context scopeObject locals "k"))) (num 1.0))
   assign context scopeObject locals "current" (lookup context scopeObject locals "i")
   value31 = num (to_num (lookup context scopeObject locals "pagesRev"))
   value32 = add value31 (num 1.0)
@@ -253,18 +221,10 @@ pub def trayClick context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put locals "a" (call_method (lookup context scopeObject locals "Math") "min" [(lookup context scopeObject locals "current"), (lookup context scopeObject locals "i")])
       obj_put locals "b" (call_method (lookup context scopeObject locals "Math") "max" [(lookup context scopeObject locals "current"), (lookup context scopeObject locals "i")])
       obj_put locals "k" (num 0.0)
-      mut value34 = true
-      while true
-        if not value34
-          value35 = num (to_num (lookup context scopeObject locals "k"))
-          value36 = add value35 (num 1.0)
-          assign context scopeObject locals "k" value36
-          value35
-        value34 = false
-        if not (truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "pages") "count")))
-          break
+      while truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "pages") "count"))
         value37 = andThen (ge (lookup context scopeObject locals "k") (lookup context scopeObject locals "a")) (fn () -> Value = (le (lookup context scopeObject locals "k") (lookup context scopeObject locals "b")))
         call_method (lookup context scopeObject locals "pages") "setProperty" [(lookup context scopeObject locals "k"), (str "selected"), value37]
+        assign context scopeObject locals "k" (add (num (to_num (lookup context scopeObject locals "k"))) (num 1.0))
     else
       invoke context scopeObject locals "selectOnly" [(lookup context scopeObject locals "i")]
   value38 = num (to_num (lookup context scopeObject locals "pagesRev"))
@@ -275,17 +235,9 @@ pub def trayClick context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def selectAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "k" (num 0.0)
-  mut value40 = true
-  while true
-    if not value40
-      value41 = num (to_num (lookup context scopeObject locals "k"))
-      value42 = add value41 (num 1.0)
-      assign context scopeObject locals "k" value42
-      value41
-    value40 = false
-    if not (truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "pages") "count"))
     call_method (lookup context scopeObject locals "pages") "setProperty" [(lookup context scopeObject locals "k"), (str "selected"), (bool true)]
+    assign context scopeObject locals "k" (add (num (to_num (lookup context scopeObject locals "k"))) (num 1.0))
   value43 = num (to_num (lookup context scopeObject locals "pagesRev"))
   value44 = add value43 (num 1.0)
   assign context scopeObject locals "pagesRev" value44
@@ -422,17 +374,9 @@ pub def deletePages context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     (object value64)
   obj_put locals "items" (call_method (lookup context scopeObject locals "t") "map" [(fun "" onResult6)])
   obj_put locals "k" (sub (get (lookup context scopeObject locals "t") "length") (num 1.0))
-  mut value65 = true
-  while true
-    if not value65
-      value66 = num (to_num (lookup context scopeObject locals "k"))
-      value67 = add value66 (num -1.0)
-      assign context scopeObject locals "k" value67
-      value66
-    value65 = false
-    if not (truthy (ge (lookup context scopeObject locals "k") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "k") (num 0.0))
     call_method (lookup context scopeObject locals "pages") "remove" [(get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "k"))]
+    assign context scopeObject locals "k" (add (num (to_num (lookup context scopeObject locals "k"))) (num -1.0))
   value68 = new_obj
   obj_put value68 "kind" (str "delete")
   obj_put value68 "items" (lookup context scopeObject locals "items")
@@ -474,19 +418,11 @@ pub def doSave context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "req" (arg arguments 0)
   obj_put locals "list" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value76 = true
-  while true
-    if not value76
-      value77 = num (to_num (lookup context scopeObject locals "i"))
-      value78 = add value77 (num 1.0)
-      assign context scopeObject locals "i" value78
-      value77
-    value76 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count"))
     value79 = orElse (lnot (get (lookup context scopeObject locals "req") "onlySelected")) (fn () -> Value = (get (call_method (lookup context scopeObject locals "pages") "get" [(lookup context scopeObject locals "i")]) "selected"))
     if truthy value79
       call_method (lookup context scopeObject locals "list") "push" [(invoke context scopeObject locals "pageInfo" [(lookup context scopeObject locals "i")])]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   value80 = new_obj
   obj_put locals "s" (call_method (lookup context scopeObject locals "Object") "assign" [(object value80), (lookup context scopeObject locals "settings")])
   set (lookup context scopeObject locals "s") "save_folder" (get (lookup context scopeObject locals "req") "folder")
@@ -898,21 +834,13 @@ pub def bind_selectedCount_64Callback context:i64 scopeObject:i64 parentEnv:Arc[
   lookup context scopeObject locals "pagesRev"
   obj_put locals "n" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value108 = true
-  while true
-    if not value108
-      value109 = num (to_num (lookup context scopeObject locals "i"))
-      value110 = add value109 (num 1.0)
-      assign context scopeObject locals "i" value110
-      value109
-    value108 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count"))
     if truthy (get (call_method (lookup context scopeObject locals "pages") "get" [(lookup context scopeObject locals "i")]) "selected")
       value111 = num (to_num (lookup context scopeObject locals "n"))
       value112 = add value111 (num 1.0)
       assign context scopeObject locals "n" value112
       value111
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   return (lookup context scopeObject locals "n")
   undefined
 
@@ -1745,17 +1673,9 @@ pub def PushButton_clicked3 context:i64 scopeObject:i64 arguments:Array[Value] -
   locals = rootScope
   obj_put locals "all" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value245 = true
-  while true
-    if not value245
-      value246 = num (to_num (lookup context scopeObject locals "i"))
-      value247 = add value246 (num 1.0)
-      assign context scopeObject locals "i" value247
-      value246
-    value245 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "pages") "count"))
     call_method (lookup context scopeObject locals "all") "push" [(lookup context scopeObject locals "i")]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   call_method (lookup context scopeObject locals "win") "deletePages" [(lookup context scopeObject locals "all")]
   set (lookup context scopeObject locals "win") "dirty" (bool false)
   call_method (lookup context scopeObject locals "startOverSheet") "close" []
