@@ -52,8 +52,7 @@ def view1 -> ui.Entry
     cropping: false
     ui.value "cropArea" (nullValue)
     color:
-      value0 = if truthy (get (ui.lookup s "Theme") "dark") then (str "#161618") else (str "#ececee")
-      value0
+      if truthy (get (ui.lookup s "Theme") "dark") then (str "#161618") else (str "#ececee")
     ui.on "pageChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
       assign context scopeObject locals "cropping" (bool false)
@@ -72,8 +71,7 @@ def view1 -> ui.Entry
       GLabel
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         text:
-          value1 = if truthy (ge (get (ui.lookup s "pv") "index") (num 0.0)) then (add (add (add (str "Page ") (add (get (ui.lookup s "pv") "index") (num 1.0))) (str " of ")) (get (ui.lookup s "pv") "count")) else (str "")
-          value1
+          if truthy (ge (get (ui.lookup s "pv") "index") (num 0.0)) then (add (add (add (str "Page ") (add (get (ui.lookup s "pv") "index") (num 1.0))) (str " of ")) (get (ui.lookup s "pv") "count")) else (str "")
         width: 110.0
         horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
       GButton
@@ -114,8 +112,7 @@ def view1 -> ui.Entry
       GButton
         text:
           if truthy (get (ui.lookup s "pv") "cropping")
-            value3 = if truthy (get (ui.lookup s "pv") "cropArea") then (str "Crop") else (str "Drag a box…")
-            value3
+            if truthy (get (ui.lookup s "pv") "cropArea") then (str "Crop") else (str "Drag a box…")
           else
             (str "Crop…")
         checked: get (ui.lookup s "pv") "cropping"
@@ -159,8 +156,7 @@ def view1 -> ui.Entry
         @id img
         anchors.fill: ui.lookup s "parent"
         source:
-          value5 = if truthy (get (ui.lookup s "pv") "page") then (add (str "file://") (get (get (ui.lookup s "pv") "page") "path")) else (str "")
-          value5
+          if truthy (get (ui.lookup s "pv") "page") then (add (str "file://") (get (get (ui.lookup s "pv") "page") "path")) else (str "")
         fillMode: get (ui.lookup s "Image") "PreserveAspectFit"
         asynchronous: true
         ui.bind "width" img_sourceSize_width "sourceSize"
@@ -203,8 +199,7 @@ def view1 -> ui.Entry
         anchors.bottomMargin: neg (num 16.0)
         visible: sne (get (ui.lookup s "pv") "page") nullValue
         text:
-          value9 = if truthy (get (ui.lookup s "pv") "page") then (add (add (add (add (add (get (get (ui.lookup s "pv") "page") "width") (str " × ")) (get (get (ui.lookup s "pv") "page") "height")) (str " pixels · ")) (call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "pv") "page") "dpi")])) (str " dpi")) else (str "")
-          value9
+          if truthy (get (ui.lookup s "pv") "page") then (add (add (add (add (add (get (get (ui.lookup s "pv") "page") "width") (str " × ")) (get (get (ui.lookup s "pv") "page") "height")) (str " pixels · ")) (call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "pv") "page") "dpi")])) (str " dpi")) else (str "")
         font.pixelSize: get (ui.lookup s "Theme") "caption"
         color: get (ui.lookup s "Theme") "fgSecondary"
 

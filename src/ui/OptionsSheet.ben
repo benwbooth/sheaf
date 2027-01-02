@@ -38,11 +38,9 @@ def view1 -> ui.Entry
     width:
       (sub (get (get (ui.lookup s "ListView") "view") "width") (num 10.0))
     height:
-      value0 = if truthy (seq (get (ui.lookup s "modelData") "type") (str "group")) then (num 30.0) else (add (get (ui.lookup s "Theme") "controlHeight") (num 6.0))
-      value0
+      if truthy (seq (get (ui.lookup s "modelData") "type") (str "group")) then (num 30.0) else (add (get (ui.lookup s "Theme") "controlHeight") (num 6.0))
     opacity:
-      value1 = if truthy (get (ui.lookup s "modelData") "active") then (num 1.0) else (num 0.4)
-      value1
+      if truthy (get (ui.lookup s "modelData") "active") then (num 1.0) else (num 0.4)
     HoverHandler
       @id hov
     GTip
@@ -132,11 +130,9 @@ def view5 -> ui.Entry
         if truthy (gt (get (get (get (get (ui.lookup s "parent") "parent") "o") "range") "step") (num 0.0))
           (get (get (get (get (ui.lookup s "parent") "parent") "o") "range") "step")
         else
-          value11 = if truthy (seq (get (get (get (ui.lookup s "parent") "parent") "o") "type") (str "int")) then (num 1.0) else (num 0.0)
-          value11
+          if truthy (seq (get (get (get (ui.lookup s "parent") "parent") "o") "type") (str "int")) then (num 1.0) else (num 0.0)
       value:
-        value12 = if truthy (seq (typeof (get (get (get (ui.lookup s "parent") "parent") "o") "value")) (str "number")) then (get (get (get (ui.lookup s "parent") "parent") "o") "value") else (ui.lookup s "from")
-        value12
+        if truthy (seq (typeof (get (get (get (ui.lookup s "parent") "parent") "o") "value")) (str "number")) then (get (get (get (ui.lookup s "parent") "parent") "o") "value") else (ui.lookup s "from")
       ui.on "pressedChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         if truthy (lnot (lookup context scopeObject locals "pressed"))
@@ -145,8 +141,7 @@ def view5 -> ui.Entry
     GLabel
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       text:
-        value13 = if truthy (seq (get (get (get (ui.lookup s "parent") "parent") "o") "type") (str "int")) then (call_method (ui.lookup s "Math") "round" [(get (ui.lookup s "sl") "value")]) else (call_method (get (ui.lookup s "sl") "value") "toFixed" [(num 1.0)])
-        value13
+        if truthy (seq (get (get (get (ui.lookup s "parent") "parent") "o") "type") (str "int")) then (call_method (ui.lookup s "Math") "round" [(get (ui.lookup s "sl") "value")]) else (call_method (get (ui.lookup s "sl") "value") "toFixed" [(num 1.0)])
 
 pub def buildtextC_textC buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view6
@@ -155,8 +150,7 @@ def view6 -> ui.Entry
   GField
     ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
-      value14 = if truthy (seq (get (get (lookup context scopeObject locals "parent") "o") "value") nullValue) then (str "") else (invoke context scopeObject locals "String" [(get (get (lookup context scopeObject locals "parent") "o") "value")])
-      value14
+      if truthy (seq (get (get (lookup context scopeObject locals "parent") "o") "value") nullValue) then (str "") else (invoke context scopeObject locals "String" [(get (get (lookup context scopeObject locals "parent") "o") "value")])
     ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
       value15 = if truthy (seq (get (get (lookup context scopeObject locals "parent") "o") "type") (str "string")) then (lookup context scopeObject locals "text") else (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "text")])

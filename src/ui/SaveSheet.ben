@@ -85,8 +85,7 @@ pub def s_aboutToShow context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
 pub def whereBox_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "f" (arg arguments 0)
-  value29 = if truthy (seq (get (lookup context scopeObject locals "f") "name") (str "Other…")) then (get (lookup context scopeObject locals "f") "name") else (add (add (get (lookup context scopeObject locals "f") "name") (str "  —  ")) (get (lookup context scopeObject locals "f") "path"))
-  value29
+  if truthy (seq (get (lookup context scopeObject locals "f") "name") (str "Other…")) then (get (lookup context scopeObject locals "f") "name") else (add (add (get (lookup context scopeObject locals "f") "name") (str "  —  ")) (get (lookup context scopeObject locals "f") "path"))
 
 pub def whereBox_activated context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -155,8 +154,7 @@ def view1 -> ui.Entry
       obj_put value5 "text" (str "JPEG — a smaller picture per page")
       (arr [(object value3), (object value4), (object value5)])
     format:
-      value6 = if truthy (get_idx (ui.lookup s "formats") (get (ui.lookup s "formatBox") "currentIndex")) then (get (get_idx (ui.lookup s "formats") (get (ui.lookup s "formatBox") "currentIndex")) "id") else (str "pdf")
-      value6
+      if truthy (get_idx (ui.lookup s "formats") (get (ui.lookup s "formatBox") "currentIndex")) then (get (get_idx (ui.lookup s "formats") (get (ui.lookup s "formatBox") "currentIndex")) "id") else (str "pdf")
     ui.bind "folderChoices" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
       (s_folderChoicesCallback context scopeObject locals [])
@@ -165,15 +163,13 @@ def view1 -> ui.Entry
       value13 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 520.0)
       (call_method (ui.lookup s "Math") "min" [value13, (call_method (ui.lookup s "Math") "round" [(mul (num 480.0) (get (ui.lookup s "Theme") "pt"))])])
     closePolicy:
-      value14 = if truthy (ui.lookup s "saving") then (get (ui.lookup s "Popup") "NoAutoClose") else (get (ui.lookup s "Popup") "CloseOnEscape")
-      value14
+      if truthy (ui.lookup s "saving") then (get (ui.lookup s "Popup") "NoAutoClose") else (get (ui.lookup s "Popup") "CloseOnEscape")
     ui.references "buttons" [1, 2]
     ui.on "aboutToShow" s_aboutToShow
     PushButton
       text: "Cancel"
       tip:
-        value15 = if truthy (get (ui.lookup s "s") "saving") then (str "Stop saving") else (str "Don't save")
-        value15
+        if truthy (get (ui.lookup s "s") "saving") then (str "Stop saving") else (str "Don't save")
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         if truthy (get (lookup context scopeObject locals "s") "saving")
@@ -227,8 +223,7 @@ def view1 -> ui.Entry
         (call_method (get (lookup context scopeObject locals "s") "folderChoices") "map" [(fun "" (fn (invocation:Call) -> Value = whereBox_modelCallback context scopeObject locals invocation.args))])
       currentIndex: 0.0
       displayText:
-        value30 = orDefault (get (ui.lookup s "s") "folder") (str "Choose a folder…")
-        value30
+        orDefault (get (ui.lookup s "s") "folder") (str "Choose a folder…")
       tip: "The folder to save in. Other… opens the folder chooser."
       ui.on "activated" whereBox_activated
     GField
@@ -308,8 +303,7 @@ def view1 -> ui.Entry
       GLabel
         text:
           value37 = andThen (get (ui.lookup s "ocrCheck") "checked") (fn () -> Value = (seq (get (ui.lookup s "s") "format") (str "pdf")))
-          value38 = if truthy value37 then (str "Saving and recognising text…") else (str "Saving…")
-          value38
+          if truthy value37 then (str "Saving and recognising text…") else (str "Saving…")
         color: get (ui.lookup s "Theme") "fgSecondary"
       Rectangle
         width: get (ui.lookup s "parent") "width"

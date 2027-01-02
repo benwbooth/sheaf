@@ -20,8 +20,7 @@ def view1 -> ui.Entry
     label: ""
     help: ""
     width:
-      value1 = if truthy (ui.lookup s "parent") then (get (ui.lookup s "parent") "width") else (num 400.0)
-      value1
+      if truthy (ui.lookup s "parent") then (get (ui.lookup s "parent") "width") else (num 400.0)
     spacing: 3.0
     Row
       width: get (ui.lookup s "parent") "width"
@@ -137,8 +136,7 @@ def view2 -> ui.Entry
           GField
             anchors.fill: ui.lookup s "parent"
             text:
-              value9 = orDefault (get (get (ui.lookup s "st") "settings") "name_pattern") (str "")
-              value9
+              orDefault (get (get (ui.lookup s "st") "settings") "name_pattern") (str "")
             tip: "For example: Scan {date} at {time}"
             ui.action "editingFinished" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "st") "put" [(str "name_pattern"), (ui.lookup s "text")]))
         SettingsSheet.Setting
@@ -153,8 +151,7 @@ def view2 -> ui.Entry
               locals = rootScope
               (call_method (get (lookup context scopeObject locals "st") "folders") "findIndex" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "path") (get (get (lookup context scopeObject locals "st") "settings") "save_folder"))))])
             displayText:
-              value10 = orDefault (get (get (ui.lookup s "st") "settings") "save_folder") (str "")
-              value10
+              orDefault (get (get (ui.lookup s "st") "settings") "save_folder") (str "")
             tip: "The suggested folder."
             ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
               locals = rootScope
@@ -188,8 +185,7 @@ def view2 -> ui.Entry
               to: 100.0
               stepSize: 5.0
               value:
-                value12 = orDefault (get (get (ui.lookup s "st") "settings") "jpeg_quality") (num 85.0)
-                value12
+                orDefault (get (get (ui.lookup s "st") "settings") "jpeg_quality") (num 85.0)
               tip: "JPEG quality"
               ui.on "pressedChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
                 locals = rootScope
@@ -215,8 +211,7 @@ def view2 -> ui.Entry
         SettingsSheet.Setting
           label: "Text language"
           help:
-            value14 = if truthy (gt (get (get (ui.lookup s "st") "languages") "length") (num 0.0)) then (str "The language text recognition reads.") else (str "Text recognition isn't installed.")
-            value14
+            if truthy (gt (get (get (ui.lookup s "st") "languages") "length") (num 0.0)) then (str "The language text recognition reads.") else (str "Text recognition isn't installed.")
           GCombo
             anchors.fill: ui.lookup s "parent"
             enabled:

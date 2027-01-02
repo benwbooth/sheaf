@@ -126,12 +126,10 @@ def view1 -> ui.Entry
             if truthy (lnot (get (ui.lookup s "sv") "hasDevice"))
               (str "Choose a scanner on the left.")
             else
-              mut value14 = undefined
               if truthy (get (ui.lookup s "sv") "canPreview")
-                value14 = (str "Put a page face down on the glass and click Overview to see it here. Then drag a box around what you want, or just click Scan.")
+                (str "Put a page face down on the glass and click Overview to see it here. Then drag a box around what you want, or just click Scan.")
               else
-                value14 = (str "Put your pages in the document feeder and click Scan.")
-              value14
+                (str "Put your pages in the document feeder and click Scan.")
           color: get (ui.lookup s "Theme") "fgSecondary"
         PushButton
           anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"

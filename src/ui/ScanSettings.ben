@@ -177,13 +177,10 @@ pub def GCombo_modelCallback3 context:i64 scopeObject:i64 parentEnv:Arc[Object] 
   value37 = if truthy (seq (lookup context scopeObject locals "r") (num 150.0))
     (str " — screen, email")
   else
-    mut value38 = undefined
     if truthy (seq (lookup context scopeObject locals "r") (num 300.0))
-      value38 = (str " — documents")
+      (str " — documents")
     else
-      value39 = if truthy (seq (lookup context scopeObject locals "r") (num 600.0)) then (str " — photos, small print") else (str "")
-      value38 = value39
-    value38
+      if truthy (seq (lookup context scopeObject locals "r") (num 600.0)) then (str " — photos, small print") else (str "")
   (add (add (lookup context scopeObject locals "r") (str " dpi")) value37)
 
 pub def build_ScanSettings buildRequest:ui_core.BuildReq -> i64
@@ -279,11 +276,9 @@ def view1 -> ui.Entry
           width: get (ui.lookup s "parent") "width"
           ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
             locals = rootScope
-            value30 = if truthy (get (lookup context scopeObject locals "ss") "source") then (call_method (get (get (lookup context scopeObject locals "ss") "source") "list") "map" [(fun "" (fn (invocation:Call) -> Value = GCombo_modelCallback context scopeObject locals invocation.args))]) else (arr [])
-            value30
+            if truthy (get (lookup context scopeObject locals "ss") "source") then (call_method (get (get (lookup context scopeObject locals "ss") "source") "list") "map" [(fun "" (fn (invocation:Call) -> Value = GCombo_modelCallback context scopeObject locals invocation.args))]) else (arr [])
           currentIndex:
-            value31 = if truthy (get (ui.lookup s "ss") "source") then (call_method (get (get (ui.lookup s "ss") "source") "list") "indexOf" [(get (get (ui.lookup s "ss") "source") "value")]) else (neg (num 1.0))
-            value31
+            if truthy (get (ui.lookup s "ss") "source") then (call_method (get (get (ui.lookup s "ss") "source") "list") "indexOf" [(get (get (ui.lookup s "ss") "source") "value")]) else (neg (num 1.0))
           tip: "Where the pages are: on the glass (flatbed), or in the document feeder, which scans every page it holds."
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
@@ -295,8 +290,7 @@ def view1 -> ui.Entry
           width: get (ui.lookup s "parent") "width"
           text: "Both sides of each sheet"
           checked:
-            value32 = if truthy (get (ui.lookup s "ss") "duplex") then (seq (get (get (ui.lookup s "ss") "duplex") "value") (bool true)) else (bool false)
-            value32
+            if truthy (get (ui.lookup s "ss") "duplex") then (seq (get (get (ui.lookup s "ss") "duplex") "value") (bool true)) else (bool false)
           tip: "Scan the front and the back of each sheet in the feeder (duplex)."
           ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "ss") "set" [(get (get (ui.lookup s "ss") "duplex") "name"), (ui.lookup s "checked")]))
         GLabel
@@ -310,11 +304,9 @@ def view1 -> ui.Entry
           width: get (ui.lookup s "parent") "width"
           ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
             locals = rootScope
-            value33 = if truthy (get (lookup context scopeObject locals "ss") "mode") then (call_method (get (get (lookup context scopeObject locals "ss") "mode") "list") "map" [(fun "" (fn (invocation:Call) -> Value = GCombo_modelCallback2 context scopeObject locals invocation.args))]) else (arr [])
-            value33
+            if truthy (get (lookup context scopeObject locals "ss") "mode") then (call_method (get (get (lookup context scopeObject locals "ss") "mode") "list") "map" [(fun "" (fn (invocation:Call) -> Value = GCombo_modelCallback2 context scopeObject locals invocation.args))]) else (arr [])
           currentIndex:
-            value34 = if truthy (get (ui.lookup s "ss") "mode") then (call_method (get (get (ui.lookup s "ss") "mode") "list") "indexOf" [(get (get (ui.lookup s "ss") "mode") "value")]) else (neg (num 1.0))
-            value34
+            if truthy (get (ui.lookup s "ss") "mode") then (call_method (get (get (ui.lookup s "ss") "mode") "list") "indexOf" [(get (get (ui.lookup s "ss") "mode") "value")]) else (neg (num 1.0))
           tip: "Colour for photos and coloured forms; Gray for most letters (smaller files); Text for crisp black-and-white text (smallest)."
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
@@ -335,11 +327,9 @@ def view1 -> ui.Entry
             locals = rootScope
             (call_method (get (lookup context scopeObject locals "ss") "resolutions") "map" [(fun "" (fn (invocation:Call) -> Value = GCombo_modelCallback3 context scopeObject locals invocation.args))])
           currentIndex:
-            value40 = if truthy (get (ui.lookup s "ss") "resolution") then (call_method (get (ui.lookup s "ss") "resolutions") "indexOf" [(call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "ss") "resolution") "value")])]) else (neg (num 1.0))
-            value40
+            if truthy (get (ui.lookup s "ss") "resolution") then (call_method (get (ui.lookup s "ss") "resolutions") "indexOf" [(call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "ss") "resolution") "value")])]) else (neg (num 1.0))
           displayText:
-            value41 = if truthy (get (ui.lookup s "ss") "resolution") then (add (call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "ss") "resolution") "value")]) (str " dpi")) else (str "")
-            value41
+            if truthy (get (ui.lookup s "ss") "resolution") then (add (call_method (ui.lookup s "Math") "round" [(get (get (ui.lookup s "ss") "resolution") "value")]) (str " dpi")) else (str "")
           tip: "Dots per inch. 300 dpi suits documents and text recognition; higher is slower and makes bigger files."
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
@@ -356,8 +346,7 @@ def view1 -> ui.Entry
             locals = rootScope
             (call_method (get (lookup context scopeObject locals "ss") "sizes") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "text")))])
           currentIndex:
-            value42 = if truthy (get (ui.lookup s "ss") "area") then (num 1.0) else (num 0.0)
-            value42
+            if truthy (get (ui.lookup s "ss") "area") then (num 1.0) else (num 0.0)
           tip: "What part of the glass to scan. Or draw a box on the overview."
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope

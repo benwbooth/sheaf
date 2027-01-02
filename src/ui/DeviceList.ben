@@ -34,8 +34,7 @@ def view1 -> ui.Entry
         if truthy (get (ui.lookup s "row") "isCurrent")
           (get (ui.lookup s "Theme") "accent")
         else
-          value1 = if truthy (get (ui.lookup s "row") "hovered") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
-          value1
+          if truthy (get (ui.lookup s "row") "hovered") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
     Item
       GIcon
         @id ic
@@ -43,8 +42,7 @@ def view1 -> ui.Entry
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         size: 24.0
         name:
-          value2 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network")) then (str "printer-network|network-wireless|scanner") else (str "scanner|printer")
-          value2
+          if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network")) then (str "printer-network|network-wireless|scanner") else (str "scanner|printer")
       Column
         anchors.left: get (ui.lookup s "ic") "right"
         ui.value "leftMargin" (num 8.0) "anchors"
@@ -54,22 +52,19 @@ def view1 -> ui.Entry
           width: get (ui.lookup s "parent") "width"
           text: get (get (ui.lookup s "row") "modelData") "label"
           color:
-            value3 = if truthy (get (ui.lookup s "row") "isCurrent") then (get (ui.lookup s "Theme") "accentText") else (get (ui.lookup s "Theme") "fg")
-            value3
+            if truthy (get (ui.lookup s "row") "isCurrent") then (get (ui.lookup s "Theme") "accentText") else (get (ui.lookup s "Theme") "fg")
         GLabel
           width: get (ui.lookup s "parent") "width"
           text:
             value4 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "network"))
               (str "Network")
             else
-              value5 = if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "usb")) then (str "USB") else (str "Scanner")
-              value5
+              if truthy (seq (get (get (ui.lookup s "row") "modelData") "connection") (str "usb")) then (str "USB") else (str "Scanner")
             value6 = if truthy (get (get (ui.lookup s "row") "modelData") "kind") then (add (str " · ") (get (get (ui.lookup s "row") "modelData") "kind")) else (str "")
             (add value4 value6)
           font.pixelSize: get (ui.lookup s "Theme") "caption"
           color:
-            value7 = if truthy (get (ui.lookup s "row") "isCurrent") then (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.8)]) else (get (ui.lookup s "Theme") "fgSecondary")
-            value7
+            if truthy (get (ui.lookup s "row") "isCurrent") then (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.8)]) else (get (ui.lookup s "Theme") "fgSecondary")
     GTip
       visible: get (ui.lookup s "row") "hovered"
       text:
@@ -142,8 +137,7 @@ def view2 -> ui.Entry
         GLabel
           width: get (ui.lookup s "parent") "width"
           text:
-            value9 = if truthy (get (ui.lookup s "dl") "searching") then (str "Looking for scanners…") else (str "No scanners found.")
-            value9
+            if truthy (get (ui.lookup s "dl") "searching") then (str "Looking for scanners…") else (str "No scanners found.")
           font.weight: get (ui.lookup s "Font") "DemiBold"
         GLabel
           visible: lnot (get (ui.lookup s "dl") "searching")

@@ -74,13 +74,10 @@ def view1 -> ui.Entry
         if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 0.0)) (num 0.5))
           (get (ui.lookup s "Qt") "SizeVerCursor")
         else
-          mut value2 = undefined
           if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 1.0)) (num 0.5))
-            value2 = (get (ui.lookup s "Qt") "SizeHorCursor")
+            (get (ui.lookup s "Qt") "SizeHorCursor")
           else
-            value3 = if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 0.0)) (get_idx (get (ui.lookup s "h") "modelData") (num 1.0))) then (get (ui.lookup s "Qt") "SizeFDiagCursor") else (get (ui.lookup s "Qt") "SizeBDiagCursor")
-            value2 = value3
-          value2
+            if truthy (seq (get_idx (get (ui.lookup s "h") "modelData") (num 0.0)) (get_idx (get (ui.lookup s "h") "modelData") (num 1.0))) then (get (ui.lookup s "Qt") "SizeFDiagCursor") else (get (ui.lookup s "Qt") "SizeBDiagCursor")
       ui.on "positionChanged" MouseArea_positionChanged
 
 pub def MouseArea_positionChanged2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -176,17 +173,13 @@ def view2 -> ui.Entry
       @id box
       visible: sne (get (ui.lookup s "sb") "area") nullValue
       x:
-        value5 = if truthy (get (ui.lookup s "sb") "area") then (mul (get_idx (get (ui.lookup s "sb") "area") (num 0.0)) (get (ui.lookup s "sb") "width")) else (num 0.0)
-        value5
+        if truthy (get (ui.lookup s "sb") "area") then (mul (get_idx (get (ui.lookup s "sb") "area") (num 0.0)) (get (ui.lookup s "sb") "width")) else (num 0.0)
       y:
-        value6 = if truthy (get (ui.lookup s "sb") "area") then (mul (get_idx (get (ui.lookup s "sb") "area") (num 1.0)) (get (ui.lookup s "sb") "height")) else (num 0.0)
-        value6
+        if truthy (get (ui.lookup s "sb") "area") then (mul (get_idx (get (ui.lookup s "sb") "area") (num 1.0)) (get (ui.lookup s "sb") "height")) else (num 0.0)
       width:
-        value7 = if truthy (get (ui.lookup s "sb") "area") then (mul (sub (get_idx (get (ui.lookup s "sb") "area") (num 2.0)) (get_idx (get (ui.lookup s "sb") "area") (num 0.0))) (get (ui.lookup s "sb") "width")) else (num 0.0)
-        value7
+        if truthy (get (ui.lookup s "sb") "area") then (mul (sub (get_idx (get (ui.lookup s "sb") "area") (num 2.0)) (get_idx (get (ui.lookup s "sb") "area") (num 0.0))) (get (ui.lookup s "sb") "width")) else (num 0.0)
       height:
-        value8 = if truthy (get (ui.lookup s "sb") "area") then (mul (sub (get_idx (get (ui.lookup s "sb") "area") (num 3.0)) (get_idx (get (ui.lookup s "sb") "area") (num 1.0))) (get (ui.lookup s "sb") "height")) else (num 0.0)
-        value8
+        if truthy (get (ui.lookup s "sb") "area") then (mul (sub (get_idx (get (ui.lookup s "sb") "area") (num 3.0)) (get_idx (get (ui.lookup s "sb") "area") (num 1.0))) (get (ui.lookup s "sb") "height")) else (num 0.0)
       color: "transparent"
       border.color: get (ui.lookup s "sb") "color"
       ui.value "width" (num 2.0) "border"
@@ -201,8 +194,7 @@ def view2 -> ui.Entry
         ui.value "margins" (num 8.0) "anchors"
         enabled: get (ui.lookup s "sb") "editable"
         cursorShape:
-          value9 = if truthy (ui.lookup s "pressed") then (get (ui.lookup s "Qt") "ClosedHandCursor") else (get (ui.lookup s "Qt") "OpenHandCursor")
-          value9
+          if truthy (ui.lookup s "pressed") then (get (ui.lookup s "Qt") "ClosedHandCursor") else (get (ui.lookup s "Qt") "OpenHandCursor")
         ui.on "pressed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
           locals = rootScope
           obj_put locals "m" (arg arguments 0)

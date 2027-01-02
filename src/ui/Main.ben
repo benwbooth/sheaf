@@ -815,8 +815,7 @@ pub def win_value_effectiveSettingsWidth context:i64 scopeObject:i64 -> Value
 
 pub def win_value_sidebarReveal context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value100 = if truthy (get (lookup context scopeObject locals "win") "sidebarShown") then (num 1.0) else (num 0.0)
-  value100
+  if truthy (get (lookup context scopeObject locals "win") "sidebarShown") then (num 1.0) else (num 0.0)
 
 pub def win_value_anySheet context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -884,13 +883,10 @@ pub def bind_undoText_70Callback context:i64 scopeObject:i64 parentEnv:Arc[Objec
   value118 = if truthy (seq (lookup context scopeObject locals "k") (str "edit"))
     (str "Undo Page Change")
   else
-    mut value119 = undefined
     if truthy (seq (lookup context scopeObject locals "k") (str "delete"))
-      value119 = (str "Undo Delete")
+      (str "Undo Delete")
     else
-      value120 = if truthy (seq (lookup context scopeObject locals "k") (str "move")) then (str "Undo Move") else (str "Undo Scan")
-      value119 = value120
-    value119
+      if truthy (seq (lookup context scopeObject locals "k") (str "move")) then (str "Undo Move") else (str "Undo Scan")
   return value118
   undefined
 
@@ -975,8 +971,7 @@ pub def win_value_testing context:i64 scopeObject:i64 -> Value
 
 pub def win_value_testSteps context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value151 = if truthy (lookup context scopeObject locals "testSpec") then (call_method (call_method (lookup context scopeObject locals "testSpec") "split" [(str ";")]) "filter" [(fun "" (fn (invocation:Call) -> Value = (arg invocation.args 0)))]) else (arr [])
-  value151
+  if truthy (lookup context scopeObject locals "testSpec") then (call_method (call_method (lookup context scopeObject locals "testSpec") "split" [(str ";")]) "filter" [(fun "" (fn (invocation:Call) -> Value = (arg invocation.args 0)))]) else (arr [])
 
 pub def win_value_flags context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -984,8 +979,7 @@ pub def win_value_flags context:i64 scopeObject:i64 -> Value
 
 pub def win_value_title context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value152 = if truthy (lookup context scopeObject locals "device") then (add (str "Sheaf — ") (lookup context scopeObject locals "deviceLabel")) else (str "Sheaf")
-  value152
+  if truthy (lookup context scopeObject locals "device") then (add (str "Sheaf — ") (lookup context scopeObject locals "deviceLabel")) else (str "Sheaf")
 
 pub def win_anySheetChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1102,8 +1096,7 @@ pub def windowPlace_completed context:i64 scopeObject:i64 arguments:Array[Value]
 
 pub def Binding_value_value context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value169 = orDefault (get (get (lookup context scopeObject locals "win") "settings") "appearance") (str "auto")
-  value169
+  orDefault (get (get (lookup context scopeObject locals "win") "settings") "appearance") (str "auto")
 
 pub def keepTimer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1165,8 +1158,7 @@ pub def GButton_value_tip context:i64 scopeObject:i64 -> Value
 
 pub def GLabel_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value185 = if truthy (get (lookup context scopeObject locals "win") "device") then (get (lookup context scopeObject locals "win") "deviceLabel") else (str "Sheaf")
-  value185
+  if truthy (get (lookup context scopeObject locals "win") "device") then (get (lookup context scopeObject locals "win") "deviceLabel") else (str "Sheaf")
 
 pub def GLabel_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1178,13 +1170,10 @@ pub def GLabel_value_text2 context:i64 scopeObject:i64 -> Value
   if truthy value186
     (get (lookup context scopeObject locals "sheaf") "status")
   else
-    mut value188 = undefined
     if truthy (get (lookup context scopeObject locals "win") "device")
-      value189 = if truthy (get (lookup context scopeObject locals "win") "feederSource") then (str "Document feeder") else (str "Ready")
-      value188 = value189
+      if truthy (get (lookup context scopeObject locals "win") "feederSource") then (str "Document feeder") else (str "Ready")
     else
-      value188 = (str "No scanner chosen")
-    value188
+      (str "No scanner chosen")
 
 pub def GLabel_value_width2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1221,14 +1210,12 @@ pub def GButton_value_enabled context:i64 scopeObject:i64 -> Value
 
 pub def GButton_value_tip2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value199 = if truthy (get (lookup context scopeObject locals "win") "feederSource") then (str "An overview needs the flatbed: choose it under Source.") else (call_method (lookup context scopeObject locals "Help") "tip" [(str "A quick, rough scan of the whole glass, to see what's there and choose what to scan."), (str "overview")])
-  value199
+  if truthy (get (lookup context scopeObject locals "win") "feederSource") then (str "An overview needs the flatbed: choose it under Source.") else (call_method (lookup context scopeObject locals "Help") "tip" [(str "A quick, rough scan of the whole glass, to see what's there and choose what to scan."), (str "overview")])
 
 pub def PushButton_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value200 = andThen (get (lookup context scopeObject locals "sheaf") "busy") (fn () -> Value = (seq (get (lookup context scopeObject locals "sheaf") "busyKind") (str "scan")))
-  value201 = if truthy value200 then (str "Scanning…") else (str "Scan")
-  value201
+  if truthy value200 then (str "Scanning…") else (str "Scan")
 
 pub def PushButton_value_enabled context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1240,8 +1227,7 @@ pub def PushButton_value_tip context:i64 scopeObject:i64 -> Value
   value203 = if truthy (get (lookup context scopeObject locals "win") "feederSource")
     (str "Scan every page in the document feeder.")
   else
-    value204 = if truthy (get (lookup context scopeObject locals "win") "area") then (str "Scan the part of the glass inside the box.") else (str "Scan the whole glass.")
-    value204
+    if truthy (get (lookup context scopeObject locals "win") "area") then (str "Scan the part of the glass inside the box.") else (str "Scan the whole glass.")
   (call_method (lookup context scopeObject locals "Help") "tip" [value203, (str "scan")])
 
 pub def PushButton_value_enabled2 context:i64 scopeObject:i64 -> Value
@@ -1363,21 +1349,18 @@ pub def Rectangle_value_hot context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_x context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value214 = if truthy (lookup context scopeObject locals "hot") then (num 3.0) else (num 4.0)
-  value214
+  if truthy (lookup context scopeObject locals "hot") then (num 3.0) else (num 4.0)
 
 pub def Rectangle_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value215 = if truthy (lookup context scopeObject locals "hot") then (num 2.0) else (num 1.0)
-  value215
+  if truthy (lookup context scopeObject locals "hot") then (num 2.0) else (num 1.0)
 
 pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "sidebarResizeArea") "pressed")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value217 = if truthy (lookup context scopeObject locals "hot") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "accent") "r"), (get (get (lookup context scopeObject locals "Theme") "accent") "g"), (get (get (lookup context scopeObject locals "Theme") "accent") "b"), (num 0.85)]) else (str "transparent")
-    value217
+    if truthy (lookup context scopeObject locals "hot") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "accent") "r"), (get (get (lookup context scopeObject locals "Theme") "accent") "g"), (get (get (lookup context scopeObject locals "Theme") "accent") "b"), (num 0.85)]) else (str "transparent")
 
 pub def GTip_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1423,8 +1406,7 @@ pub def pageView_go context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def scanSettings_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value223 = if truthy (lookup context scopeObject locals "visible") then (get (lookup context scopeObject locals "win") "effectiveSettingsWidth") else (num 0.0)
-  value223
+  if truthy (lookup context scopeObject locals "visible") then (get (lookup context scopeObject locals "win") "effectiveSettingsWidth") else (num 0.0)
 
 pub def scanSettings_value_straighten context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1534,21 +1516,18 @@ pub def Rectangle_value_hot2 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_x2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value232 = if truthy (lookup context scopeObject locals "hot") then (num 3.0) else (num 4.0)
-  value232
+  if truthy (lookup context scopeObject locals "hot") then (num 3.0) else (num 4.0)
 
 pub def Rectangle_value_width2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value233 = if truthy (lookup context scopeObject locals "hot") then (num 2.0) else (num 1.0)
-  value233
+  if truthy (lookup context scopeObject locals "hot") then (num 2.0) else (num 1.0)
 
 pub def Rectangle_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "settingsResizeArea") "pressed")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value235 = if truthy (lookup context scopeObject locals "hot") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "accent") "r"), (get (get (lookup context scopeObject locals "Theme") "accent") "g"), (get (get (lookup context scopeObject locals "Theme") "accent") "b"), (num 0.85)]) else (str "transparent")
-    value235
+    if truthy (lookup context scopeObject locals "hot") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "accent") "r"), (get (get (lookup context scopeObject locals "Theme") "accent") "g"), (get (get (lookup context scopeObject locals "Theme") "accent") "b"), (num 0.85)]) else (str "transparent")
 
 pub def GTip_value_visible2 context:i64 scopeObject:i64 -> Value
   locals = rootScope

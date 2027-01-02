@@ -36,8 +36,7 @@ def view1 -> ui.Entry
 
 pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value7 = if truthy (get (get (lookup context scopeObject locals "slot") "model") "selected") then (num 2.0) else (num 0.0)
-  value7
+  if truthy (get (get (lookup context scopeObject locals "slot") "model") "selected") then (num 2.0) else (num 0.0)
 
 pub def Image_sourceSize_height context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -121,8 +120,7 @@ def view2 -> ui.Entry
         anchors.margins: neg (num 4.0)
         radius: 6.0
         color:
-          value6 = if truthy (get (get (ui.lookup s "slot") "model") "selected") then (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "Theme") "accent") "r"), (get (get (ui.lookup s "Theme") "accent") "g"), (get (get (ui.lookup s "Theme") "accent") "b"), (num 0.25)]) else (str "transparent")
-          value6
+          if truthy (get (get (ui.lookup s "slot") "model") "selected") then (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "Theme") "accent") "r"), (get (get (ui.lookup s "Theme") "accent") "g"), (get (get (ui.lookup s "Theme") "accent") "b"), (num 0.25)]) else (str "transparent")
         ui.bind "width" Rectangle_border_width "border"
         border.color: get (ui.lookup s "Theme") "accent"
       Rectangle
@@ -133,8 +131,7 @@ def view2 -> ui.Entry
           anchors.fill: ui.lookup s "parent"
           ui.value "margins" (num 1.0) "anchors"
           source:
-            value8 = if truthy (get (get (ui.lookup s "slot") "model") "thumb") then (add (str "file://") (get (get (ui.lookup s "slot") "model") "thumb")) else (str "")
-            value8
+            if truthy (get (get (ui.lookup s "slot") "model") "thumb") then (add (str "file://") (get (get (ui.lookup s "slot") "model") "thumb")) else (str "")
           fillMode: get (ui.lookup s "Image") "PreserveAspectFit"
           asynchronous: true
           ui.bind "height" Image_sourceSize_height "sourceSize"
@@ -189,8 +186,7 @@ def view2 -> ui.Entry
       text: add (get (ui.lookup s "slot") "index") (num 1.0)
       font.pixelSize: get (ui.lookup s "Theme") "small"
       color:
-        value13 = if truthy (get (get (ui.lookup s "slot") "model") "selected") then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "fgSecondary")
-        value13
+        if truthy (get (get (ui.lookup s "slot") "model") "selected") then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "fgSecondary")
 
 pub def build_PageTray buildRequest:ui_core.BuildReq -> i64
   ui.mount "PageTray" buildRequest view3
